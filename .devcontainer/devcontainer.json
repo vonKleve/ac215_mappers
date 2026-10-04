@@ -1,0 +1,31 @@
+{
+  "name": "FastAPI RAG DevContainer",
+  "dockerComposeFile": "../compose.yaml",
+  "service": "rag-app",
+  "workspaceFolder": "/app", // workspace directory inside the container
+  "features": {
+    "ghcr.io/devcontainers/features/git:1": {}
+  },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/app/.venv/bin/python",
+        "python.testing.pytestEnabled": true,
+        "editor.formatOnSave": true,
+        "python.analysis.typeCheckingMode": "basic"
+      },
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "charliermarsh.ruff",
+        "tamasfe.even-better-toml",
+        "ckvr.pg-formatter"
+      ]
+    }
+  },
+  "forwardPorts": [
+    8000
+  ], // automatically forward ports to host machine
+  "postCreateCommand": "",
+  "remoteUser": "root"
+}

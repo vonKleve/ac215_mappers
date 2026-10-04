@@ -1,0 +1,38 @@
+services:
+  rag-postgres:
+    image: pgvector/pgvector:pg18
+    container_name: rag-postgres-dev
+    environment: 
+      POSTGRES_DB: ehr_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mysecretpassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ehr_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  rag-app:
+    container_name: rag-app-dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://postgres:mysecretpassword@rag-postgres:5432/ehr_db
+    volumes:
+      - .:/app          # Mounts local files into container for live updates
+      - /app/.venv      # Preserves the container's internal Linux virtualenv
+    depends_on:
+      rag-postgres:
+        condition: service_healthy
+    
+    
+volumes:
+  postgres_data:
