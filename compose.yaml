@@ -11,6 +11,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql
       - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/02-schema.sql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d ehr_db"]
       interval: 5s

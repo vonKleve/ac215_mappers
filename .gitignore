@@ -219,3 +219,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# MAP: local data (raw records, generated samples, downloaded tools) never goes in git
+data/
+.DS_Store
