@@ -10,6 +10,12 @@ services:
       SPRING_DATASOURCE_PASSWORD: hapi_admin_secret
       SPRING_DATASOURCE_DRIVER_CLASS_NAME: "org.postgresql.Driver"
       HIBERNATE_DIALECT: "ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect"
+
+      # levels: ERROR - WARN - INFO - DEBUG
+      LOGGING_LEVEL_ROOT: "ERROR"
+      LOGGING_LEVEL_CA_UHN_FHIR: "ERROR"
+      LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: "ERROR"
+      LOGGING_LEVEL_ORG_HIBERNATE: "ERROR"
     depends_on:
       postgres:
         condition: service_healthy

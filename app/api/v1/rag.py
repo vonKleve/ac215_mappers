@@ -3,7 +3,7 @@ import os
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from domains.rag.service import QueryResult, RAGEngine
+from domains.retrieval.service import QueryResult, RAGEngine
 
 router = APIRouter(prefix="/rag", tags=["RAG"])
 
