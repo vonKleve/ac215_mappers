@@ -16,6 +16,12 @@ services:
       LOGGING_LEVEL_CA_UHN_FHIR: "ERROR"
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: "ERROR"
       LOGGING_LEVEL_ORG_HIBERNATE: "ERROR"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/fhir/metadata || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18     # Gives HAPI up to 3 minutes (18 * 10s) to boot up
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -32,6 +38,11 @@ services:
     volumes:
       - .:/app          # Mounts local files into container for live updates
       - /app/.venv      # Preserves the container's internal Linux virtualenv
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/docs || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 6 # Gives rap-app up to 30s (6 * 5s) to boot up
     depends_on:
       postgres:
         condition: service_healthy
