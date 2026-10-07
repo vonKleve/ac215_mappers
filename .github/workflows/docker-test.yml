@@ -19,7 +19,7 @@ jobs:
     - name: Set executable permissions on scripts
       run: chmod +x ./scripts/init-multiple-dbs.sh
     - name: Build and launch containers
-      run: docker compose up --build -d
+      run: docker compose up -d --wait --wait-timeout 180
     - name: Verify container health & rediness
       run: |
         echo "Waiting for the services to launch..."
