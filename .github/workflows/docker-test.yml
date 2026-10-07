@@ -35,9 +35,7 @@ jobs:
     - name: Dump docker compose logs on failure
       if: failure()
       run: |
-        docker compose logs postgres
-        docker compose logs hapi-fhir
-        docker compose logs rag-app
+        docker compose logs --no-color
     - name: Teardown infrastructure
       if: always()
       run: docker compose down -v
