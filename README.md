@@ -30,6 +30,7 @@ docker compose up -d
 ```
 Open Swagger: http://localhost:8000/docs
 Open ReDoc: http://localhost:8000/redoc
+Open HAPI FHIR: http://localhost:8080/fhir/swagger-ui/
 
 **DONE!**
 

@@ -1,21 +1,18 @@
 services:
-  rag-postgres:
-    image: pgvector/pgvector:pg18
-    container_name: rag-postgres-dev
-    environment: 
-      POSTGRES_DB: ehr_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: mysecretpassword
+  hapi-fhir:
+    image: hapiproject/hapi:latest
+    container_name: map-hapi-fhir
     ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql
-      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/01-init.sql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ehr_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/hapi_db"
+      SPRING_DATASOURCE_USERNAME: hapi_admin
+      SPRING_DATASOURCE_PASSWORD: hapi_admin_secret
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: "org.postgresql.Driver"
+      HIBERNATE_DIALECT: "ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgresDialect"
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   rag-app:
     container_name: rag-app-dev
@@ -25,13 +22,31 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://postgres:mysecretpassword@rag-postgres:5432/ehr_db
+      DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db
     volumes:
       - .:/app          # Mounts local files into container for live updates
       - /app/.venv      # Preserves the container's internal Linux virtualenv
     depends_on:
-      rag-postgres:
+      postgres:
         condition: service_healthy
+
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: postgres-dev
+    environment: 
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mysecretpassword
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./scripts/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ehr_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
     
     
 volumes:
