@@ -59,7 +59,7 @@ Add tests proving that `RAGEngine.query` rejects an unauthorized patient before 
 
 - [ ] **Step 3: Run the orchestration tests and confirm RED**
 
-Run: `uv run pytest tests/unit/test_rag_engine.py -q`  
+Run: `uv run pytest tests/unit/test_rag_engine.py -q`
 Expected: collection fails because the new domain types and interfaces do not exist.
 
 - [ ] **Step 4: Implement the domain types, errors, interfaces, and minimal engine**
@@ -89,7 +89,7 @@ Compatibility compares model ID, revision, dimension, normalization, and metric 
 
 - [ ] **Step 5: Run orchestration tests and confirm GREEN**
 
-Run: `uv run pytest tests/unit/test_rag_engine.py -q`  
+Run: `uv run pytest tests/unit/test_rag_engine.py -q`
 Expected: all tests pass.
 
 - [ ] **Step 6: Write failing context and answerer tests**
@@ -98,7 +98,7 @@ Test stable first-occurrence deduplication by `chunk_id`, whole-item character b
 
 - [ ] **Step 7: Run context/answerer tests and confirm RED**
 
-Run: `uv run pytest tests/unit/test_context_and_answerer.py -q`  
+Run: `uv run pytest tests/unit/test_context_and_answerer.py -q`
 Expected: tests fail because concrete `ContextBuilder` and `ExtractiveDraftAnswerer` behavior is missing.
 
 - [ ] **Step 8: Implement the context builder and extractive answerer**
@@ -107,7 +107,7 @@ Expected: tests fail because concrete `ContextBuilder` and `ExtractiveDraftAnswe
 
 - [ ] **Step 9: Run all Task 1 tests and confirm GREEN**
 
-Run: `uv run pytest tests/unit/test_rag_engine.py tests/unit/test_context_and_answerer.py -q`  
+Run: `uv run pytest tests/unit/test_rag_engine.py tests/unit/test_context_and_answerer.py -q`
 Expected: all tests pass.
 
 - [ ] **Step 10: Commit**
@@ -134,7 +134,7 @@ Test deterministic output, exact configured dimension, L2 norm of 1.0 for non-em
 
 - [ ] **Step 2: Run the embedding tests and confirm RED**
 
-Run: `uv run pytest tests/unit/test_embedding_provider.py -q`  
+Run: `uv run pytest tests/unit/test_embedding_provider.py -q`
 Expected: collection fails because `TokenHashEmbeddingProvider` does not exist.
 
 - [ ] **Step 3: Implement the token-hash provider**
@@ -143,7 +143,7 @@ Tokenize lower-cased alphanumeric terms, hash each token with SHA-256 into one v
 
 - [ ] **Step 4: Run Task 2 tests and the unit suite**
 
-Run: `uv run pytest tests/unit -q`  
+Run: `uv run pytest tests/unit -q`
 Expected: all unit tests pass.
 
 - [ ] **Step 5: Commit**
@@ -171,9 +171,9 @@ The test creates isolated `test_rag_chunks` and `test_rag_index_metadata` tables
 
 - [ ] **Step 2: Start PostgreSQL and confirm integration tests are RED**
 
-Run: `docker compose up -d postgres`  
-Expected: PostgreSQL becomes healthy.  
-Run: `uv run pytest tests/integration/test_pgvector_store.py -q`  
+Run: `docker compose up -d postgres`
+Expected: PostgreSQL becomes healthy.
+Run: `uv run pytest tests/integration/test_pgvector_store.py -q`
 Expected: collection fails because `PgVectorEvidenceStore` does not exist.
 
 - [ ] **Step 3: Implement the pgvector store**
@@ -182,12 +182,12 @@ Validate table names against `^[A-Za-z_][A-Za-z0-9_]*$`, quote them with `psycop
 
 - [ ] **Step 4: Run Task 3 tests and confirm GREEN**
 
-Run: `uv run pytest tests/integration/test_pgvector_store.py -q`  
+Run: `uv run pytest tests/integration/test_pgvector_store.py -q`
 Expected: all integration tests pass.
 
 - [ ] **Step 5: Run the full suite**
 
-Run: `uv run pytest -q`  
+Run: `uv run pytest -q`
 Expected: all tests pass.
 
 - [ ] **Step 6: Commit**
@@ -217,7 +217,7 @@ Test defaults, comma-separated demo patient parsing, invalid numeric bounds, mis
 
 - [ ] **Step 2: Run settings tests and confirm RED**
 
-Run: `uv run pytest tests/unit/test_config.py -q`  
+Run: `uv run pytest tests/unit/test_config.py -q`
 Expected: collection fails because `RAGSettings` does not exist.
 
 - [ ] **Step 3: Implement validated environment settings**
@@ -226,7 +226,7 @@ Use an immutable dataclass with defaults: dataset `coherent-synthea`, index `v0`
 
 - [ ] **Step 4: Run settings tests and confirm GREEN**
 
-Run: `uv run pytest tests/unit/test_config.py -q`  
+Run: `uv run pytest tests/unit/test_config.py -q`
 Expected: all tests pass.
 
 - [ ] **Step 5: Write failing API tests**
@@ -235,7 +235,7 @@ Override FastAPI dependencies with a real in-memory domain engine and test: answ
 
 - [ ] **Step 6: Run API tests and confirm RED**
 
-Run: `uv run pytest tests/api/test_rag_api.py -q`  
+Run: `uv run pytest tests/api/test_rag_api.py -q`
 Expected: tests fail against the current mock endpoint contract.
 
 - [ ] **Step 7: Wire the endpoint and dependencies**
@@ -244,14 +244,14 @@ Require `prompt` length `1..4000` after whitespace stripping, require `patient_i
 
 - [ ] **Step 8: Run API tests and full suite**
 
-Run: `uv run pytest tests/api/test_rag_api.py -q`  
-Expected: all API tests pass.  
-Run: `uv run pytest -q`  
+Run: `uv run pytest tests/api/test_rag_api.py -q`
+Expected: all API tests pass.
+Run: `uv run pytest -q`
 Expected: all tests pass.
 
 - [ ] **Step 9: Validate Compose and commit**
 
-Run: `docker compose config -q`  
+Run: `docker compose config -q`
 Expected: exit code 0 with no output.
 
 ```bash
@@ -278,7 +278,7 @@ Seed only fictional `patient-a`/`patient-b` rows with the token-hash provider, c
 
 - [ ] **Step 2: Run the end-to-end test and confirm RED**
 
-Run: `uv run pytest tests/integration/test_rag_end_to_end.py -q`  
+Run: `uv run pytest tests/integration/test_rag_end_to_end.py -q`
 Expected: test fails because the reusable demo seeder does not exist.
 
 - [ ] **Step 3: Implement the synthetic demo seeder**
@@ -287,9 +287,9 @@ Expected: test fails because the reusable demo seeder does not exist.
 
 - [ ] **Step 4: Run integration and full test suites**
 
-Run: `uv run pytest tests/integration -q`  
-Expected: all integration tests pass.  
-Run: `uv run pytest -q`  
+Run: `uv run pytest tests/integration -q`
+Expected: all integration tests pass.
+Run: `uv run pytest -q`
 Expected: all tests pass.
 
 - [ ] **Step 5: Document local use, ownership boundaries, limitations, and cloud design**
@@ -298,18 +298,18 @@ README instructions cover starting Compose, applying/seeding the demo, setting d
 
 - [ ] **Step 6: Verify the application container and API**
 
-Run: `docker compose up --build -d`  
-Expected: `postgres`, `hapi-fhir`, and `rag-app` become healthy.  
-Run the demo seeder, then call the API for `patient-a`.  
+Run: `docker compose up --build -d`
+Expected: `postgres`, `hapi-fhir`, and `rag-app` become healthy.
+Run the demo seeder, then call the API for `patient-a`.
 Expected: HTTP 200, `status="answered"`, at least one evidence item, and no patient-B evidence.
 
 - [ ] **Step 7: Run final checks and commit**
 
-Run: `uv run pytest -q`  
-Expected: all tests pass.  
-Run: `docker compose config -q`  
-Expected: exit code 0.  
-Run: `git diff --check origin/master...HEAD`  
+Run: `uv run pytest -q`
+Expected: all tests pass.
+Run: `docker compose config -q`
+Expected: exit code 0.
+Run: `git diff --check origin/master...HEAD`
 Expected: exit code 0.
 
 ```bash

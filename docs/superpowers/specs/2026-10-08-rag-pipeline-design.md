@@ -1,8 +1,8 @@
 # MAP v0 RAG Pipeline Design
 
-**Status:** Proposed for team review  
-**Owner:** Andy  
-**Date:** 2026-10-08  
+**Status:** Proposed for team review
+**Owner:** Andy
+**Date:** 2026-10-08
 **Target branch:** `feature/rag-pipeline`
 
 ## 1. Purpose
