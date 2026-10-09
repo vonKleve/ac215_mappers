@@ -21,6 +21,7 @@ the query/index embedding signatures differ, and return evidence-bound output.
 | Local Docker images | Artifact Registry | Versioned application and HAPI images |
 | Local environment values | Secret Manager plus non-secret service configuration | Database credentials and other sensitive configuration |
 | Container logs | Cloud Logging | Request, retrieval, denial, and failure telemetry without record text |
+| Service metrics and alerts | Cloud Monitoring | Latency, error-rate, saturation, and availability signals |
 | Compose network | VPC/private connectivity | Private service-to-database traffic and restricted egress |
 
 Cloud SQL supports PostgreSQL extensions including pgvector; enable and pin a

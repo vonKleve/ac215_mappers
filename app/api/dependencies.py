@@ -30,21 +30,27 @@ def get_access_scope(settings: RAGSettings = Depends(get_settings)) -> AccessSco
 
 
 def get_rag_engine(settings: RAGSettings = Depends(get_settings)) -> RAGEngine:
-    return RAGEngine(
-        embedder=TokenHashEmbeddingProvider(
-            model_id=settings.embedding_model_id,
-            revision=settings.embedding_revision,
-            dimension=settings.embedding_dimension,
-        ),
-        store=PgVectorEvidenceStore(
-            settings.database_url,
-            chunks_table=settings.chunks_table,
-            metadata_table=settings.metadata_table,
-        ),
-        context_builder=ContextBuilder(settings.context_char_budget),
-        answerer=ExtractiveDraftAnswerer(),
-        dataset_id=settings.dataset_id,
-        index_version=settings.index_version,
-        default_top_k=settings.top_k,
-        min_score=settings.min_score,
-    )
+    try:
+        return RAGEngine(
+            embedder=TokenHashEmbeddingProvider(
+                model_id=settings.embedding_model_id,
+                revision=settings.embedding_revision,
+                dimension=settings.embedding_dimension,
+            ),
+            store=PgVectorEvidenceStore(
+                settings.database_url,
+                chunks_table=settings.chunks_table,
+                metadata_table=settings.metadata_table,
+            ),
+            context_builder=ContextBuilder(settings.context_char_budget),
+            answerer=ExtractiveDraftAnswerer(),
+            dataset_id=settings.dataset_id,
+            index_version=settings.index_version,
+            default_top_k=settings.top_k,
+            min_score=settings.min_score,
+        )
+    except ConfigurationError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="RAG service configuration is unavailable.",
+        ) from error

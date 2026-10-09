@@ -1,3 +1,6 @@
+import logging
+from uuid import uuid4
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
@@ -12,6 +15,7 @@ from domains.retrieval.models import AccessScope, RAGResponse, RetrievalRequest
 from domains.retrieval.service import RAGEngine
 
 router = APIRouter(prefix="/rag", tags=["RAG"])
+logger = logging.getLogger(__name__)
 
 
 class RAGQueryRequest(BaseModel):
@@ -54,7 +58,10 @@ def ask_rag(
             detail="RAG evidence service is unavailable.",
         ) from error
     except Exception as error:
+        request_id = str(uuid4())
+        logger.exception("Unexpected RAG request failure request_id=%s", request_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="RAG request failed.",
+            headers={"X-Request-ID": request_id},
         ) from error

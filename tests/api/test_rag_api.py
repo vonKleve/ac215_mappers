@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -152,6 +153,23 @@ def test_missing_demo_scope_configuration_returns_503(monkeypatch: pytest.Monkey
     assert response.json() == {"detail": "RAG service configuration is unavailable."}
 
 
+def test_invalid_engine_configuration_returns_sanitized_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DEMO_ALLOWED_PATIENT_IDS", "patient-a")
+    monkeypatch.setenv("RAG_CHUNKS_TABLE", "private-invalid-table-name")
+    client = TestClient(app, raise_server_exceptions=False)
+
+    response = client.post(
+        "/api/v1/rag/query",
+        json={"prompt": "Question", "patient_id": "patient-a"},
+    )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "RAG service configuration is unavailable."}
+    assert "private-invalid-table-name" not in response.text
+
+
 @pytest.mark.parametrize(
     "error",
     [
@@ -173,6 +191,20 @@ def test_backend_failures_return_sanitized_503(error: Exception) -> None:
     assert response.json() == {"detail": "RAG evidence service is unavailable."}
     assert "secret-password" not in response.text
     assert "private index internals" not in response.text
+
+
+def test_unexpected_failure_returns_sanitized_500_with_request_id() -> None:
+    client = client_with_engine(FailingEngine(RuntimeError("private failure details")))
+
+    response = client.post(
+        "/api/v1/rag/query",
+        json={"prompt": "Question", "patient_id": "patient-a"},
+    )
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "RAG request failed."}
+    assert "private failure details" not in response.text
+    assert UUID(response.headers["X-Request-ID"]).version == 4
 
 
 @pytest.mark.parametrize(
