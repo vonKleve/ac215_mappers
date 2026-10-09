@@ -1,33 +1,85 @@
-import psycopg
-from pydantic import BaseModel
-
-
-class QueryResult(BaseModel):
-    answer: str
-    sources: list[str]
+from domains.retrieval.errors import AuthorizationError, IndexCompatibilityError
+from domains.retrieval.interfaces import DraftAnswerer, EvidenceStore, QueryEmbedder
+from domains.retrieval.models import (
+    AccessScope,
+    EvidenceItem,
+    QueryMetadata,
+    RAGResponse,
+    RetrievalRequest,
+)
 
 
 class RAGEngine:
-    def __init__(self, db_url: str):
-        self.db_url = db_url
+    def __init__(
+        self,
+        *,
+        embedder: QueryEmbedder,
+        store: EvidenceStore,
+        context_builder: object,
+        answerer: DraftAnswerer,
+        dataset_id: str,
+        index_version: str,
+        default_top_k: int,
+        min_score: float,
+    ) -> None:
+        self._embedder = embedder
+        self._store = store
+        self._context_builder = context_builder
+        self._answerer = answerer
+        self._dataset_id = dataset_id
+        self._index_version = index_version
+        self._default_top_k = default_top_k
+        self._min_score = min_score
 
-    def query(self, prompt: str, patient_id: str | None = None) -> QueryResult:
-        """
-        Minimal pipeline mock:
-        1. Query pgvector for relevant context (using patient_id filter if present)
-        2. Pass context to LLM / mock response
-        """
-        try:
-            with psycopg.connect(self.db_url) as conn, conn.cursor() as cur:
-                # Dummy vector query execution to verify vector extension works
-                cur.execute("SELECT '[1.0, 2.0, 3.0]'::vector;")
-                _ = cur.fetchone()
-        except Exception as e:  # noqa: BLE001
-            raise RuntimeError(f"Failed to query database vector extension: {e}")
+    def query(self, request: RetrievalRequest, access_scope: AccessScope) -> RAGResponse:
+        if request.patient_id not in access_scope.allowed_patient_ids:
+            raise AuthorizationError("The caller is not authorized for the requested patient.")
 
-        # Basic stub response until embedding & LLM models are integrated
-        return QueryResult(
-            answer=f"Processed query: '{prompt}'"
-            + (f" for patient {patient_id}" if patient_id else ""),
-            sources=["note_01.txt"],
+        index_metadata = self._store.get_index_metadata(
+            self._dataset_id,
+            self._index_version,
+        )
+        if self._embedder.metadata.embedding_signature() != index_metadata.embedding_signature():
+            raise IndexCompatibilityError(
+                "The query embedding configuration does not match the vector index."
+            )
+
+        query_embedding = self._embedder.embed(request.prompt)
+        retrieved = self._store.search(
+            query_embedding=query_embedding,
+            patient_id=request.patient_id,
+            allowed_patient_ids=access_scope.allowed_patient_ids,
+            dataset_id=self._dataset_id,
+            index_version=self._index_version,
+            top_k=request.top_k or self._default_top_k,
+            min_score=self._min_score,
+        )
+        build_context = getattr(self._context_builder, "build")
+        evidence: list[EvidenceItem] = build_context(retrieved)
+        metadata = QueryMetadata(
+            patient_id=request.patient_id,
+            retrieval_count=len(evidence),
+            dataset_id=self._dataset_id,
+            index_version=self._index_version,
+            embedding_model_id=self._embedder.metadata.model_id,
+            embedding_revision=self._embedder.metadata.revision,
+        )
+
+        if not evidence:
+            return RAGResponse(
+                status="insufficient_evidence",
+                answer=(
+                    "The indexed record does not contain enough evidence to answer this question."
+                ),
+                evidence=[],
+                warnings=["Synthetic-data demo; not medical advice."],
+                query_metadata=metadata,
+            )
+
+        return RAGResponse(
+            status="answered",
+            answer=self._answerer.answer(request.prompt, evidence),
+            evidence=evidence,
+            warnings=["Draft answer from synthetic data; not medical advice."],
+            query_metadata=metadata,
         )
