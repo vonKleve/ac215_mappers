@@ -219,3 +219,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project data: downloaded or generated locally, never committed (versioned with DVC)
+data/
