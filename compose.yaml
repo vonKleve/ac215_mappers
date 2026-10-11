@@ -1,6 +1,6 @@
 services:
   hapi-fhir:
-    image: hapiproject/hapi:latest
+    image: hapiproject/hapi:v8.12.0-1   # pinned so everyone runs the same HAPI version
     container_name: map-hapi-fhir
     ports:
       - "8080:8080"
@@ -17,11 +17,13 @@ services:
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: "ERROR"
       LOGGING_LEVEL_ORG_HIBERNATE: "ERROR"
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8080/fhir/metadata || exit 1"]
+      # The HAPI image is distroless (no shell, no curl), so use its built-in Java check,
+      # which probes /actuator/health
+      test: ["CMD", "java", "-cp", "/app", "HealthCheck"]
       interval: 10s
-      timeout: 5s
+      timeout: 10s
       retries: 18     # Gives HAPI up to 3 minutes (18 * 10s) to boot up
-      start_period: 30s
+      start_period: 60s
     depends_on:
       postgres:
         condition: service_healthy
