@@ -36,6 +36,9 @@ class TokenHashEmbeddingProvider(QueryEmbedder):
         return self._metadata
 
     def embed(self, text: str) -> list[float]:
+        """
+        Feature Hashing with Sign Random Projection and L2 Normalization. 
+        """
         tokens = _TOKEN_PATTERN.findall(text.lower())
         if not tokens:
             raise ValueError("text must not be blank")
