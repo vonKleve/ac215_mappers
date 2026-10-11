@@ -1,0 +1,180 @@
+# Ingestion
+
+Turns raw FHIR bundles (Synthea / Coherent) into the two stores MAP reads from. What the
+dataset is, its quirks, and why it is built this way: [`docs/DATA.md`](../docs/DATA.md).
+
+```text
+data/raw/coherent/fhir/*.json
+   ├── load-hapi ──► HAPI FHIR (hapi_db)          system of record: exact, structured queries
+   └── chunk ─────► data/processed/<dataset>/chunks.jsonl
+                      └── index ──► pgvector (ehr_db.chunks)   semantic search, one patient at a time
+```
+
+Data never goes into git (`data/` is ignored). It is downloaded by script and versioned with DVC.
+
+## Run it
+
+From the repo root, with `docker compose up -d` running. (`-T` avoids a terminal error in Git
+Bash on Windows and is harmless elsewhere.)
+
+```bash
+docker compose exec -T rag-app python -m ingestion download-coherent --dry-run   # what would download
+docker compose exec -T rag-app python -m ingestion download-coherent             # ~6.6 GB, safe to re-run
+docker compose exec -T rag-app python -m ingestion all --limit 5                 # quick test: 5 patients
+docker compose exec -T rag-app python -m ingestion all                           # everything (~1 h the first time)
+docker compose exec -T rag-app python -m ingestion stats
+docker compose exec -T rag-app python -m ingestion search --list-patients
+docker compose exec -T rag-app python -m ingestion search --patient "Abe Frami" "How has my cholesterol changed?"
+```
+
+`all` = `load-hapi`, then `chunk`, then `index`; each also runs on its own. Every step is safe to
+re-run: patients already in HAPI and chunks already embedded are skipped, so an interrupted run
+picks up where it stopped. After changing the chunker, run `index --reset` so changed chunks are
+re-embedded. The first `index` or `search` downloads the embedding model (about 90 MB) into the
+`model_cache` Docker volume.
+
+## Data contract
+
+### HAPI: every record, exact
+
+Standard FHIR R4 resources exactly as Synthea produced them, with three differences:
+
+- **IDs are Synthea's own UUIDs,** not numbers HAPI assigned.
+- **Left out:** `Claim`, `ExplanationOfBenefit` (billing) and `Provenance` (audit trail).
+- **Also loaded:** the shared organizations and practitioners that patient records point to.
+
+Base URL: `http://localhost:8080/fhir` (`http://hapi-fhir:8080/fhir` from inside the containers).
+
+### pgvector: `ehr_db.chunks`
+
+One row per chunk.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | text, primary key | What MAP cites; see [chunk IDs](#chunk-ids) |
+| `patient_id` | text, indexed | The patient's UUID. Every search filters on it. |
+| `resource_type` | text | FHIR type, or `ObservationSeries` for a history chunk |
+| `date` | date | When it happened; null if the record has no date |
+| `text` | text | The readable sentence: what is embedded and what the LLM reads |
+| `source_ids` | text[] | HAPI record IDs the chunk was built from (every reading's Observation ID for a history chunk) |
+| `dataset` | text | Version tag, e.g. `coherent-11-07-2022` |
+| `embedding` | vector(384) | `sentence-transformers/all-MiniLM-L6-v2`; changing the model means re-indexing |
+
+`ehr_db.chunk_datasets` has one row per indexed dataset: `dataset`, `embedding_model`,
+`chunk_count`, `indexed_at`. Don't create other tables with these two names in `ehr_db`.
+
+The same records are in `data/processed/<dataset>/chunks.jsonl` (minus the embedding), with a
+`manifest.json` recording the source folder, counts by type and build time.
+
+### Chunk IDs
+
+| Form | Meaning |
+|---|---|
+| `<fhir id>` | One FHIR record (the usual case) |
+| `<fhir id>#0`, `<fhir id>#1`, ... | Parts of a long clinical note |
+| `<fhir id>#file` | A file linked from a record that also holds a note |
+| `series:<patient id>:<lab-name>` | History chunk: every reading of one lab or vital |
+
+### The ID rule
+
+**Every ID in `source_ids` exists in HAPI.** To check a citation, fetch it:
+`GET /fhir/<type>/<id>`, where the type is the chunk's `resource_type`, or `Observation` for an
+`ObservationSeries`. Always use `source_ids` for lookups; never parse the `id` column.
+
+### Chunk text, by type
+
+Real examples where shown with values; otherwise the format.
+
+| Type | Text |
+|---|---|
+| Patient | `Patient: Abe Frami, gender male, born 1925-11-14, died 2008-03-22` |
+| Observation | `laboratory on 2004-03-04: Total Cholesterol = 155.78 mg/dL` |
+| Observation with parts | `<category> on <date>: Blood Pressure. Systolic Blood Pressure: <n> mm[Hg]; Diastolic Blood Pressure: <n> mm[Hg]` |
+| ObservationSeries | `History of <lab> (<unit>) for this patient: N readings from <date> to <date>.` then one line per reading: `<date>: <value> <unit> [Observation/<id>]` |
+| Condition | `Condition: <name>, status <status>, onset <date>` (+ `, resolved <date>`) |
+| Encounter | `Encounter on <date>: <visit type> (<class>)` (+ `, reason: <reason>`) |
+| MedicationRequest | `Medication prescribed on <date>: <drug>, status <status>` (+ `, reason: <condition>`) |
+| Procedure, Immunization | `Procedure on <date>: <name>`, `Immunization on <date>: <vaccine>` |
+| DiagnosticReport (note) | `Clinical note (<note type>) dated <date>:` then the decoded note text |
+| ImagingStudy | `Imaging study on <date>: <procedure> (<modality> of <body site>)` |
+| Anything else | `<Type> on <date>: <best available label>` |
+
+### Querying
+
+**HAPI** (paste into a browser, or use curl):
+
+```text
+/fhir/Patient/<patient id>
+/fhir/Observation?patient=<patient id>&code=http://loinc.org|2093-3&_sort=date   # total cholesterol, oldest first
+/fhir/Condition?patient=<patient id>
+/fhir/Patient/<patient id>/$everything                                            # the whole record
+/fhir/Patient?_summary=count                                                      # how many patients
+```
+
+**pgvector** (`docker compose exec -T postgres psql -U postgres -d ehr_db -c "<sql>"`):
+
+```sql
+SELECT id, date, text FROM chunks
+ WHERE patient_id = '<patient id>' AND resource_type = 'ObservationSeries';
+SELECT * FROM chunk_datasets;
+```
+
+**Python**, through the interfaces:
+
+```python
+from shared.settings import get_settings
+from shared.fhir.hapi_client import HapiFhirClient
+from domains.retrieval.store.pgvector_store import PgVectorStore
+from domains.retrieval.embeddings.fastembed_embedder import FastEmbedEmbedder
+
+s = get_settings()
+store = PgVectorStore(s.database_url)
+embedder = FastEmbedEmbedder(s.embedding_model, s.model_cache_dir)
+fhir = HapiFhirClient(s.hapi_url)
+
+hits = store.search("<patient id>", embedder.embed_query("How has my cholesterol changed?"), k=5)
+for h in hits:
+    print(h.id, h.date, h.distance, h.text)
+
+# Verify the first citation against HAPI
+h = hits[0]
+rtype = "Observation" if h.resource_type == "ObservationSeries" else h.resource_type
+record = fhir.read(rtype, h.source_ids[0])     # None if it doesn't exist
+```
+
+`store.search` requires a patient ID and never returns another patient's chunks: that is the
+privacy boundary. `store.get(ids)` looks chunks up by ID; `resource_types=[...]` narrows a search,
+e.g. `["ObservationSeries"]` for trend questions.
+
+## Design decisions
+
+- **Same IDs everywhere.** Synthea bundles ask the server to assign new IDs (`POST`). The loader
+  rewrites each entry to `PUT <Type>/<id>`, so HAPI keeps Synthea's IDs, and re-running the load
+  updates records instead of duplicating them.
+- **Shared bundles first,** because patient bundles point to them by identifier. Files without a
+  patient UUID in the name (`organizations.json`, `practitioners.json`, or Synthea's
+  `hospitalInformation*` / `practitionerInformation*`) are treated as shared.
+- **Same coverage in both stores.** The skipped types are neither loaded nor chunked, and `all`
+  leaves out of the chunks any patient that failed to load, so every citation resolves in HAPI.
+- **Datasets are tagged** on every chunk, and `chunk_datasets` records the model used. The
+  Synthea Boston pilot will be a second dataset:
+  `all --fhir-dir data/raw/<pilot>/fhir --dataset <pilot-name>`.
+- **Exact search per patient.** No approximate vector index: each search scans only one patient's
+  rows (via the `patient_id` index), which is fast and never silently returns fewer than k results.
+- **Embeddings** run locally on CPU with fastembed (ONNX, no API key). Change the model with the
+  `EMBEDDING_MODEL` env var, then `index --reset`.
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `ingestion/__main__.py` | The command line (`python -m ingestion ...`) |
+| `ingestion/coherent_download.py` | Downloads the Coherent subset (FHIR + DICOM + DNA) from the public S3 bucket |
+| `ingestion/fhir_loader.py` | Loads bundles into HAPI (`PUT` with Synthea IDs, shared bundles first) |
+| `ingestion/chunker.py` | FHIR resources → readable, citable chunks, plus one history chunk per lab/vital |
+| `ingestion/indexer.py` | Embeds chunks and upserts them into the vector store |
+| `shared/fhir/` | `FhirClient` interface + HAPI adapter (for health math and verification too) |
+| `shared/settings.py` | Settings from env vars (`DATABASE_URL`, `HAPI_URL`, `DATA_DIR`, `EMBEDDING_MODEL`, `MODEL_CACHE_DIR`) |
+| `domains/retrieval/models.py` | `Chunk`, `RetrievedChunk` |
+| `domains/retrieval/embeddings/` | `Embedder` interface + fastembed adapter |
+| `domains/retrieval/store/` | `ChunkStore` interface + pgvector adapter (schema, upsert, search, get) |
