@@ -5,7 +5,7 @@ import re
 from domains.retrieval.interfaces import QueryEmbedder
 from domains.retrieval.models import IndexMetadata
 
-
+# to catch continuous blocks of alphanumeric characters
 _TOKEN_PATTERN = re.compile(r"[a-z0-9]+")
 
 
