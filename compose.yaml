@@ -41,7 +41,8 @@ services:
       - .:/app          # Mounts local files into container for live updates
       - /app/.venv      # Preserves the container's internal Linux virtualenv
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/docs || exit 1"]
+      # The slim Python image has no curl, so check with Python itself
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs', timeout=4)"]
       interval: 5s
       timeout: 5s
       retries: 6 # Gives rap-app up to 30s (6 * 5s) to boot up
