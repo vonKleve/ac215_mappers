@@ -71,7 +71,8 @@ Open HAPI FHIR: http://localhost:8080/fhir/swagger-ui/
 docker compose exec rag-app python -m ingestion download-coherent
 docker compose exec rag-app python -m ingestion all
 ```
-Details, design decisions and the other commands: [ingestion/README.md](ingestion/README.md).
+Commands and the data contract (chunk format, IDs, how to query HAPI and pgvector): [ingestion/README.md](ingestion/README.md).  
+What the dataset is and its quirks: [docs/DATA.md](docs/DATA.md).
 
 ---
 

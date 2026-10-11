@@ -39,6 +39,7 @@ services:
       DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db
       HAPI_URL: http://hapi-fhir:8080/fhir
       MODEL_CACHE_DIR: /models   # embedding model download (~90 MB), kept in the model_cache volume
+      PYTHONUNBUFFERED: "1"      # show printed output as it happens with `docker compose exec`
     volumes:
       - .:/app          # Mounts local files into container for live updates
       - /app/.venv      # Preserves the container's internal Linux virtualenv
