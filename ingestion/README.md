@@ -21,7 +21,7 @@ Bash on Windows and is harmless elsewhere.)
 docker compose exec -T rag-app python -m ingestion download-coherent --dry-run   # what would download
 docker compose exec -T rag-app python -m ingestion download-coherent             # ~6.6 GB, safe to re-run
 docker compose exec -T rag-app python -m ingestion all --limit 5                 # quick test: 5 patients
-docker compose exec -T rag-app python -m ingestion all                           # everything (~1 h the first time)
+docker compose exec -T rag-app python -m ingestion all                           # everything (~1.5 h the first time)
 docker compose exec -T rag-app python -m ingestion stats
 docker compose exec -T rag-app python -m ingestion search --list-patients
 docker compose exec -T rag-app python -m ingestion search --patient "Abe Frami" "How has my cholesterol changed?"
