@@ -12,7 +12,7 @@ from domains.retrieval.errors import (
 from domains.retrieval.interfaces import EvidenceStore
 from domains.retrieval.models import EvidenceItem, IndexMetadata
 
-
+# to catch continuous strings of alphanumeric characters
 _IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
