@@ -37,9 +37,12 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db
+      HAPI_URL: http://hapi-fhir:8080/fhir
+      MODEL_CACHE_DIR: /models   # embedding model download (~90 MB), kept in the model_cache volume
     volumes:
       - .:/app          # Mounts local files into container for live updates
       - /app/.venv      # Preserves the container's internal Linux virtualenv
+      - model_cache:/models
     healthcheck:
       # The slim Python image has no curl, so check with Python itself
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs', timeout=4)"]
@@ -71,3 +74,4 @@ services:
     
 volumes:
   postgres_data:
+  model_cache:
