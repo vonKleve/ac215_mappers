@@ -1,6 +1,6 @@
 services:
   hapi-fhir:
-    image: hapiproject/hapi:latest
+    image: hapiproject/hapi:v8.12.0-1   # pinned so everyone runs the same HAPI version
     container_name: map-hapi-fhir
     ports:
       - "8080:8080"
@@ -17,6 +17,8 @@ services:
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: "ERROR"
       LOGGING_LEVEL_ORG_HIBERNATE: "ERROR"
     healthcheck:
+      # The HAPI image is distroless (no shell, no curl), so use its built-in Java check,
+      # which probes /actuator/health
       test: ["CMD", "java", "-cp", "/app", "HealthCheck"]
       interval: 10s
       timeout: 10s
@@ -51,13 +53,8 @@ services:
       - .:/app          # Mounts local files into container for live updates
       - /app/.venv      # Preserves the container's internal Linux virtualenv
     healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')",
-        ]
+      # The slim Python image has no curl, so check with Python itself
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs', timeout=4)"]
       interval: 5s
       timeout: 5s
       retries: 6 # Gives rap-app up to 30s (6 * 5s) to boot up
