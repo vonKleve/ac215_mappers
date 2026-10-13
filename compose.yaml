@@ -35,8 +35,12 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
+    env_file:
+      - ../secrets/secrets.env
     environment:
       DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db
+      FHIR_SERVER_URL: http://hapi-fhir:8080/fhir
+      
       RAG_CHUNKS_TABLE: rag_chunks
       RAG_INDEX_METADATA_TABLE: rag_index_metadata
       RAG_DATASET_ID: coherent-synthea

@@ -1,4 +1,5 @@
 from fastapi import Depends, HTTPException, status
+from pydantic_ai import Agent
 
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
@@ -8,6 +9,7 @@ from domains.retrieval.models import AccessScope
 from domains.retrieval.service import RAGEngine
 from domains.retrieval.store.pgvector_store import PgVectorEvidenceStore
 from shared.config import RAGSettings
+from domains.map_agent import map_agent
 
 
 def get_settings() -> RAGSettings:
@@ -54,3 +56,8 @@ def get_rag_engine(settings: RAGSettings = Depends(get_settings)) -> RAGEngine:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="RAG service configuration is unavailable.",
         ) from error
+
+
+def get_conversational_agent() -> Agent:
+    return map_agent
+
