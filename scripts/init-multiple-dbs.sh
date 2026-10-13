@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e 
+set -e
 # the above tells the system to open & execute this in bash
 # and to exit on error
 

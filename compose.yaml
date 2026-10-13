@@ -37,6 +37,18 @@ services:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db
+      RAG_CHUNKS_TABLE: rag_chunks
+      RAG_INDEX_METADATA_TABLE: rag_index_metadata
+      RAG_DATASET_ID: coherent-synthea
+      RAG_INDEX_VERSION: v0
+      RAG_EMBEDDING_MODEL_ID: map-token-hash
+      RAG_EMBEDDING_REVISION: v1
+      RAG_EMBEDDING_DIMENSION: "128"
+      RAG_TOP_K: "5"
+      RAG_MIN_SCORE: "0.0"
+      RAG_CONTEXT_CHAR_BUDGET: "6000"
+      DEMO_SUBJECT_ID: local-demo-user
+      DEMO_ALLOWED_PATIENT_IDS: ${DEMO_ALLOWED_PATIENT_IDS:-patient-a}
     volumes:
       - .:/app          # Mounts local files into container for live updates
       - /app/.venv      # Preserves the container's internal Linux virtualenv
@@ -58,7 +70,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: mysecretpassword
     ports:
-      - "5432:5432"
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql
       - ./scripts/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh:ro
