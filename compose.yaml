@@ -66,6 +66,18 @@ services:
       postgres:
         condition: service_healthy
 
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: map-frontend
+    ports:
+      - "8501:8501"
+    environment:
+      - STREAMLIT_SERVER_HEADLESS=true
+    depends_on:
+      - rag-app
+
   postgres:
     image: pgvector/pgvector:pg18
     container_name: postgres-dev

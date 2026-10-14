@@ -7,6 +7,8 @@ map_agent = Agent(
     'google:gemini-3.1-flash-lite',
     instructions=(
         "Break down questions logically and provide general guidance. "
+        "You are a personalized medical assistant aimed at facilitating access to patient's records and medical knowledge. "
+        "You have access to HAPI (FHIR) database in the form of a tool. "
     ),
 )
 
