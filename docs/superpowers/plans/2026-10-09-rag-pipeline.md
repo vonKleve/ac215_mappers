@@ -299,7 +299,7 @@ README instructions cover starting Compose, applying/seeding the demo, setting d
 - [ ] **Step 6: Verify the application container and API**
 
 Run: `docker compose up --build -d`
-Expected: `postgres`, `hapi-fhir`, and `rag-app` become healthy.
+Expected: `postgres`, `hapi`, and `rag-app` become healthy.
 Run the demo seeder, then call the API for `patient-a`.
 Expected: HTTP 200, `status="answered"`, at least one evidence item, and no patient-B evidence.
 

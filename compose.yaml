@@ -1,7 +1,7 @@
 services:
-  hapi-fhir:
+  hapi:
     image: hapiproject/hapi:v8.12.0-1   # pinned so everyone runs the same HAPI version
-    container_name: map-hapi-fhir
+    container_name: map-hapi
     ports:
       - "8080:8080"
     environment:
@@ -39,7 +39,7 @@ services:
       - ../secrets/secrets.env
     environment:
       DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db
-      FHIR_SERVER_URL: http://hapi-fhir:8080/fhir
+      FHIR_SERVER_URL: http://hapi:8080/fhir
       
       RAG_CHUNKS_TABLE: rag_chunks
       RAG_INDEX_METADATA_TABLE: rag_index_metadata
@@ -47,14 +47,14 @@ services:
       RAG_INDEX_VERSION: v0
       RAG_EMBEDDING_MODEL_ID: map-token-hash
       RAG_EMBEDDING_REVISION: v1
-      RAG_EMBEDDING_DIMENSION: "128"
+      RAG_EMBEDDING_DIMENSION: "768"
       RAG_TOP_K: "5"
       RAG_MIN_SCORE: "0.0"
       RAG_CONTEXT_CHAR_BUDGET: "6000"
       DEMO_SUBJECT_ID: local-demo-user
       DEMO_ALLOWED_PATIENT_IDS: ${DEMO_ALLOWED_PATIENT_IDS:-patient-a}
     volumes:
-      - .:/app          # Mounts local files into container for live updates
+      #- .:/app          # Mounts local files into container for live updates
       - /app/.venv      # Preserves the container's internal Linux virtualenv
     healthcheck:
       # The slim Python image has no curl, so check with Python itself
