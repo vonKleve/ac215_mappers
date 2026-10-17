@@ -25,3 +25,9 @@ build-backend = "hatchling.build"
 
 [tool.uv]
 package=false
+
+[tool.pytest.ini_options]
+# Backend code lives in backend/src and is imported as top-level packages
+# (api, domains, shared), matching PYTHONPATH=/app/src in the container
+pythonpath = ["backend/src"]
+testpaths = ["backend/tests"]

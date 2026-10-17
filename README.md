@@ -71,10 +71,16 @@ data.
 docker compose up -d postgres
 ```
 
-2. Apply the retrieval schema and seed the fictional records:
+2. Apply the retrieval schema and seed the fictional records. The seeder imports
+   backend code, so `backend/src` must be on `PYTHONPATH`:
 
 ```powershell
+$env:PYTHONPATH = "backend/src"
 uv run --python 3.14 python -m scripts.seed_rag_demo
+```
+
+```bash
+PYTHONPATH=backend/src uv run --python 3.14 python -m scripts.seed_rag_demo
 ```
 
 The seeder targets only the local Compose database by default. It refuses a
