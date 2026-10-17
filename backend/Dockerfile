@@ -30,7 +30,12 @@ WORKDIR /app/src
 # Copy built virtual environment from builder stage
 COPY --from=build /app/.venv /app/.venv
 
-COPY backend/src/api backend/src/domains backend/src/shared backend/src/main.py /app/src/
+# COPY with several directory sources copies their *contents*, flattening the
+# packages, so each package gets its own COPY to keep api/, domains/, shared/ intact
+COPY backend/src/api /app/src/api
+COPY backend/src/domains /app/src/domains
+COPY backend/src/shared /app/src/shared
+COPY backend/src/main.py /app/src/main.py
 
 # Set PATH to use virtual environment packages directly
 ENV PATH="/app/.venv/bin:$PATH"
