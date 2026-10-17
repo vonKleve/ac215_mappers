@@ -6,7 +6,11 @@ readme="README.md"
 requires-python=">=3.14"
 dependencies = [
     "fastapi[standard]>=0.110.0",
+    "google-genai>=2.30.1",
+    "openai>=3.29.0",
     "psycopg[binary]>=3.1.0",
+    "pydantic-ai>=2.55.0",
+    "streamlit>=1.66.0",
 ]
 
 [dependency-groups]
