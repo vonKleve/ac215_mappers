@@ -1,12 +1,12 @@
 import os
+from functools import cache
+
 import httpx
 
 import psycopg
 from pydantic_ai import Agent
 from google import genai
 from google.genai import types
-
-from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
 
 
 map_agent = Agent(
@@ -17,10 +17,16 @@ map_agent = Agent(
         "You have access to HAPI (FHIR) database in the form of a tool. "
         "You have access to Postgres 'ehr_db' database 'documents' table which contains vectorized documents. "
     ),
+    # Resolve the Gemini model on first run, not at import, so the app and its
+    # tests can start without GOOGLE_API_KEY
+    defer_model_check=True,
 )
 
-# Initialize Google GenAI client for embedding
-ai_client = genai.Client()
+
+@cache
+def _embedding_client() -> genai.Client:
+    """Google GenAI client for query embeddings, created on first use."""
+    return genai.Client()
 
 
 @map_agent.tool_plain
@@ -65,7 +71,7 @@ async def search_vector_documents(query: str) -> str:
         return "Error: DATABASE_URL is not configured."
 
     try:
-        response = ai_client.models.embed_content(
+        response = _embedding_client().models.embed_content(
                 model="gemini-embedding-001",
                 contents=query,
                 config=types.EmbedContentConfig(output_dimensionality=768)

@@ -38,7 +38,7 @@ ac215_mappers/
 ├── tests/                 # Unit and integration test suites
 ├── compose.yaml           # Multi-container orchestrator (Postgres, HAPI FHIR, RAG app)
 ├── Dockerfile             # Fast, multi-stage Python runtime image
-├── pyproject.toml         # Dependency declarations & tool configuration
+├── pyproject.toml         # uv workspace root (members: backend/, frontend/) and pytest config
 └── uv.lock                # Deterministic dependency lockfile
 ```
 
@@ -72,16 +72,10 @@ data.
 docker compose up -d postgres
 ```
 
-2. Apply the retrieval schema and seed the fictional records. The seeder imports
-   backend code, so `backend/src` must be on `PYTHONPATH`:
+2. Apply the retrieval schema and seed the fictional records:
 
 ```powershell
-$env:PYTHONPATH = "backend/src"
 uv run --python 3.14 python -m demo.seed_rag_demo
-```
-
-```bash
-PYTHONPATH=backend/src uv run --python 3.14 python -m demo.seed_rag_demo
 ```
 
 The seeder targets only the local Compose database by default. It refuses a

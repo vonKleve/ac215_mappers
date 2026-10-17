@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.dependencies import get_access_scope, get_rag_engine
-from apia.main import app
+from main import app
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
 from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider

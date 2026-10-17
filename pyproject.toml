@@ -1,33 +1,9 @@
-[project]
-name="src"
-version="0.1.0"
-description="FastAPI for RAG with Postgres"
-readme="README.md"
-requires-python=">=3.14"
-dependencies = [
-    "fastapi[standard]>=0.110.0",
-    "google-genai>=2.30.1",
-    "openai>=3.29.0",
-    "psycopg[binary]>=3.1.0",
-    "pydantic-ai>=2.55.0",
-    "streamlit>=1.66.0",
-]
-
-[dependency-groups]
-dev = [
-    "httpx2>=0.1",
-    "pytest>=8.3",
-]
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.uv]
-package=false
+# Each service is its own uv project
+# (backend/, frontend/); they share this uv.lock and one local .venv.
+[tool.uv.workspace]
+members = ["backend", "frontend"]
 
 [tool.pytest.ini_options]
-# Backend code lives in backend/src and is imported as top-level packages
-# (api, domains, shared), matching PYTHONPATH=/app/src in the container
-pythonpath = ["backend/src"]
 testpaths = ["backend/tests"]
+# The repo root is on the path so integration tests can import demo/
+pythonpath = ["."]

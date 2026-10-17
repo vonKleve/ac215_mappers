@@ -1,6 +1,7 @@
 from fastapi import Depends, HTTPException, status
 from pydantic_ai import Agent
 
+from agent import map_agent
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
 from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
@@ -9,7 +10,6 @@ from domains.retrieval.models import AccessScope
 from domains.retrieval.service import RAGEngine
 from domains.retrieval.store.pgvector_store import PgVectorEvidenceStore
 from shared.config import RAGSettings
-from domains.map_agent import map_agent
 
 
 def get_settings() -> RAGSettings:
