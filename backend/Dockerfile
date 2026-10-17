@@ -44,4 +44,4 @@ ENV PYTHONPATH=/app/src
 
 EXPOSE 8000
 
-CMD ["fastapi", "dev", "/app/src/main.py", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["fastapi", "run", "/app/src/main.py", "--host", "0.0.0.0", "--port", "8000"]
