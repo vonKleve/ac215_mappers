@@ -1,5 +1,23 @@
+-- Schema for ehr_db: the single source of truth for every application table.
+--
+-- Applied automatically on the first start of the Postgres container (from
+-- init-multiple-dbs.sh, connected to ehr_db), and re-applied by
+-- demo/seed_rag_demo.py. Every statement must stay idempotent (IF NOT EXISTS)
+-- so it is safe to run against an existing database.
+
 CREATE EXTENSION IF NOT EXISTS vector;
 
+-- Conversational agent: vector search over general documents
+-- (domains/map_agent, Gemini gemini-embedding-001 embeddings)
+CREATE TABLE IF NOT EXISTS documents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title TEXT,
+    content TEXT NOT NULL,
+    embedding VECTOR(768),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Patient-scoped RAG retrieval contract (domains/retrieval)
 CREATE TABLE IF NOT EXISTS rag_index_metadata (
     dataset_id TEXT NOT NULL,
     index_version TEXT NOT NULL,

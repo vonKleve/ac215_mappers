@@ -14,7 +14,7 @@ from domains.retrieval.errors import AuthorizationError
 from domains.retrieval.models import AccessScope, RetrievalRequest
 from domains.retrieval.service import RAGEngine
 from domains.retrieval.store.pgvector_store import PgVectorEvidenceStore
-from scripts.seed_rag_demo import seed_demo
+from demo.seed_rag_demo import seed_demo
 
 
 TEST_DATABASE_URL = os.getenv(

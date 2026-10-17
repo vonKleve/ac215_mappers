@@ -32,7 +32,8 @@ ac215_mappers/
 │   └── verification/      # Veracity circuit-breaker & source NLI checkers
 ├── engine/                # LangGraph state graph and workflow execution engine
 ├── ingestion/             # EHR data ingestion & Synthea bundle parsers
-├── scripts/               # DB setup, RAG schema, and fictional demo seeder
+├── demo/                  # Fictional demo data seeder for the local RAG demo
+├── scripts/               # Postgres init: databases, users, and the ehr_db schema
 ├── shared/                # Core primitives, shared schemas, and base utilities
 ├── tests/                 # Unit and integration test suites
 ├── compose.yaml           # Multi-container orchestrator (Postgres, HAPI FHIR, RAG app)
@@ -76,11 +77,11 @@ docker compose up -d postgres
 
 ```powershell
 $env:PYTHONPATH = "backend/src"
-uv run --python 3.14 python -m scripts.seed_rag_demo
+uv run --python 3.14 python -m demo.seed_rag_demo
 ```
 
 ```bash
-PYTHONPATH=backend/src uv run --python 3.14 python -m scripts.seed_rag_demo
+PYTHONPATH=backend/src uv run --python 3.14 python -m demo.seed_rag_demo
 ```
 
 The seeder targets only the local Compose database by default. It refuses a
@@ -148,7 +149,7 @@ drafting, citations, API wiring, and the local demo.
 
 Eric's ingestion work owns transforming the approved synthetic dataset into
 retrievable chunks. It should write or expose data matching
-[`scripts/rag-retrieval-contract.sql`](scripts/rag-retrieval-contract.sql):
+[`scripts/ehr-db-schema.sql`](scripts/ehr-db-schema.sql):
 
 - `rag_index_metadata` records the dataset/index version and exact embedding
   signature.

@@ -72,10 +72,10 @@ def seed_demo(database_url: str = DEFAULT_DATABASE_URL, *, allow_remote: bool = 
         },
     ]
 
-    contract_path = Path(__file__).with_name("rag-retrieval-contract.sql")
-    contract_sql = contract_path.read_text(encoding="utf-8")
+    schema_path = Path(__file__).parent.parent / "scripts" / "ehr-db-schema.sql"
+    schema_sql = schema_path.read_text(encoding="utf-8")
     with psycopg.connect(database_url) as connection, connection.cursor() as cursor:
-        cursor.execute(contract_sql)
+        cursor.execute(schema_sql)
         cursor.execute(
             """
             INSERT INTO rag_index_metadata (
