@@ -32,12 +32,13 @@ ac215_mappers/
 │   └── verification/      # Veracity circuit-breaker & source NLI checkers
 ├── engine/                # LangGraph state graph and workflow execution engine
 ├── ingestion/             # EHR data ingestion & Synthea bundle parsers
-├── scripts/               # DB setup, RAG schema, and fictional demo seeder
+├── demo/                  # Fictional demo data seeder for the local RAG demo
+├── scripts/               # Postgres init: databases, users, and the ehr_db schema
 ├── shared/                # Core primitives, shared schemas, and base utilities
 ├── tests/                 # Unit and integration test suites
 ├── compose.yaml           # Multi-container orchestrator (Postgres, HAPI FHIR, RAG app)
 ├── Dockerfile             # Fast, multi-stage Python runtime image
-├── pyproject.toml         # Dependency declarations & tool configuration
+├── pyproject.toml         # uv workspace root (members: backend/, frontend/) and pytest config
 └── uv.lock                # Deterministic dependency lockfile
 ```
 
@@ -74,7 +75,7 @@ docker compose up -d postgres
 2. Apply the retrieval schema and seed the fictional records:
 
 ```powershell
-uv run --python 3.14 python -m scripts.seed_rag_demo
+uv run --python 3.14 python -m demo.seed_rag_demo
 ```
 
 The seeder targets only the local Compose database by default. It refuses a
@@ -111,7 +112,7 @@ before starting Compose, for example:
 
 ```powershell
 $env:DEMO_ALLOWED_PATIENT_IDS = "patient-a,patient-b"
-docker compose up --build -d rag-app
+docker compose up --build -d app
 ```
 
 Local endpoints:
@@ -142,7 +143,7 @@ drafting, citations, API wiring, and the local demo.
 
 Eric's ingestion work owns transforming the approved synthetic dataset into
 retrievable chunks. It should write or expose data matching
-[`scripts/rag-retrieval-contract.sql`](scripts/rag-retrieval-contract.sql):
+[`scripts/ehr-db-schema.sql`](scripts/ehr-db-schema.sql):
 
 - `rag_index_metadata` records the dataset/index version and exact embedding
   signature.
@@ -200,17 +201,11 @@ docker compose build
 
 Running something in particular:
 ```
-docker compose up rag-app
-docker compose up rag-app --build -d
+docker compose up app
+docker compose up app --build -d
 ```
 
 Logs: 
 ```
-docker compose logs rag-app
+docker compose logs app
 ```
-
-(Legacy) Without Docker:
-```
-uv run --env-file .env.local fastapi dev app/main.py
-```
-
