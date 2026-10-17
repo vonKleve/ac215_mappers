@@ -57,6 +57,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--patient", help="part of the patient's name (digits optional) or start of the UUID")
     p.add_argument("--k", type=int, default=5)
     p.add_argument("--types", nargs="+", help="only these resource types, e.g. ObservationSeries")
+    p.add_argument("--dataset", help=f"only this dataset, e.g. {DEFAULT_DATASET} (default: all datasets)")
     p.add_argument("--list-patients", action="store_true")
 
     if argv is None:
@@ -151,7 +152,7 @@ def _search(settings, args, ap) -> int:
     pid, desc = matches[0]
     embedder = _embedder(settings)
     hits = store.search(pid, embedder.embed_query(args.question), k=args.k,
-                        resource_types=args.types)
+                        resource_types=args.types, dataset=args.dataset)
     print(f"\n{desc}\nPatient ID: {pid}\nQuestion: {args.question}\n")
     for rank, h in enumerate(hits, 1):
         print(f"--- #{rank}  [{h.resource_type}/{h.id}]  date {h.date or 'n/a'}  "

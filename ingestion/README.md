@@ -144,7 +144,9 @@ record = fhir.read(rtype, h.source_ids[0])     # None if it doesn't exist
 
 `store.search` requires a patient ID and never returns another patient's chunks: that is the
 privacy boundary. `store.get(ids)` looks chunks up by ID; `resource_types=[...]` narrows a search,
-e.g. `["ObservationSeries"]` for trend questions.
+e.g. `["ObservationSeries"]` for trend questions. `dataset="coherent-11-07-2022"` limits it to one
+dataset (omit it to search all of them; the CLI flag is `--dataset`). Both filters are applied
+before the top-k, so you still get up to k results from the rows that match.
 
 ## Design decisions
 

@@ -115,15 +115,22 @@ class PgVectorStore(ChunkStore):
     # ---------- reading ----------
 
     def search(self, patient_id: str, query_embedding: np.ndarray, k: int = 5,
-               resource_types: Sequence[str] | None = None) -> list[RetrievedChunk]:
+               resource_types: Sequence[str] | None = None,
+               dataset: str | None = None) -> list[RetrievedChunk]:
         if not patient_id:
             raise ValueError("patient_id is required: retrieval is always scoped to one patient")
+        if dataset == "":
+            raise ValueError("dataset must be a dataset name, or None to search every dataset")
         q = np.asarray(query_embedding, dtype=np.float32)
         sql = f"SELECT {COLUMNS}, embedding <=> %s AS distance FROM chunks WHERE patient_id = %s"
         params: list = [q, patient_id]
         if resource_types:
             sql += " AND resource_type = ANY(%s)"
             params.append(list(resource_types))
+        if dataset is not None:
+            # Filtered in WHERE, so top-k is taken from this dataset's rows only
+            sql += " AND dataset = %s"
+            params.append(dataset)
         sql += " ORDER BY distance LIMIT %s"
         params.append(k)
         with self._connect() as conn:

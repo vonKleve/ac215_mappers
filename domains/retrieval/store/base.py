@@ -41,8 +41,12 @@ class ChunkStore(ABC):
     # ---- reading (used by retrieval) ----
     @abstractmethod
     def search(self, patient_id: str, query_embedding: np.ndarray, k: int = 5,
-               resource_types: Sequence[str] | None = None) -> list[RetrievedChunk]:
-        """Top-k chunks for ONE patient. patient_id is required: it is the privacy boundary."""
+               resource_types: Sequence[str] | None = None,
+               dataset: str | None = None) -> list[RetrievedChunk]:
+        """Top-k chunks for ONE patient. patient_id is required: it is the privacy boundary.
+
+        resource_types and dataset are optional filters, applied before the top-k is taken.
+        dataset=None searches every dataset."""
 
     @abstractmethod
     def get(self, ids: Sequence[str]) -> list[Chunk]:
