@@ -15,7 +15,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     uv sync --frozen --no-install-project --no-dev
 
-COPY . /app
+COPY pyproject.toml uv.lock ./
+COPY backend/src/ /app/
 
 # Sync project code into the environment
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -24,16 +25,18 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM python:3.14-slim-bookworm
 
-WORKDIR /app
+WORKDIR /app/src
 
 # Copy built virtual environment from builder stage
 COPY --from=build /app/.venv /app/.venv
 
-COPY . /app
+COPY backend/src/api backend/src/domains backend/src/shared backend/src/main.py /app/src/
 
 # Set PATH to use virtual environment packages directly
 ENV PATH="/app/.venv/bin:$PATH"
+# Set python path so it looks inside /app/src for modules
+ENV PYTHONPATH=/app/src
 
 EXPOSE 8000
 
-CMD ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["fastapi", "dev", "/app/src/main.py", "--host", "0.0.0.0", "--port", "8000"]

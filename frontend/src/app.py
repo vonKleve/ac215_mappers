@@ -7,7 +7,7 @@ st.title("Medical Assistant Project (MAP)")
 st.write("Chat with your clinical ReAct agent backed by PostgreSQL.")
 
 # API URL (points to the FastAPI service in Docker Compose, or localhost)
-API_URL = "http://rag-app:8000/api/v1/agent/ask"
+API_URL = "http://app:8000/api/v1/agent/ask"
 
 # Initialize chat history in session state
 if "messages" not in st.session_state:

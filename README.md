@@ -111,7 +111,7 @@ before starting Compose, for example:
 
 ```powershell
 $env:DEMO_ALLOWED_PATIENT_IDS = "patient-a,patient-b"
-docker compose up --build -d rag-app
+docker compose up --build -d app
 ```
 
 Local endpoints:
@@ -200,17 +200,11 @@ docker compose build
 
 Running something in particular:
 ```
-docker compose up rag-app
-docker compose up rag-app --build -d
+docker compose up app
+docker compose up app --build -d
 ```
 
 Logs: 
 ```
-docker compose logs rag-app
+docker compose logs app
 ```
-
-(Legacy) Without Docker:
-```
-uv run --env-file .env.local fastapi dev app/main.py
-```
-

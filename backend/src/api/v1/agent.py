@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from pydantic_ai import Agent, ModelRequest, ModelResponse, UserPromptPart, TextPart
 
-from app.api.dependencies import get_conversational_agent
+from api.dependencies import get_conversational_agent
 
 
 router = APIRouter(prefix="/agent", tags=["Agent"])

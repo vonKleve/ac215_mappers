@@ -4,7 +4,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
-from app.api.dependencies import get_access_scope, get_rag_engine
+from api.dependencies import get_access_scope, get_rag_engine
 from domains.retrieval.errors import (
     AuthorizationError,
     ConfigurationError,

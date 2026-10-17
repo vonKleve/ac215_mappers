@@ -4,7 +4,7 @@ WORKDIR /app
 
 RUN pip install --no-cache-dir streamlit requests
 
-COPY frontend/app.py ./app.py
+COPY frontend/src/app.py ./app.py
 
 EXPOSE 8501
 

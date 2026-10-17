@@ -240,7 +240,7 @@ Expected: tests fail against the current mock endpoint contract.
 
 - [ ] **Step 7: Wire the endpoint and dependencies**
 
-Require `prompt` length `1..4000` after whitespace stripping, require `patient_id`, bound `top_k` to `1..20`, obtain `AccessScope` only from the dependency, and map domain/configuration/database errors without returning raw exception text. Add the v0 environment variables to `rag-app` in Compose.
+Require `prompt` length `1..4000` after whitespace stripping, require `patient_id`, bound `top_k` to `1..20`, obtain `AccessScope` only from the dependency, and map domain/configuration/database errors without returning raw exception text. Add the v0 environment variables to `app` in Compose.
 
 - [ ] **Step 8: Run API tests and full suite**
 
@@ -299,7 +299,7 @@ README instructions cover starting Compose, applying/seeding the demo, setting d
 - [ ] **Step 6: Verify the application container and API**
 
 Run: `docker compose up --build -d`
-Expected: `postgres`, `hapi`, and `rag-app` become healthy.
+Expected: `postgres`, `hapi`, and `app` become healthy.
 Run the demo seeder, then call the API for `patient-a`.
 Expected: HTTP 200, `status="answered"`, at least one evidence item, and no patient-B evidence.
 

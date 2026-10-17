@@ -15,7 +15,7 @@ the query/index embedding signatures differ, and return evidence-bound output.
 
 | Local component | Suggested GCP service | Responsibility |
 | --- | --- | --- |
-| `rag-app` FastAPI container | Cloud Run | Stateless RAG API and domain orchestration |
+| `app` FastAPI container | Cloud Run | Stateless RAG API and domain orchestration |
 | PostgreSQL 18 + pgvector | Cloud SQL for PostgreSQL with `vector` extension | RAG chunks, embeddings, and index metadata |
 | HAPI FHIR container | A separately managed Cloud Run or GKE service backed by its own database | FHIR resource API; size and persistence requirements should determine the runtime |
 | Local Docker images | Artifact Registry | Versioned application and HAPI images |

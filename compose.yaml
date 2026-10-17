@@ -28,29 +28,17 @@ services:
       postgres:
         condition: service_healthy
 
-  rag-app:
-    container_name: rag-app-dev
+  app:
+    container_name: app-dev
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: ./backend/Dockerfile
     ports:
       - "8000:8000"
     env_file:
       - ../secrets/secrets.env
+      - ./backend/.env.local-docker
     environment:
-      DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db
-      FHIR_SERVER_URL: http://hapi:8080/fhir
-      
-      RAG_CHUNKS_TABLE: rag_chunks
-      RAG_INDEX_METADATA_TABLE: rag_index_metadata
-      RAG_DATASET_ID: coherent-synthea
-      RAG_INDEX_VERSION: v0
-      RAG_EMBEDDING_MODEL_ID: map-token-hash
-      RAG_EMBEDDING_REVISION: v1
-      RAG_EMBEDDING_DIMENSION: "768"
-      RAG_TOP_K: "5"
-      RAG_MIN_SCORE: "0.0"
-      RAG_CONTEXT_CHAR_BUDGET: "6000"
       DEMO_SUBJECT_ID: local-demo-user
       DEMO_ALLOWED_PATIENT_IDS: ${DEMO_ALLOWED_PATIENT_IDS:-patient-a}
     volumes:
@@ -69,14 +57,14 @@ services:
   frontend:
     build:
       context: .
-      dockerfile: Dockerfile.frontend
+      dockerfile: ./frontend/Dockerfile
     container_name: map-frontend
     ports:
       - "8501:8501"
     environment:
       - STREAMLIT_SERVER_HEADLESS=true
     depends_on:
-      - rag-app
+      - app
 
   postgres:
     image: pgvector/pgvector:pg18
