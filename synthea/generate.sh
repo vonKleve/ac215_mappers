@@ -63,6 +63,8 @@ fi
 # Run Synthea into a temporary folder.
 #    -p   number of living patients      -s / -cs  patient and clinician random seeds
 #    -r   reference date ("today")       last two arguments: state and city
+#    -e   end date: stop simulating here. Without it, Synthea simulates up to
+#         the day the script runs, so the data would change from day to day.
 #    thread_pool_size=1  simulate one patient at a time. With several threads,
 #    Synthea occasionally records a care-plan step twice, so runs differ slightly.
 echo "Generating $POPULATION patients in $CITY, $STATE..."
@@ -72,6 +74,7 @@ java -jar "$JAR" \
     -s "$SEED" \
     -cs "$SEED" \
     -r "$REFERENCE_DATE" \
+    -e "$REFERENCE_DATE" \
     --generate.thread_pool_size=1 \
     --exporter.baseDirectory="$TMP" \
     --exporter.fhir.export=true \
@@ -119,6 +122,7 @@ PATIENT_FILES=$(( ${#FILES[@]} - 2 ))                # all files minus the 2 sha
     echo "    \"seed\": $SEED,"
     echo "    \"clinician_seed\": $SEED,"
     echo "    \"reference_date\": \"$REFERENCE_DATE\","
+    echo "    \"end_date\": \"$REFERENCE_DATE\","
     echo "    \"threads\": 1,"
     echo "    \"location\": \"$CITY, $STATE\""
     echo "  },"
