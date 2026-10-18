@@ -48,7 +48,7 @@ With the ingestion pipeline (`python -m ingestion`, currently on the `ingestion`
 ```bash
 docker compose down -v      # start from empty databases (see "Patient IDs" below)
 docker compose up -d --build
-docker compose exec -T rag-app python -m ingestion all --fhir-dir data/raw/synthea-boston-v1/fhir --dataset synthea-boston-v1
+docker compose exec -T app python -m ingestion all --fhir-dir data/raw/synthea-boston-v1/fhir --dataset synthea-boston-v1
 ```
 
 Measured on an Apple Silicon Mac: load into HAPI 78 s, chunk 2 s, embed 972 s,
