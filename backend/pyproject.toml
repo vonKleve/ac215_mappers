@@ -38,25 +38,25 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# Installed as top-level packages (api, cli, application, agent, adapters, ingestion, domains,
-# shared) plus main.py, so imports like `from domains.retrieval ...` work without PYTHONPATH
+# Installed as top-level packages (api, cli, application, agent, adapters, ingestion, domains)
+# plus main.py, so imports like `from domains.retrieval ...` work without PYTHONPATH
 only-include = ["src/api", "src/cli", "src/application", "src/agent", "src/adapters", "src/domains",
-                "src/shared", "src/ingestion", "src/main.py"]
+                "src/ingestion", "src/main.py"]
 sources = ["src"]
 
 # Import rules, checked by `uv run lint-imports` and tests/test_architecture.py.
 # A layer may import the layers below it, never the ones above; `|` separates
 # siblings, which must not import each other.
-# Ports (ABCs/Protocols) live in domains/ and shared/; adapters/ implements them over
+# Ports (ABCs/Protocols) live with the code that needs them (domains/, ingestion/ports.py); adapters/ implements them over
 # external tech (Postgres/pgvector, fastembed, HAPI over HTTP), and only
 # application/wiring.py builds adapters, so api/ and cli/ may not import them.
 [tool.importlinter]
-root_packages = ["api", "cli", "application", "agent", "adapters", "ingestion", "domains", "shared"]
+root_packages = ["api", "cli", "application", "agent", "adapters", "ingestion", "domains"]
 
 [[tool.importlinter.contracts]]
-name = "Layers: entrypoints -> application -> adapters -> ingestion -> domains -> shared"
+name = "Layers: entrypoints -> application -> adapters -> ingestion -> domains"
 type = "layers"
-layers = ["api | cli", "application | agent", "adapters", "ingestion", "domains", "shared"]
+layers = ["api | cli", "application | agent", "adapters", "ingestion", "domains"]
 
 [[tool.importlinter.contracts]]
 name = "Entrypoints use application, not adapters"

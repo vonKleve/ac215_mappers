@@ -178,7 +178,7 @@ before the top-k, so you still get up to k results from the rows that match.
 | `ingestion/fhir_loader.py` | Loads bundles into HAPI (`PUT` with Synthea IDs, shared bundles first) |
 | `ingestion/chunker.py` | FHIR resources → readable, citable chunks, plus one history chunk per lab/vital |
 | `ingestion/indexer.py` | Embeds chunks and upserts them into the vector store |
-| `shared/fhir/client.py` | `FhirClient` interface (for health math and verification too) |
+| `ingestion/ports.py` | `FhirClient` interface: what ingestion needs from a FHIR server |
 | `application/settings.py` | Settings from env vars (`DATABASE_URL`, `FHIR_SERVER_URL`, `DATA_DIR`, `EMBEDDING_MODEL`, `MODEL_CACHE_DIR`) |
 | `domains/retrieval/chunks.py` | `Chunk`, `RetrievedChunk` |
 | `domains/retrieval/embeddings/base.py` | `Embedder` interface |

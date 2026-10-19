@@ -1,3 +1,4 @@
+"""Ports of the ingestion component: what it needs from the outside world."""
 from abc import ABC, abstractmethod
 
 

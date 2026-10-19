@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from shared.fhir.client import FhirClient, FhirError
+from ingestion.ports import FhirClient, FhirError
 
 # Not loaded (and not chunked): billing records, and the per-bundle audit record
 # (Provenance points at every resource in the bundle, including the billing ones).

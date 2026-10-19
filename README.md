@@ -34,7 +34,6 @@ ac215_mappers/
 ├── ingestion/             # EHR data ingestion & Synthea bundle parsers
 ├── demo/                  # Fictional demo data seeder for the local RAG demo
 ├── scripts/               # Postgres init: databases, users, and the ehr_db schema
-├── shared/                # Core primitives, shared schemas, and base utilities
 ├── tests/                 # Unit and integration test suites
 ├── compose.yaml           # Multi-container orchestrator (Postgres, HAPI FHIR, RAG app)
 ├── Dockerfile             # Fast, multi-stage Python runtime image
@@ -175,8 +174,8 @@ This project adheres to Domain-Driven Design (DDD) and Hexagonal Architecture pr
 - Decoupled External Calls: Always consume interfaces when interacting across domain boundaries or querying external stores (e.g., FHIR, Postgres, LLM providers).
 - Layers (backend/src): entrypoints `api/` (HTTP) and `cli/` (command line) only parse input and format output, and call `application/`.
 - `application/` holds the use cases (`answer.py`, `ingest.py`), the settings, and `wiring.py`, the only place that builds concrete adapters (stores, embedders, the HAPI client).
-- Below it: `adapters/` (the concrete classes that talk to Postgres/pgvector, fastembed and HAPI over HTTP), then `ingestion/` (load, chunk, index), then `domains/` (retrieval logic and the ports: `ChunkStore`, `Embedder`, `EvidenceStore`, `QueryEmbedder`), then `shared/` (the `FhirClient` port). A layer imports only the layers below it.
-- Ports live in `domains/` and `shared/`; `adapters/` implements them, and only `application/wiring.py` builds adapters: `api/` and `cli/` never import `adapters/` directly, and `ingestion/`, `domains/` and `shared/` never import it at all.
+- Below it: `adapters/` (the concrete classes that talk to Postgres/pgvector, fastembed and HAPI over HTTP), then `ingestion/` (load, chunk, index; its `FhirClient` port is in `ingestion/ports.py`), then `domains/` (retrieval logic and the ports: `ChunkStore`, `Embedder`, `EvidenceStore`, `QueryEmbedder`). A layer imports only the layers below it.
+- Each port lives with the code that needs it (`domains/`, `ingestion/ports.py`); there is no shared folder. `adapters/` implements the ports, and only `application/wiring.py` builds adapters: `api/` and `cli/` never import `adapters/` directly, and `ingestion/` and `domains/` never import it at all.
 - These rules are enforced by import-linter (`[tool.importlinter]` in backend/pyproject.toml): `uv run lint-imports` from backend/, and `backend/tests/test_architecture.py` runs it with the tests.
 
 ---
