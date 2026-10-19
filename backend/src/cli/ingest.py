@@ -10,6 +10,9 @@ Commands
   all                 load-hapi, then chunk, then index
   stats               what's in the vector store
   search              retrieve one patient's top chunks for a question (to check retrieval)
+
+The default dataset is synthea-boston-v2 (FHIR bundles in data/raw/synthea-boston-v2/fhir).
+For Coherent, pass --dataset coherent-11-07-2022 --fhir-dir data/raw/coherent/fhir.
 """
 import argparse
 import sys
@@ -18,7 +21,7 @@ from pathlib import Path
 from application import ingest
 from application.settings import get_settings
 
-DEFAULT_DATASET = "coherent-11-07-2022"
+DEFAULT_DATASET = "synthea-boston-v2"
 LOAD_FAILED = "Some bundles failed to load into HAPI (listed above)."
 
 
@@ -26,7 +29,7 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")   # odd characters in notes on some consoles
     settings = get_settings()
-    default_fhir_dir = settings.data_dir / "raw" / "coherent" / "fhir"
+    default_fhir_dir = settings.data_dir / "raw" / DEFAULT_DATASET / "fhir"
 
     ap = argparse.ArgumentParser(prog="python -m cli.ingest",
                                  description=__doc__, formatter_class=argparse.RawTextHelpFormatter)

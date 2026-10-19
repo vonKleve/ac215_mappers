@@ -7,12 +7,10 @@ from functools import lru_cache
 
 from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
 from adapters.embeddings.minilm_query_adapter import LazyMiniLMBackend, MiniLMQueryEmbedder
-from adapters.embeddings.provider import TokenHashEmbeddingProvider
 from adapters.fhir.hapi_client import HapiFhirClient
 from adapters.store.chunk_store import PgVectorStore
 from adapters.store.ingestion_adapter import IngestionEvidenceStore
 from adapters.store.ingestion_metadata import IngestionIndexMetadata
-from adapters.store.pgvector_store import PgVectorEvidenceStore
 from application.rag_config import RAGSettings
 from application.settings import Settings
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
@@ -22,16 +20,9 @@ from domains.retrieval.service import RAGEngine
 
 @lru_cache(maxsize=8)
 def build_rag_engine(settings: RAGSettings) -> RAGEngine:
-    if settings.backend == "ingestion":
-        backend = PgVectorStore(settings.database_url)
-        store = IngestionEvidenceStore(backend, metadata_loader=IngestionIndexMetadata(backend))
-        embedder = MiniLMQueryEmbedder(LazyMiniLMBackend(settings.model_cache_dir))
-    else:
-        store = PgVectorEvidenceStore(settings.database_url, chunks_table=settings.chunks_table,
-                                      metadata_table=settings.metadata_table)
-        embedder = TokenHashEmbeddingProvider(model_id=settings.embedding_model_id,
-                                               revision=settings.embedding_revision,
-                                               dimension=settings.embedding_dimension)
+    backend = PgVectorStore(settings.database_url)
+    store = IngestionEvidenceStore(backend, metadata_loader=IngestionIndexMetadata(backend))
+    embedder = MiniLMQueryEmbedder(LazyMiniLMBackend(settings.model_cache_dir))
     return RAGEngine(
         embedder=embedder, store=store, context_builder=ContextBuilder(settings.context_char_budget),
         answerer=ExtractiveDraftAnswerer(), dataset_id=settings.dataset_id,

@@ -19,7 +19,7 @@ def evidence(
         text=text,
         source_reference=f"Observation/{evidence_id}",
         similarity_score=score,
-        dataset_id="coherent-synthea",
+        dataset_id="test-ds",
         index_version="v0",
     )
 

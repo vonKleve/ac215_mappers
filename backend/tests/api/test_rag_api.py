@@ -8,11 +8,32 @@ from api.dependencies import get_rag_engine
 from main import app
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
-from adapters.embeddings.provider import TokenHashEmbeddingProvider
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
-from domains.retrieval.interfaces import EvidenceStore
+from domains.retrieval.interfaces import EvidenceStore, QueryEmbedder
 from domains.retrieval.models import EvidenceItem, IndexMetadata
 from domains.retrieval.service import RAGEngine
+
+
+def index_metadata(dataset_id: str = "", index_version: str = "") -> IndexMetadata:
+    return IndexMetadata(
+        model_id="test-model",
+        revision="test-revision",
+        dimension=4,
+        normalization="l2",
+        metric="cosine",
+        chunking_version="api-test-v1",
+        dataset_id=dataset_id,
+        index_version=index_version,
+    )
+
+
+class FakeEmbedder(QueryEmbedder):
+    @property
+    def metadata(self) -> IndexMetadata:
+        return index_metadata()
+
+    def embed(self, text: str) -> list[float]:
+        return [1.0, 0.0, 0.0, 0.0]
 
 
 class InMemoryEvidenceStore(EvidenceStore):
@@ -20,16 +41,7 @@ class InMemoryEvidenceStore(EvidenceStore):
         self._evidence = evidence
 
     def get_index_metadata(self, dataset_id: str, index_version: str) -> IndexMetadata:
-        return IndexMetadata(
-            model_id="map-token-hash",
-            revision="v1",
-            dimension=128,
-            normalization="l2",
-            metric="cosine",
-            chunking_version="api-test-v1",
-            dataset_id=dataset_id,
-            index_version=index_version,
-        )
+        return index_metadata(dataset_id, index_version)
 
     def search(self, **kwargs: object) -> list[EvidenceItem]:
         patient_id = str(kwargs["patient_id"])
@@ -46,7 +58,7 @@ class FailingEngine:
 
 def observation() -> EvidenceItem:
     return EvidenceItem(
-        evidence_id="coherent-synthea:v0:chunk-a",
+        evidence_id="test-ds:v0:chunk-a",
         patient_id="patient-a",
         resource_type="Observation",
         resource_id="obs-a",
@@ -54,18 +66,18 @@ def observation() -> EvidenceItem:
         text="Blood pressure was 120 over 80.",
         source_reference="Observation/obs-a",
         similarity_score=0.9,
-        dataset_id="coherent-synthea",
+        dataset_id="test-ds",
         index_version="v0",
     )
 
 
 def engine_with(evidence: list[EvidenceItem]) -> RAGEngine:
     return RAGEngine(
-        embedder=TokenHashEmbeddingProvider(),
+        embedder=FakeEmbedder(),
         store=InMemoryEvidenceStore(evidence),
         context_builder=ContextBuilder(max_characters=6000),
         answerer=ExtractiveDraftAnswerer(),
-        dataset_id="coherent-synthea",
+        dataset_id="test-ds",
         index_version="v0",
         default_top_k=5,
         min_score=0.0,
@@ -99,7 +111,7 @@ def test_answered_response_includes_structured_evidence_and_metadata() -> None:
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "answered"
-    assert body["answer"].endswith("[coherent-synthea:v0:chunk-a]")
+    assert body["answer"].endswith("[test-ds:v0:chunk-a]")
     assert body["evidence"][0]["source_reference"] == "Observation/obs-a"
     assert body["query_metadata"]["retrieval_count"] == 1
 
@@ -120,7 +132,7 @@ def test_no_results_returns_insufficient_evidence() -> None:
 def test_invalid_engine_configuration_returns_sanitized_503(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("RAG_CHUNKS_TABLE", "private-invalid-table-name")
+    monkeypatch.setenv("RAG_TOP_K", "private-invalid-top-k")
     client = TestClient(app, raise_server_exceptions=False)
 
     response = client.post(
@@ -130,7 +142,8 @@ def test_invalid_engine_configuration_returns_sanitized_503(
 
     assert response.status_code == 503
     assert response.json() == {"detail": "RAG service configuration is unavailable."}
-    assert "private-invalid-table-name" not in response.text
+    assert "private-invalid-top-k" not in response.text
+    assert "RAG_TOP_K" not in response.text
 
 
 @pytest.mark.parametrize(

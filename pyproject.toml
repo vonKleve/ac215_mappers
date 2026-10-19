@@ -5,8 +5,6 @@ members = ["backend", "frontend"]
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
-# The repo root is on the path so integration tests can import demo/
-pythonpath = ["."]
 
 [tool.uv]
 # A plain `uv sync` / `uv run` from the root installs every member's dependency

@@ -1,1 +1,1 @@
-"""fastembed and token-hash implementations of the Embedder and QueryEmbedder ports."""
+"""fastembed implementations of the Embedder and QueryEmbedder ports."""

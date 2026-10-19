@@ -4,7 +4,7 @@ Turns raw FHIR bundles (Synthea / Coherent) into the two stores MAP reads from. 
 dataset is, its quirks, and why it is built this way: [`docs/DATA.md`](../docs/DATA.md).
 
 ```text
-data/raw/coherent/fhir/*.json
+data/raw/<dataset>/fhir/*.json
    ├── load-hapi ──► HAPI FHIR (hapi_db)          system of record: exact, structured queries
    └── chunk ─────► data/processed/<dataset>/chunks.jsonl
                       └── index ──► pgvector (ehr_db.chunks)   semantic search, one patient at a time
@@ -18,15 +18,19 @@ From the repo root, with `docker compose up -d` running. (`-T` avoids a terminal
 Bash on Windows and is harmless elsewhere.)
 
 ```bash
+docker compose exec -T app python -m cli.ingest all --limit 5                 # quick test: 5 patients
+docker compose exec -T app python -m cli.ingest all                           # all of synthea-boston-v2 (the default)
 docker compose exec -T app python -m cli.ingest download-coherent --dry-run   # what would download
 docker compose exec -T app python -m cli.ingest download-coherent             # ~6.6 GB, safe to re-run
-docker compose exec -T app python -m cli.ingest all --limit 5                 # quick test: 5 patients
-docker compose exec -T app python -m cli.ingest all                           # everything (~1.5 h the first time)
+docker compose exec -T app python -m cli.ingest all --dataset coherent-11-07-2022 --fhir-dir data/raw/coherent/fhir   # Coherent (~1.5 h the first time)
 docker compose exec -T app python -m cli.ingest stats
 docker compose exec -T app python -m cli.ingest search --list-patients
 docker compose exec -T app python -m cli.ingest search --patient "Abe Frami" "How has my cholesterol changed?"
 ```
 
+The default dataset is `synthea-boston-v2`, read from `data/raw/synthea-boston-v2/fhir` (create it
+with `docker compose --profile seed up ingestion`, see [`synthea/README.md`](../../../synthea/README.md));
+pass `--dataset` and `--fhir-dir` for any other dataset, as for Coherent above.
 `all` = `load-hapi`, then `chunk`, then `index`; each also runs on its own. Every step is safe to
 re-run: patients already in HAPI and chunks already embedded are skipped, so an interrupted run
 picks up where it stopped. After changing the chunker, run `index --reset` so changed chunks are
@@ -57,7 +61,7 @@ One row per chunk.
 | `date` | date | When it happened; null if the record has no date |
 | `text` | text | The readable sentence: what is embedded and what the LLM reads |
 | `source_ids` | text[] | HAPI record IDs the chunk was built from (every reading's Observation ID for a history chunk) |
-| `dataset` | text | Version tag, e.g. `coherent-11-07-2022` |
+| `dataset` | text | Version tag, e.g. `synthea-boston-v2` |
 | `embedding` | vector(384) | `sentence-transformers/all-MiniLM-L6-v2`; changing the model means re-indexing |
 
 `ehr_db.chunk_datasets` has one row per indexed dataset: `dataset`, `embedding_model`,
@@ -144,7 +148,7 @@ record = fhir.read(rtype, h.source_ids[0])     # None if it doesn't exist
 
 `store.search` requires a patient ID and never returns another patient's chunks: that is the
 privacy boundary. `store.get(ids)` looks chunks up by ID; `resource_types=[...]` narrows a search,
-e.g. `["ObservationSeries"]` for trend questions. `dataset="coherent-11-07-2022"` limits it to one
+e.g. `["ObservationSeries"]` for trend questions. `dataset="synthea-boston-v2"` limits it to one
 dataset (omit it to search all of them; the CLI flag is `--dataset`). Both filters are applied
 before the top-k, so you still get up to k results from the rows that match.
 
@@ -159,9 +163,10 @@ before the top-k, so you still get up to k results from the rows that match.
 - **Same coverage in both stores.** The skipped types are neither loaded nor chunked, and `all`
   leaves out of the chunks any patient that failed to load, so every citation resolves in HAPI.
 - **Datasets are tagged** on every chunk, and `chunk_datasets` records the model used. The
-  Synthea Boston pilot is a second dataset, `synthea-boston-v2`, which the one-off compose job
+  default dataset is the Synthea Boston pilot, `synthea-boston-v2`, which the one-off compose job
   `docker compose --profile seed up ingestion` generates and loads (see
-  [`synthea/README.md`](../../../synthea/README.md)).
+  [`synthea/README.md`](../../../synthea/README.md)). Coherent (`coherent-11-07-2022`) can be
+  indexed alongside it with `--dataset` and `--fhir-dir`.
 - **Exact search per patient.** No approximate vector index: each search scans only one patient's
   rows (via the `patient_id` index), which is fast and never silently returns fewer than k results.
 - **Embeddings** run locally on CPU with fastembed (ONNX, no API key). Change the model with the

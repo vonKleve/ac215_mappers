@@ -4,14 +4,15 @@ from domains.retrieval.errors import ConfigurationError
 from application.rag_config import RAGSettings
 
 
-def test_settings_use_v0_defaults() -> None:
+def test_settings_use_ingestion_defaults() -> None:
     settings = RAGSettings.from_env({})
 
-    assert settings.dataset_id == "coherent-synthea"
-    assert settings.index_version == "v0"
-    assert settings.embedding_model_id == "map-token-hash"
-    assert settings.embedding_revision == "v1"
-    assert settings.embedding_dimension == 128
+    assert settings.dataset_id == "synthea-boston-v2"
+    assert settings.index_version == "unrecorded"
+    assert settings.embedding_model_id == "sentence-transformers/all-MiniLM-L6-v2"
+    assert settings.embedding_revision == "unrecorded"
+    assert settings.embedding_dimension == 384
+    assert settings.model_cache_dir == "data/models"
     assert settings.top_k == 5
     assert settings.min_score == 0.0
     assert settings.context_char_budget == 6000
@@ -39,11 +40,12 @@ def test_settings_reject_invalid_numeric_bounds(name: str, value: str) -> None:
     ("name", "value"),
     [
         ("RAG_EMBEDDING_MODEL_ID", "unsupported-model"),
+        ("EMBEDDING_MODEL", "unsupported-model"),
         ("RAG_EMBEDDING_REVISION", "v2"),
-        ("RAG_EMBEDDING_DIMENSION", "384"),
+        ("RAG_EMBEDDING_DIMENSION", "128"),
     ],
 )
-def test_settings_reject_unsupported_v0_embedding_configuration(
+def test_settings_reject_unsupported_embedding_configuration(
     name: str,
     value: str,
 ) -> None:
