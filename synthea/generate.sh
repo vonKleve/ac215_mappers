@@ -23,7 +23,7 @@ export LC_ALL=C
 # ---------------------------------------------------------------------------
 DATASET="synthea-boston-v1"   # folder name and dataset name used by ingestion
 SYNTHEA_VERSION="v4.0.0"      # Synthea version (needs Java 17+)
-POPULATION=100                # # of living patients; Synthea also keeps anyone who dies during the simulation
+POPULATION=20                # # of living patients; Synthea also keeps anyone who dies during the simulation
 SEED=42                       # random seed for identical randomness
 REFERENCE_DATE="20261001"     # Dates don't shift between runs
 STATE="Massachusetts"

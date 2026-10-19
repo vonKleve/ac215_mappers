@@ -1,4 +1,23 @@
 services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: postgres-dev
+    environment: 
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mysecretpassword
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./scripts/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh:ro
+      - ./scripts/ehr-db-schema.sql:/schema/ehr-db-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ehr_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   hapi:
     image: hapiproject/hapi:v8.12.0-1   # pinned so everyone runs the same HAPI version
     container_name: map-hapi
@@ -50,6 +69,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      synthea-uploader:
+        condition: service_completed_successfully
 
   frontend:
     build:
@@ -62,27 +83,35 @@ services:
       - STREAMLIT_SERVER_HEADLESS=true
     depends_on:
       - app
-
-  postgres:
-    image: pgvector/pgvector:pg18
-    container_name: postgres-dev
-    environment: 
-      POSTGRES_DB: postgres
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: mysecretpassword
-    ports:
-      - "${POSTGRES_HOST_PORT:-5433}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql
-      - ./scripts/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh:ro
-      - ./scripts/ehr-db-schema.sql:/schema/ehr-db-schema.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ehr_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
     
+  ################
+  # Demo - Temp #
+  ################
+  synthea-generator:
+    build:
+      context: .
+      dockerfile: ./synthea/Dockerfile.generator
+    container_name: synthea_generator
+    volumes:
+      - synthea_data:/app/data
+
+  synthea-uploader:
+    build:
+      context: .
+      dockerfile: ./synthea/Dockerfile.uploader
+    container_name: synthea_uploader
+    depends_on:
+      synthea-generator:
+        condition: service_completed_successfully
+      hapi:
+        condition: service_healthy
+    environment:
+      - SERVER_URL=http://hapi:8080/fhir
+      - FHIR_DIR=/app/data/raw/synthea-boston-v1/fhir
+    volumes:
+      - synthea_data:/app/data
     
 volumes:
   postgres_data:
   model_cache:
+  synthea_data:
