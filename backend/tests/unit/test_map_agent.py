@@ -1,6 +1,6 @@
 """The agent's tools are scoped to the patient the server chose, whatever the model asks for."""
-import importlib
 import asyncio
+import importlib
 from types import SimpleNamespace
 from urllib.parse import parse_qsl, urlsplit
 
@@ -9,6 +9,7 @@ from pydantic_ai.models.test import TestModel
 
 from agent.map_agent import PatientContext, map_agent, query_patient_fhir, scoped_fhir_query
 from domains.retrieval.models import EvidenceItem, QueryMetadata, RetrievalResult
+
 # agent/__init__.py exports the Agent object under the module's own name, so get the module itself
 map_agent_module = importlib.import_module("agent.map_agent")
 
@@ -23,6 +24,10 @@ def evidence(patient_id: str) -> RetrievalResult:
     metadata = QueryMetadata(patient_id=patient_id, retrieval_count=1, dataset_id="ds",
                              index_version="unrecorded", embedding_model_id="m", embedding_revision="r")
     return RetrievalResult(evidence=[item], query_metadata=metadata)
+
+
+def no_search(question: str, top_k: int) -> RetrievalResult:
+    raise AssertionError("not expected to search")
 
 
 def test_fhir_query_replaces_any_patient_filter_with_the_bound_patient() -> None:
@@ -60,7 +65,7 @@ def test_fhir_tool_sends_only_the_bound_patient(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setenv("FHIR_SERVER_URL", "http://hapi:8080/fhir")
     monkeypatch.setattr(map_agent_module.httpx, "AsyncClient", FakeClient)
-    ctx = SimpleNamespace(deps=PatientContext("patient-a"))
+    ctx = SimpleNamespace(deps=PatientContext("patient-a", search_records=no_search))
 
     result = asyncio.run(query_patient_fhir(ctx, "Observation", "patient=other&code=2093-3"))
     assert result == '{"resourceType": "Bundle"}'
@@ -73,16 +78,16 @@ def test_fhir_tool_sends_only_the_bound_patient(monkeypatch: pytest.MonkeyPatch)
     assert len(requested) == 1
 
 
-def test_search_tool_retrieves_for_the_bound_patient(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[tuple[str, str | None]] = []
+def test_search_tool_uses_the_search_bound_by_the_server() -> None:
+    questions: list[str] = []
 
-    def fake_retrieve(question: str, patient_id: str | None = None, top_k: int = 5) -> RetrievalResult:
-        calls.append((question, patient_id))
-        return evidence(patient_id or "")
+    def search_for_patient_a(question: str, top_k: int) -> RetrievalResult:
+        questions.append(question)
+        return evidence("patient-a")
 
-    monkeypatch.setattr(map_agent_module, "retrieve_patient_records", fake_retrieve)
+    deps = PatientContext("patient-a", search_records=search_for_patient_a)
     with map_agent.override(model=TestModel(call_tools=["search_patient_records"])):
-        result = map_agent.run_sync("How has my LDL changed?", deps=PatientContext("patient-a"))
+        result = map_agent.run_sync("How has my LDL changed?", deps=deps)
 
-    assert [patient for _, patient in calls] == ["patient-a"]
+    assert len(questions) == 1
     assert "Observation/obs-1" in result.output

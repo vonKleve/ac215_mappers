@@ -3,22 +3,30 @@
 The server fixes the patient for each conversation (PatientContext, from the API
 request). The model never chooses whose records it sees: every tool is scoped to
 that patient, whatever arguments the model passes.
+
+The agent doesn't import the application layer (see the layer rules in
+backend/pyproject.toml): the API hands it a record search already bound to the patient.
 """
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlencode
 
 import httpx
 from pydantic_ai import Agent, RunContext
 
-from domains.retrieval.runtime import retrieve_patient_records
+from domains.retrieval.models import RetrievalResult
+
+# (question, top_k) -> evidence from this patient's records only
+RecordSearch = Callable[[str, int], RetrievalResult]
 
 
 @dataclass(frozen=True)
 class PatientContext:
     """Set by the API for each request, never by the model."""
     patient_id: str
+    search_records: RecordSearch
 
 
 INSTRUCTIONS = """\
@@ -56,8 +64,7 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
     Args:
         question: What to look for, in plain words, e.g. "LDL cholesterol over time".
     """
-    result = retrieve_patient_records(question, patient_id=ctx.deps.patient_id,
-                                      top_k=EVIDENCE_PER_SEARCH)
+    result = ctx.deps.search_records(question, EVIDENCE_PER_SEARCH)
     if not result.evidence:
         return "No matching records found for this patient."
     lines = []

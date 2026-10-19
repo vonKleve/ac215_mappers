@@ -1,211 +1,238 @@
 # Medical Assistant Project (MAP)
 
-MAP is a course project for evidence-grounded questions over synthetic clinical
-records. The current v0 RAG path is intentionally small: it retrieves only from
-the requested patient's indexed records, produces an extractive draft, and
-returns the evidence and provenance used for every answer statement.
+MAP is a course project. It answers questions about synthetic patient records.
+Each answer uses only the records of one patient.
+Each answer also shows the evidence that it comes from.
+
+All patients come from [Synthea](https://synthea.mitre.org/). No real people are in the data.
 
 ---
 
-## Technical Stack & Architecture
+## Technical stack
 
-* **Backend Engine:** FastAPI (Python 3.14) managed with [`uv`](https://astral.sh/uv)
-* **Clinical Record Store:** HAPI FHIR JPA Server (HL7 FHIR R4 standard)
-* **Database & Vector Store:** PostgreSQL 18 with `pgvector`
-* **Workflow Engine:** Deterministic domain orchestration (v0)
-* **Containerization:** Multi-stage Docker & Docker Compose
+* **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
+* **Frontend:** Streamlit chat.
+* **Patient records:** HAPI FHIR server (HL7 FHIR R4).
+* **Search index:** PostgreSQL 18 with `pgvector`.
+* **Embedding model:** `all-MiniLM-L6-v2` through fastembed. It runs locally.
+* **Chat model:** Gemini, through `pydantic-ai`.
+* **Containers:** Docker and Docker Compose.
 
 ---
 
-## Directory Structure
+## Directory structure
 
 ```text
 ac215_mappers/
-├── .devcontainer/         # VS Code Remote Development container specs
-├── app/                   # FastAPI routing, API endpoints, and middleware
-├── domains/               # Self-contained Domain-Driven Design (DDD) modules
-│   ├── explainer/         # Plain-language clinical explanation generators
-│   ├── health_math/       # Deterministic medical calculators & clinical rules
-│   ├── planner/           # Task decomposition & agentic execution planning
-│   ├── retrieval/         # Vector search & RAG embedding query pipelines
-│   ├── summariser/        # EHR chart & longitudinal summary generators
-│   └── verification/      # Veracity circuit-breaker & source NLI checkers
-├── engine/                # LangGraph state graph and workflow execution engine
-├── ingestion/             # EHR data ingestion & Synthea bundle parsers
-├── demo/                  # Fictional demo data seeder for the local RAG demo
-├── scripts/               # Postgres init: databases, users, and the ehr_db schema
-├── shared/                # Core primitives, shared schemas, and base utilities
-├── tests/                 # Unit and integration test suites
-├── compose.yaml           # Multi-container orchestrator (Postgres, HAPI FHIR, RAG app)
-├── Dockerfile             # Fast, multi-stage Python runtime image
-├── pyproject.toml         # uv workspace root (members: backend/, frontend/) and pytest config
-└── uv.lock                # Deterministic dependency lockfile
+├── backend/
+│   ├── Dockerfile         # Two images: "app" (the API) and "ingestion" (the data job)
+│   ├── src/               # The backend code. See "Backend layers" below.
+│   └── tests/             # Unit, API and integration tests
+├── frontend/              # Streamlit chat. It calls the backend's agent endpoint.
+├── synthea/               # Generates the synthetic patients (synthea-boston-v2)
+├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
+├── docs/                  # Data guide
+├── data/                  # Generated data (not in git): raw FHIR files, chunks, model cache
+├── compose.yaml           # Postgres, HAPI, app, frontend, and the seed jobs
+├── DEMO.md                # How to run and use the chat demo
+├── pyproject.toml         # uv workspace (backend, frontend) and pytest settings
+└── uv.lock                # Exact versions of all dependencies
 ```
+
+These modules are planned, but not built yet:
+an explainer, health calculators, a planner, a summariser, and a verification step.
 
 ---
 
-## Installation
-### Prerequisites
-Before starting, ensure you have installed:
+## Run it locally
+
+### What you need
+
 * [Git](https://git-scm.com/)
 * [Docker Desktop](https://www.docker.com/products/docker-desktop/) or OrbStack
-* [uv](https://astral.sh/uv) *(only required for local non-Docker development)*
+* [uv](https://astral.sh/uv). You need it only to run the code or the tests outside Docker.
+* A Gemini API key. The chat needs it. The search API does not.
 
-### Setting Up
-This will pull the git repo:
-```
+### 1. Get the code
+
+```bash
 git clone https://github.com/vonKleve/ac215_mappers.git
 cd ac215_mappers
 ```
 
-### Run the v0 RAG demo
+### 2. Add the Gemini key
 
-The demo contains three entirely fictional chunks for `patient-a` and
-`patient-b`. It does not load Coherent, MIMIC-IV, DICOM, DNA, or other patient
-data.
+The key goes in `../secrets/secrets.env`. This folder is next to the repo, not inside it.
 
-1. Start PostgreSQL. The host port defaults to `5433` because port `5432` is
-   commonly already occupied; containers still connect to PostgreSQL on port
-   `5432`.
+```bash
+mkdir -p ../secrets
+echo 'GEMINI_API_KEY=your-key-here' > ../secrets/secrets.env
+```
 
-```powershell
+### 3. Start the services
+
+```bash
+docker compose up -d
+```
+
+This starts Postgres, HAPI, the app and the frontend.
+
+### 4. Load the patients
+
+```bash
+docker compose --profile seed up ingestion
+```
+
+This job does four things:
+
+1. It generates 20 patients.
+2. It loads them into HAPI.
+3. It splits their records into chunks.
+4. It embeds the chunks into the search index.
+
+The first run takes a few minutes.
+It also downloads the embedding model (about 90 MB).
+The job stops when it is done.
+
+You can run the job again at any time.
+It skips the patients and chunks that already exist.
+
+### 5. Use it
+
+* **Chat:** open http://localhost:8501.
+* **API docs:** http://localhost:8000/docs.
+* **HAPI:** http://localhost:8080/fhir/swagger-ui/.
+
+To ask the search API about one patient:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/rag/query \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt": "What conditions does the patient have?",
+       "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}'
+```
+
+This patient is Rosario Ortiz.
+The response has a `status`, an `answer`, and an `evidence` list.
+Each line of the answer ends with the ID of its evidence.
+The search returns chunks of the requested patient only.
+
+[DEMO.md](DEMO.md) lists more test patients and example questions.
+
+---
+
+## Ingestion commands
+
+The ingestion job uses a command-line tool.
+You can also run the tool on your computer:
+
+```bash
+uv run python -m cli.ingest --help
+uv run python -m cli.ingest stats                  # what is in the search index
+uv run python -m cli.ingest search "blood pressure" --patient Rosario
+```
+
+[backend/src/ingestion/README.md](backend/src/ingestion/README.md) describes every command and the chunk format.
+[docs/DATA.md](docs/DATA.md) describes the data.
+
+---
+
+## Run the tests
+
+Start Postgres first. The integration tests use it.
+
+```bash
 docker compose up -d postgres
+uv run pytest -q
 ```
 
-2. Apply the retrieval schema and seed the fictional records:
-
-```powershell
-uv run --python 3.14 python -m demo.seed_rag_demo
-```
-
-The seeder targets only the local Compose database by default. It refuses a
-non-loopback host unless `--allow-remote` is supplied explicitly.
-
-3. Start the complete application:
-
-```powershell
-docker compose up --build -d
-```
-
-4. Query the patient allowed by the server-side demo scope:
-
-```powershell
-$body = @{
-  prompt = "What was the patient's blood pressure?"
-  patient_id = "patient-a"
-} | ConvertTo-Json
-
-Invoke-RestMethod `
-  -Uri http://localhost:8000/api/v1/rag/query `
-  -Method Post `
-  -ContentType "application/json" `
-  -Body $body
-```
-
-The response has `status`, an extractive `answer`, an `evidence` array, and
-`query_metadata`. Each answer bullet ends with an evidence identifier. The
-default `DEMO_ALLOWED_PATIENT_IDS=patient-a` means the same request for
-`patient-b` returns HTTP 403 before an embedding or database search is run.
-
-To change the fictional local scope, set a comma-separated environment value
-before starting Compose, for example:
-
-```powershell
-$env:DEMO_ALLOWED_PATIENT_IDS = "patient-a,patient-b"
-docker compose up --build -d app
-```
-
-Local endpoints:
-
-- Swagger: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
-- HAPI FHIR: http://localhost:8080/fhir/swagger-ui/
-
-### Run tests
-
-Start PostgreSQL first, then run:
-
-```powershell
-$env:TEST_DATABASE_URL = "postgresql://postgres:mysecretpassword@localhost:5433/ehr_db"
-uv run --python 3.14 python -m pytest -q
-docker compose config -q
-```
-
-The integration tests create isolated test tables. The end-to-end test creates
-and drops its own PostgreSQL schema, so it does not remove an already-seeded
-local demo.
-
-### RAG ownership and ingestion contract
-
-This branch owns query embedding, index compatibility checks, authorized
-patient filtering, pgvector retrieval, bounded context construction, extractive
-drafting, citations, API wiring, and the local demo.
-
-Eric's ingestion work owns transforming the approved synthetic dataset into
-retrievable chunks. It should write or expose data matching
-[`scripts/ehr-db-schema.sql`](scripts/ehr-db-schema.sql):
-
-- `rag_index_metadata` records the dataset/index version and exact embedding
-  signature.
-- `rag_chunks` stores text, vector, patient identifier, FHIR-oriented
-  provenance, dataset/index version, and optional metadata.
-- The ingestion embedding model, revision, dimension, normalization, and metric
-  must exactly match the query embedder. The v0 defaults are
-  `map-token-hash`, revision `v1`, 128 dimensions, L2 normalization, and cosine
-  similarity.
-
-If Eric's physical tables differ, keep this logical contract and replace the
-retrieval table/view configuration (`RAG_CHUNKS_TABLE` and
-`RAG_INDEX_METADATA_TABLE`) rather than duplicating ingestion in the RAG
-domain.
-
-### v0 limitations
-
-- Only indexed text is retrieved; DICOM images and genomic data are not
-  interpreted.
-- The answerer is extractive and deterministic. It is not a medical diagnosis
-  or treatment recommendation.
-- Authorization is a server-configured demo scope, not production identity,
-  consent, or HIPAA access control.
-- `source_reference` identifies the originating FHIR-style resource. The
-  fictional demo deliberately leaves `source_uri` empty because it does not
-  create corresponding resources in HAPI.
-- The local token-hash embedder is reproducible for integration work, not a
-  clinically validated semantic embedding model.
-- Self-RAG, external LLM generation, reranking, multimodal retrieval, and cloud
-  provisioning are deferred beyond v0.
+The integration test creates its own schema and drops it at the end.
+It does not change your data.
 
 ---
 
-## Coding Practices
-This project adheres to Domain-Driven Design (DDD) and Hexagonal Architecture principles:
-- Explicit Entrypoints: Each sub-domain inside domains/ must define concise entrypoint classes exposing its core functionality. Keep the surface area of entrypoints minimal.
-- Interface First (ABC): Entrypoints must inherit from Python's abc.ABC. Define the abstract contract first before implementing real logic in concrete adapters.
-- Decoupled External Calls: Always consume interfaces when interacting across domain boundaries or querying external stores (e.g., FHIR, Postgres, LLM providers).
+## Backend layers
+
+The backend uses Domain-Driven Design and hexagonal architecture.
+The code in `backend/src` has five layers:
+
+| Layer | Folders | What it does |
+|---|---|---|
+| Entrypoints | `api/`, `cli/` | They read the input and format the output. They call `application/`. |
+| Application | `application/`, `agent/` | It holds the use cases and the settings. `application/wiring.py` builds all adapters. |
+| Adapters | `adapters/` | They connect to the outside: Postgres, fastembed and HAPI. |
+| Ingestion | `ingestion/` | It loads, chunks and indexes the records. |
+| Domains | `domains/` | It holds the retrieval logic and the ports. |
+
+### The rules
+
+* A layer imports only the layers below it.
+* A **port** is an interface (an ABC). It says what the code needs from the outside.
+* Each port lives with the code that needs it.
+  For example, `FhirClient` is in `ingestion/ports.py`.
+* An **adapter** implements a port with one technology.
+  For example, `HapiFhirClient` implements `FhirClient` over HTTP.
+* Only `application/wiring.py` creates adapters.
+* `api/` and `cli/` never import `adapters/` directly.
+
+### How the rules are checked
+
+import-linter checks the rules.
+The rules are in `[tool.importlinter]` in `backend/pyproject.toml`.
+The test `backend/tests/test_architecture.py` runs the check.
+You can also run it by hand:
+
+```bash
+cd backend && uv run lint-imports
+```
 
 ---
 
-## Cleaning Up Locally
+## Search index tables
 
-Unmounting the infra (either/or):
-```
-docker compose down
-docker compose down -v  # will clean up the volumes too
+The search index uses two tables in `ehr_db`:
+
+* `chunks` holds one row per chunk: the text, its embedding, the patient, and the FHIR IDs it comes from.
+* `chunk_datasets` holds one row per dataset: the embedding model and the number of chunks.
+
+Ingestion creates and fills these tables.
+The search API only reads them.
+`scripts/ehr-db-schema.sql` does not define them.
+
+Ingestion and the search API must use the same embedding model.
+This model is `all-MiniLM-L6-v2` with 384 dimensions.
+Before each search, the API checks the model in `chunk_datasets`.
+
+The team plans one table design for patient content and one for medical knowledge.
+
+---
+
+## Limits
+
+* The search uses text only. It does not read images (DICOM) or genomic data.
+* The search answer copies sentences from the evidence. It is not a diagnosis or treatment advice.
+* There is no login and no access control. Any caller can query any `patient_id`.
+* Two datasets with the same FHIR IDs overwrite each other in `chunks`.
+
+---
+
+## Clean up
+
+Stop the services:
+
+```bash
+docker compose down        # keeps the data
+docker compose down -v     # also deletes the data: databases and model cache
 ```
 
-Rebuilding (either/or):
-```
-docker compose up --build -d
-docker compose build 
+Rebuild the images:
+
+```bash
+docker compose up -d --build
 ```
 
-Running something in particular:
-```
-docker compose up app
-docker compose up app --build -d
-```
+Show the logs of one service:
 
-Logs: 
-```
+```bash
 docker compose logs app
 ```

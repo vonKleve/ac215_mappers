@@ -1,10 +1,12 @@
+from collections.abc import Callable
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart, UserPromptPart
 
 from agent.map_agent import PatientContext
-from api.dependencies import get_access_scope, get_conversational_agent, get_patient_labels
-from domains.retrieval.models import AccessScope
+from api.dependencies import get_conversational_agent, get_patient_directory, get_record_retriever
+from domains.retrieval.models import RetrievalResult
 
 
 router = APIRouter(prefix="/agent", tags=["Agent"])
@@ -30,13 +32,9 @@ class PatientOption(BaseModel):
 
 
 @router.get("/patients", response_model=list[PatientOption])
-def list_patients(
-    access_scope: AccessScope = Depends(get_access_scope),
-    labels: dict[str, str] = Depends(get_patient_labels),
-) -> list[PatientOption]:
-    """The patients this deployment may chat about (DEMO_ALLOWED_PATIENT_IDS), with a readable label."""
-    options = [PatientOption(patient_id=pid, label=labels.get(pid, pid))
-               for pid in access_scope.allowed_patient_ids]
+def list_patients(directory: dict[str, str] = Depends(get_patient_directory)) -> list[PatientOption]:
+    """The patients one can chat about: those in the served dataset (RAG_DATASET_ID)."""
+    options = [PatientOption(patient_id=pid, label=label) for pid, label in directory.items()]
     return sorted(options, key=lambda option: option.label)
 
 
@@ -44,12 +42,18 @@ def list_patients(
 async def ask_agent(
     payload: AskAgentApiRequest,
     agent: Agent = Depends(get_conversational_agent),
-    access_scope: AccessScope = Depends(get_access_scope),
+    directory: dict[str, str] = Depends(get_patient_directory),
+    retrieve: Callable[[str, str, int], RetrievalResult] = Depends(get_record_retriever),
 ) -> AskAgentApiResponse:
     # The patient comes from the request and is checked here; the model never picks it
-    if payload.patient_id not in access_scope.allowed_patient_ids:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                            detail="Access to the requested patient is not allowed.")
+    patient_id = payload.patient_id
+    if patient_id not in directory:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail="No such patient in the served dataset.")
+    deps = PatientContext(
+        patient_id=patient_id,
+        search_records=lambda question, top_k: retrieve(question, patient_id, top_k),
+    )
     try:
         message_history = payload.messages[:-1]
         prompt = payload.messages[-1].content
@@ -65,11 +69,7 @@ async def ask_agent(
                     ModelResponse(parts=[TextPart(content=msg.content)])
                 )
 
-        result = await agent.run(
-            user_prompt=prompt,
-            message_history=pydantic_history,
-            deps=PatientContext(patient_id=payload.patient_id),
-        )
+        result = await agent.run(user_prompt=prompt, message_history=pydantic_history, deps=deps)
         return AskAgentApiResponse(response=result.output)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

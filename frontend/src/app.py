@@ -14,7 +14,7 @@ API_BASE = os.getenv("API_BASE_URL", "http://app:8000/api/v1")
 
 @st.cache_data(ttl=60)
 def load_patients() -> list[dict]:
-    """The patients the backend allows (DEMO_ALLOWED_PATIENT_IDS), with readable labels."""
+    """The patients in the dataset the backend serves (RAG_DATASET_ID), with readable labels."""
     response = requests.get(f"{API_BASE}/agent/patients", timeout=10)
     response.raise_for_status()
     return response.json()
@@ -26,7 +26,7 @@ except Exception as error:
     st.error(f"Could not load the patient list from the backend: {error}")
     st.stop()
 if not patients:
-    st.error("The backend allows no patients (DEMO_ALLOWED_PATIENT_IDS is empty).")
+    st.error("No patients in the served dataset (RAG_DATASET_ID). Load it first, see DEMO.md.")
     st.stop()
 
 # The chat is about one patient at a time; switching patients starts a new chat

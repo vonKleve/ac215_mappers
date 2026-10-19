@@ -2,7 +2,7 @@ import time
 
 import httpx
 
-from shared.fhir.client import FhirClient, FhirError
+from ingestion.ports import FhirClient, FhirError
 
 FHIR_JSON = "application/fhir+json"
 

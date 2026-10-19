@@ -45,8 +45,9 @@ docker compose run --rm -T dvc dvc checkout
 docker compose run --rm -T dvc dvc diff dataset_v1 dataset_v2
 ```
 
-Then load a dataset into HAPI and pgvector with the ingestion pipeline, e.g.
-`docker compose exec -T app python -m ingestion all --fhir-dir data/raw/synthea-boston-v1/fhir --dataset synthea-boston-v1`.
+Then load a dataset into HAPI and pgvector with the ingestion job (Postgres and HAPI running), e.g.
+`docker compose --profile seed run --rm --no-deps ingestion python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v1/fhir --dataset synthea-boston-v1`,
+and point the app at it with `RAG_DATASET_ID` in `backend/.env.local-docker`.
 
 ## Making a new version
 

@@ -25,13 +25,12 @@ class EvidenceStore(ABC):
         *,
         query_embedding: list[float],
         patient_id: str,
-        allowed_patient_ids: frozenset[str],
         dataset_id: str,
         index_version: str,
         top_k: int,
         min_score: float,
     ) -> list[EvidenceItem]:
-        """Return evidence already restricted to the authorized patient scope."""
+        """Return evidence already restricted to the requested patient."""
 
 
 class DraftAnswerer(ABC):

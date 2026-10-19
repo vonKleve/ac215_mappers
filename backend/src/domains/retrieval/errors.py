@@ -2,10 +2,6 @@ class RAGError(Exception):
     """Base exception for retrieval-domain failures."""
 
 
-class AuthorizationError(RAGError):
-    """Raised when the caller is not allowed to access a patient."""
-
-
 class IndexCompatibilityError(RAGError):
     """Raised when query and document embeddings are incompatible."""
 
