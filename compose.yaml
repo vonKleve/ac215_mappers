@@ -41,6 +41,9 @@ services:
     environment:
       DEMO_SUBJECT_ID: local-demo-user
       DEMO_ALLOWED_PATIENT_IDS: ${DEMO_ALLOWED_PATIENT_IDS:-patient-a}
+    volumes:
+      - ./data:/app/data      # ingestion reads data/raw and writes data/processed (data/ is not in the image)
+      - model_cache:/models   # embedding model (~90 MB), downloaded once and kept
     healthcheck:
       # The slim Python image has no curl, so check with Python itself
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs', timeout=4)"]
@@ -85,3 +88,4 @@ services:
     
 volumes:
   postgres_data:
+  model_cache:

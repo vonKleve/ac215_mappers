@@ -38,17 +38,18 @@ To check your copy matches, compare your `manifest.json` with a teammate's.
 | Reference date | 2026-10-01 | Synthea's "today", used for ages |
 | End date | 2026-10-01 | Simulation stops here. Without it, the data changes with the day you run it. |
 | Threads | 1 | With more, Synthea occasionally records a care-plan step twice |
+| Time zone | America/New_York | Synthea's dates depend on the computer's time zone (UTC gives 111 patients instead of 109) |
 
 Changing any setting creates a different dataset: bump the version in `generate.sh` (`v1` to `v2`).
 
 ## Load it
 
-With the ingestion pipeline (`python -m ingestion`, currently on the `ingestion` branch):
+With the ingestion pipeline (`python -m ingestion`):
 
 ```bash
 docker compose down -v      # start from empty databases (see "Patient IDs" below)
 docker compose up -d --build
-docker compose exec -T rag-app python -m ingestion all --fhir-dir data/raw/synthea-boston-v1/fhir --dataset synthea-boston-v1
+docker compose exec -T app python -m ingestion all --fhir-dir data/raw/synthea-boston-v1/fhir --dataset synthea-boston-v1
 ```
 
 Measured on an Apple Silicon Mac: load into HAPI 78 s, chunk 2 s, embed 972 s,
