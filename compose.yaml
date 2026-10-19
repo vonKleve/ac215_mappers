@@ -52,13 +52,14 @@ services:
     build:
       context: .
       dockerfile: ./backend/Dockerfile
+      target: app             # the API image (no ingestion-only dependencies)
     ports:
       - "8000:8000"
     env_file:
       - ../secrets/secrets.env
       - ./backend/.env.local-docker
     volumes:
-      - ./data:/app/data      # ingestion reads data/raw and writes data/processed (data/ is not in the image)
+      - ./data:/app/data      # data/ is not in the image; ingestion can also be run here by hand
       - model_cache:/models   # embedding model (~90 MB), downloaded once and kept
     healthcheck:
       # The slim Python image has no curl, so check with Python itself
@@ -69,8 +70,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      synthea-uploader:
-        condition: service_completed_successfully
 
   frontend:
     build:
@@ -84,34 +83,42 @@ services:
     depends_on:
       - app
     
-  ################
-  # Demo - Temp #
-  ################
+  ###############################################################
+  # Seed data: one-off jobs, only run with `--profile seed`, e.g.
+  #   docker compose --profile seed up ingestion
+  ###############################################################
   synthea-generator:
     build:
       context: .
       dockerfile: ./synthea/Dockerfile.generator
     container_name: synthea_generator
+    profiles: [seed]
     volumes:
-      - synthea_data:/app/data
+      - ./data:/app/data      # writes data/raw/<dataset>/ (same output on every run)
 
-  synthea-uploader:
+  ingestion:
     build:
       context: .
-      dockerfile: ./synthea/Dockerfile.uploader
-    container_name: synthea_uploader
+      dockerfile: ./backend/Dockerfile
+      target: ingestion       # backend code + ingestion dependencies, no API
+    container_name: map-ingestion
+    profiles: [seed]
+    env_file:
+      - ./backend/.env.local-docker
+    volumes:
+      - ./data:/app/data      # reads data/raw, writes data/processed
+      - model_cache:/models   # embedding model, shared with app
+    # Loads HAPI (skips patients already there), chunks, and embeds into pgvector
+    command: ["python", "-m", "ingestion", "all",
+              "--fhir-dir", "data/raw/synthea-boston-v2/fhir", "--dataset", "synthea-boston-v2"]
     depends_on:
       synthea-generator:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
       hapi:
         condition: service_healthy
-    environment:
-      - SERVER_URL=http://hapi:8080/fhir
-      - FHIR_DIR=/app/data/raw/synthea-boston-v1/fhir
-    volumes:
-      - synthea_data:/app/data
-    
+
 volumes:
   postgres_data:
   model_cache:
-  synthea_data:

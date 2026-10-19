@@ -3,24 +3,34 @@ name = "map-backend"
 version = "0.1.0"
 description = "FastAPI backend for MAP: patient-scoped RAG and the conversational agent"
 requires-python = ">=3.14"
+# Shared by the API and the ingestion job (retrieval, FHIR client, settings)
 dependencies = [
-    "boto3>=1.35",
-    "fastapi[standard]>=0.110.0",
     "fastembed>=0.7",
-    "google-genai>=2.30.1",
     "httpx>=0.28",
     "numpy>=2.3",
-    "openai>=3.29.0",
     "pgvector>=0.4",
     "psycopg[binary]>=3.1.0",
-    "pydantic-ai>=2.55.0",
+    "pydantic>=2.13",
 ]
 
+# Extra dependencies per entry point. The Dockerfile installs one of them per image
+# (`--group api` or `--group ingestion`); a plain `uv sync` installs all of them.
 [dependency-groups]
+api = [
+    "fastapi[standard]>=0.110.0",
+    "google-genai>=2.30.1",
+    "pydantic-ai>=2.55.0",
+]
+ingestion = [
+    "boto3>=1.35",
+]
 dev = [
     "httpx2>=0.1",
     "pytest>=8.3",
 ]
+
+[tool.uv]
+default-groups = ["api", "ingestion", "dev"]
 
 [build-system]
 requires = ["hatchling"]

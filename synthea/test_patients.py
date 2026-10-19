@@ -13,7 +13,7 @@ import sys
 from datetime import date
 from pathlib import Path
 
-DATASET_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else "data/raw/synthea-boston-v1")
+DATASET_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else "data/raw/synthea-boston-v2")
 REFERENCE_DATE = date(2026, 10, 1)   # Synthea's "today" for this dataset (see generate.sh)
 
 # Labs reported for every test patient, by LOINC code.
@@ -135,7 +135,10 @@ ROLES = [
 picked = set()
 print(f"Test patients in {DATASET_DIR}\n")
 for role, rule, candidates in ROLES:
-    p = next(c for c in candidates if c["id"] not in picked)
+    p = next((c for c in candidates if c["id"] not in picked), None)
+    if p is None:   # small datasets may have no patient left for a role (e.g. nobody died)
+        print(f"{role.upper()}: {rule}\n   none in this dataset\n")
+        continue
     picked.add(p["id"])
     status = f"died {p['died']} (age {p['age']})" if p["died"] else f"age {p['age']}"
     print(f"{role.upper()}: {rule}")

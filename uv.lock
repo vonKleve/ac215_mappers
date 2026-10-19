@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -15,6 +15,7 @@ members = [
     "map-backend",
     "map-frontend",
 ]
+default-groups = "all"
 
 [[package]]
 name = "agent-detector"
@@ -1215,44 +1216,51 @@ wheels = [
 name = "map-backend"
 version = "0.1.0"
 source = { editable = "backend" }
+default-groups = ["api", "dev", "ingestion"]
 dependencies = [
-    { name = "boto3" },
-    { name = "fastapi", extra = ["standard"] },
     { name = "fastembed" },
-    { name = "google-genai" },
     { name = "httpx" },
     { name = "numpy" },
-    { name = "openai" },
     { name = "pgvector" },
     { name = "psycopg", extra = ["binary"] },
-    { name = "pydantic-ai" },
+    { name = "pydantic" },
 ]
 
 [package.dev-dependencies]
+api = [
+    { name = "fastapi", extra = ["standard"] },
+    { name = "google-genai" },
+    { name = "pydantic-ai" },
+]
 dev = [
     { name = "httpx2" },
     { name = "pytest" },
 ]
+ingestion = [
+    { name = "boto3" },
+]
 
 [package.metadata]
 requires-dist = [
-    { name = "boto3", specifier = ">=1.35" },
-    { name = "fastapi", extras = ["standard"], specifier = ">=0.110.0" },
     { name = "fastembed", specifier = ">=0.7" },
-    { name = "google-genai", specifier = ">=2.30.1" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "numpy", specifier = ">=2.3" },
-    { name = "openai", specifier = ">=3.29.0" },
     { name = "pgvector", specifier = ">=0.4" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1.0" },
-    { name = "pydantic-ai", specifier = ">=2.55.0" },
+    { name = "pydantic", specifier = ">=2.13" },
 ]
 
 [package.metadata.requires-dev]
+api = [
+    { name = "fastapi", extras = ["standard"], specifier = ">=0.110.0" },
+    { name = "google-genai", specifier = ">=2.30.1" },
+    { name = "pydantic-ai", specifier = ">=2.55.0" },
+]
 dev = [
     { name = "httpx2", specifier = ">=0.1" },
     { name = "pytest", specifier = ">=8.3" },
 ]
+ingestion = [{ name = "boto3", specifier = ">=1.35" }]
 
 [[package]]
 name = "map-frontend"

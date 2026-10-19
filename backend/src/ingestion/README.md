@@ -159,8 +159,9 @@ before the top-k, so you still get up to k results from the rows that match.
 - **Same coverage in both stores.** The skipped types are neither loaded nor chunked, and `all`
   leaves out of the chunks any patient that failed to load, so every citation resolves in HAPI.
 - **Datasets are tagged** on every chunk, and `chunk_datasets` records the model used. The
-  Synthea Boston pilot will be a second dataset:
-  `all --fhir-dir data/raw/<pilot>/fhir --dataset <pilot-name>`.
+  Synthea Boston pilot is a second dataset, `synthea-boston-v2`, which the one-off compose job
+  `docker compose --profile seed up ingestion` generates and loads (see
+  [`synthea/README.md`](../../../synthea/README.md)).
 - **Exact search per patient.** No approximate vector index: each search scans only one patient's
   rows (via the `patient_id` index), which is fast and never silently returns fewer than k results.
 - **Embeddings** run locally on CPU with fastembed (ONNX, no API key). Change the model with the

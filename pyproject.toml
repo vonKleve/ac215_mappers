@@ -7,3 +7,8 @@ members = ["backend", "frontend"]
 testpaths = ["backend/tests"]
 # The repo root is on the path so integration tests can import demo/
 pythonpath = ["."]
+
+[tool.uv]
+# A plain `uv sync` / `uv run` from the root installs every member's dependency
+# groups (backend's api, ingestion and dev), so local dev and tests get everything.
+default-groups = "all"
