@@ -1,0 +1,5 @@
+[core]
+    analytics = false
+    remote = map-gcs
+['remote "map-gcs"']
+    url = gs://map-ac215-dvc/dvc_store

@@ -63,6 +63,20 @@ services:
     depends_on:
       - app
 
+  # Data versioning (DVC). Not started by `docker compose up`; run commands with
+  #   docker compose run --rm -T dvc dvc <command>      e.g. dvc pull
+  # See data-versioning/README.md
+  dvc:
+    profiles: ["tools"]
+    build:
+      context: ./data-versioning
+    volumes:
+      - .:/app                    # the repo: data/raw, .dvc/ and the git history
+      - ../secrets:/secrets:ro    # GCS service-account key (never inside the repo)
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /secrets/data-service-account.json
+    working_dir: /app
+
   postgres:
     image: pgvector/pgvector:pg18
     container_name: postgres-dev
