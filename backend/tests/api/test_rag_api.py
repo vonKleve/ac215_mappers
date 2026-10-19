@@ -11,7 +11,7 @@ from domains.retrieval.context import ContextBuilder
 from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.interfaces import EvidenceStore
-from domains.retrieval.models import AccessScope, EvidenceItem, IndexMetadata
+from domains.retrieval.models import EvidenceItem, IndexMetadata
 from domains.retrieval.service import RAGEngine
 
 
@@ -42,15 +42,6 @@ class FailingEngine:
 
     def query(self, request: object) -> None:
         raise self._error
-
-
-def demo_scope() -> AccessScope:
-    return AccessScope(
-        subject_id="api-test-user",
-        allowed_patient_ids=frozenset({"patient-a"}),
-        role="local-demo",
-        purpose="api-test",
-    )
 
 
 def observation() -> EvidenceItem:
@@ -126,36 +117,9 @@ def test_no_results_returns_insufficient_evidence() -> None:
     assert response.json()["evidence"] == []
 
 
-def test_unauthorized_patient_returns_403() -> None:
-    client = client_with_engine(engine_with([observation()]))
-
-    response = client.post(
-        "/api/v1/rag/query",
-        json={"prompt": "Private question", "patient_id": "patient-b"},
-    )
-
-    assert response.status_code == 403
-    assert response.json() == {"detail": "Access to the requested patient is not allowed."}
-
-
-def test_missing_demo_scope_configuration_returns_503(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DEMO_ALLOWED_PATIENT_IDS", raising=False)
-    app.dependency_overrides[get_rag_engine] = lambda: engine_with([])
-    client = TestClient(app)
-
-    response = client.post(
-        "/api/v1/rag/query",
-        json={"prompt": "Question", "patient_id": "patient-a"},
-    )
-
-    assert response.status_code == 503
-    assert response.json() == {"detail": "RAG service configuration is unavailable."}
-
-
 def test_invalid_engine_configuration_returns_sanitized_503(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("DEMO_ALLOWED_PATIENT_IDS", "patient-a")
     monkeypatch.setenv("RAG_CHUNKS_TABLE", "private-invalid-table-name")
     client = TestClient(app, raise_server_exceptions=False)
 

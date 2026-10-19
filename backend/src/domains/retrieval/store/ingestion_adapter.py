@@ -65,11 +65,8 @@ class IngestionEvidenceStore(EvidenceStore):
 
     def search(
         self, *, query_embedding: list[float], patient_id: str,
-        allowed_patient_ids: frozenset[str], dataset_id: str, index_version: str,
-        top_k: int, min_score: float,
+        dataset_id: str, index_version: str, top_k: int, min_score: float,
     ) -> list[EvidenceItem]:
-        if patient_id not in allowed_patient_ids:
-            return []
         if not patient_id.strip() or not dataset_id.strip() or not index_version.strip():
             raise ValueError("patient, dataset and version must not be blank")
         if not 1 <= top_k <= 20:

@@ -77,14 +77,11 @@ class PgVectorEvidenceStore(EvidenceStore):
         *,
         query_embedding: list[float],
         patient_id: str,
-        allowed_patient_ids: frozenset[str],
         dataset_id: str,
         index_version: str,
         top_k: int,
         min_score: float,
     ) -> list[EvidenceItem]:
-        if patient_id not in allowed_patient_ids:
-            return []
         if not 1 <= top_k <= 20:
             raise ValueError("top_k must be between 1 and 20")
         if not math.isfinite(min_score) or not -1.0 <= min_score <= 1.0:
@@ -99,7 +96,6 @@ class PgVectorEvidenceStore(EvidenceStore):
                    1 - (embedding <=> %s::vector) AS similarity_score
             FROM {}
             WHERE patient_id = %s
-              AND patient_id = ANY(%s::text[])
               AND dataset_id = %s
               AND index_version = %s
               AND 1 - (embedding <=> %s::vector) >= %s
@@ -110,7 +106,6 @@ class PgVectorEvidenceStore(EvidenceStore):
         parameters = (
             vector,
             patient_id,
-            sorted(allowed_patient_ids),
             dataset_id,
             index_version,
             vector,

@@ -161,7 +161,6 @@ def test_search_ranks_ties_by_chunk_id_and_filters_index(
     results = prepared_store.search(
         query_embedding=query,
         patient_id="patient-a",
-        allowed_patient_ids=frozenset({"patient-a", "patient-b"}),
         dataset_id="coherent-synthea",
         index_version="v0",
         top_k=10,
@@ -172,7 +171,7 @@ def test_search_ranks_ties_by_chunk_id_and_filters_index(
     assert all(item.index_version == "v0" for item in results)
 
 
-def test_search_never_returns_a_higher_scoring_unauthorized_patient(
+def test_search_never_returns_a_higher_scoring_other_patient(
     prepared_store: PgVectorEvidenceStore,
 ) -> None:
     query = TokenHashEmbeddingProvider().embed("private secret")
@@ -180,7 +179,6 @@ def test_search_never_returns_a_higher_scoring_unauthorized_patient(
     results = prepared_store.search(
         query_embedding=query,
         patient_id="patient-a",
-        allowed_patient_ids=frozenset({"patient-a"}),
         dataset_id="coherent-synthea",
         index_version="v0",
         top_k=10,

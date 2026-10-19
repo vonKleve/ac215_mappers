@@ -1,4 +1,4 @@
-from domains.retrieval.errors import AuthorizationError, IndexCompatibilityError
+from domains.retrieval.errors import IndexCompatibilityError
 from domains.retrieval.interfaces import DraftAnswerer, EvidenceStore, QueryEmbedder
 from domains.retrieval.models import (
     EvidenceItem,
@@ -32,7 +32,7 @@ class RAGEngine:
         self._min_score = min_score
 
     def retrieve(self, request: RetrievalRequest) -> RetrievalResult:
-        """Return scoped evidence for an agent, without invoking an answerer."""
+        """Return patient evidence for an agent, without invoking an answerer."""
 
         index_metadata = self._store.get_index_metadata(
             self._dataset_id,

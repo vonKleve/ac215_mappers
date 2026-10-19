@@ -38,9 +38,6 @@ services:
     env_file:
       - ../secrets/secrets.env
       - ./backend/.env.local-docker
-    environment:
-      DEMO_SUBJECT_ID: local-demo-user
-      DEMO_ALLOWED_PATIENT_IDS: ${DEMO_ALLOWED_PATIENT_IDS:-patient-a}
     volumes:
       - ./data:/app/data      # ingestion reads data/raw and writes data/processed (data/ is not in the image)
       - model_cache:/models   # embedding model (~90 MB), downloaded once and kept

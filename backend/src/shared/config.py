@@ -20,24 +20,12 @@ class RAGSettings:
     top_k: int
     min_score: float
     context_char_budget: int
-    demo_subject_id: str
-    allowed_patient_ids: frozenset[str]
     backend: str = "token_hash"
     model_cache_dir: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "RAGSettings":
         values = os.environ if env is None else env
-        allowed_patient_ids = frozenset(
-            item.strip()
-            for item in values.get("DEMO_ALLOWED_PATIENT_IDS", "").split(",")
-            if item.strip()
-        )
-        if not allowed_patient_ids:
-            raise ConfigurationError(
-                "DEMO_ALLOWED_PATIENT_IDS must define at least one synthetic patient."
-            )
-
         backend = values.get("RAG_BACKEND", "token_hash")
         if backend not in {"token_hash", "ingestion"}:
             raise ConfigurationError("RAG_BACKEND must be token_hash or ingestion.")
@@ -100,8 +88,6 @@ class RAGSettings:
             top_k=top_k,
             min_score=min_score,
             context_char_budget=context_char_budget,
-            demo_subject_id=values.get("DEMO_SUBJECT_ID", "local-demo-user"),
-            allowed_patient_ids=allowed_patient_ids,
             backend=backend,
             model_cache_dir=model_cache_dir,
         )

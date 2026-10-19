@@ -10,8 +10,7 @@ from psycopg import sql
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
 from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
-from domains.retrieval.errors import AuthorizationError
-from domains.retrieval.models import AccessScope, RetrievalRequest
+from domains.retrieval.models import RetrievalRequest
 from domains.retrieval.service import RAGEngine
 from domains.retrieval.store.pgvector_store import PgVectorEvidenceStore
 from demo.seed_rag_demo import seed_demo
@@ -21,15 +20,6 @@ TEST_DATABASE_URL = os.getenv(
     "TEST_DATABASE_URL",
     "postgresql://postgres:mysecretpassword@localhost:5433/ehr_db",
 )
-
-
-def patient_a_scope() -> AccessScope:
-    return AccessScope(
-        subject_id="end-to-end-user",
-        allowed_patient_ids=frozenset({"patient-a"}),
-        role="local-demo",
-        purpose="end-to-end-test",
-    )
 
 
 @pytest.fixture
@@ -53,7 +43,7 @@ def isolated_database_url() -> Iterator[str]:
             )
 
 
-def test_real_pipeline_returns_only_authorized_patient_evidence(
+def test_real_pipeline_returns_only_requested_patient_evidence(
     isolated_database_url: str,
 ) -> None:
     assert seed_demo(isolated_database_url) == 3
@@ -73,7 +63,6 @@ def test_real_pipeline_returns_only_authorized_patient_evidence(
             prompt="What was the patient's blood pressure?",
             patient_id="patient-a",
         ),
-        patient_a_scope(),
     )
 
     assert response.status == "answered"
@@ -82,12 +71,6 @@ def test_real_pipeline_returns_only_authorized_patient_evidence(
     for item in response.evidence:
         assert f"[{item.evidence_id}]" in response.answer
         assert item.source_uri is None
-
-    with pytest.raises(AuthorizationError):
-        engine.query(
-            RetrievalRequest(prompt="Private question", patient_id="patient-b"),
-            patient_a_scope(),
-        )
 
 
 def test_demo_seeder_refuses_remote_database_without_explicit_permission() -> None:

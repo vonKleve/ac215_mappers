@@ -30,7 +30,7 @@ class EvidenceStore(ABC):
         top_k: int,
         min_score: float,
     ) -> list[EvidenceItem]:
-        """Return evidence already restricted to the authorized patient scope."""
+        """Return evidence already restricted to the requested patient."""
 
 
 class DraftAnswerer(ABC):

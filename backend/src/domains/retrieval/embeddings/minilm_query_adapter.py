@@ -1,7 +1,7 @@
 """Adapter for Eric's existing FastEmbed MiniLM query backend.
 
 The backend is injected: importing this module never downloads or loads a model.
-Heavy model loading is deferred until an authorized query reaches inference.
+Heavy model loading is deferred until a query reaches inference.
 """
 
 import math
@@ -26,7 +26,7 @@ class MiniLMBackend(Protocol):
 
 
 class LazyMiniLMBackend:
-    """Load Eric's embedder only when an authorized query reaches inference."""
+    """Load Eric's embedder only when a query reaches inference."""
 
     model_name = "sentence-transformers/all-MiniLM-L6-v2"
     dim = 384

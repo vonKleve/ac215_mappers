@@ -87,7 +87,7 @@ non-loopback host unless `--allow-remote` is supplied explicitly.
 docker compose up --build -d
 ```
 
-4. Query the patient allowed by the server-side demo scope:
+4. Query a patient:
 
 ```powershell
 $body = @{
@@ -104,16 +104,7 @@ Invoke-RestMethod `
 
 The response has `status`, an extractive `answer`, an `evidence` array, and
 `query_metadata`. Each answer bullet ends with an evidence identifier. The
-default `DEMO_ALLOWED_PATIENT_IDS=patient-a` means the same request for
-`patient-b` returns HTTP 403 before an embedding or database search is run.
-
-To change the fictional local scope, set a comma-separated environment value
-before starting Compose, for example:
-
-```powershell
-$env:DEMO_ALLOWED_PATIENT_IDS = "patient-a,patient-b"
-docker compose up --build -d app
-```
+search returns only chunks of the requested `patient_id`.
 
 Local endpoints:
 
@@ -137,8 +128,8 @@ local demo.
 
 ### RAG ownership and ingestion contract
 
-This branch owns query embedding, index compatibility checks, authorized
-patient filtering, pgvector retrieval, bounded context construction, extractive
+This branch owns query embedding, index compatibility checks, patient
+filtering, pgvector retrieval, bounded context construction, extractive
 drafting, citations, API wiring, and the local demo.
 
 Eric's ingestion work owns transforming the approved synthetic dataset into
@@ -165,8 +156,8 @@ domain.
   interpreted.
 - The answerer is extractive and deterministic. It is not a medical diagnosis
   or treatment recommendation.
-- Authorization is a server-configured demo scope, not production identity,
-  consent, or HIPAA access control.
+- There is no authentication or authorization. Any caller can query any
+  `patient_id`.
 - `source_reference` identifies the originating FHIR-style resource. The
   fictional demo deliberately leaves `source_uri` empty because it does not
   create corresponding resources in HAPI.
