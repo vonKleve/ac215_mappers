@@ -4,7 +4,7 @@ from uuid import UUID
 import pytest
 from fastapi.testclient import TestClient
 
-from api.dependencies import get_access_scope, get_rag_engine
+from api.dependencies import get_rag_engine
 from main import app
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
@@ -40,7 +40,7 @@ class FailingEngine:
     def __init__(self, error: Exception) -> None:
         self._error = error
 
-    def query(self, request: object, access_scope: object) -> None:
+    def query(self, request: object) -> None:
         raise self._error
 
 
@@ -90,7 +90,6 @@ def clear_dependency_overrides() -> Iterator[None]:
 
 def client_with_engine(engine: object) -> TestClient:
     app.dependency_overrides[get_rag_engine] = lambda: engine
-    app.dependency_overrides[get_access_scope] = demo_scope
     return TestClient(app)
 
 

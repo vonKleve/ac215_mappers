@@ -25,7 +25,6 @@ class EvidenceStore(ABC):
         *,
         query_embedding: list[float],
         patient_id: str,
-        allowed_patient_ids: frozenset[str],
         dataset_id: str,
         index_version: str,
         top_k: int,

@@ -4,14 +4,13 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
-from api.dependencies import get_access_scope, get_rag_engine
+from api.dependencies import get_rag_engine
 from domains.retrieval.errors import (
-    AuthorizationError,
     ConfigurationError,
     DatabaseUnavailableError,
     IndexCompatibilityError,
 )
-from domains.retrieval.models import AccessScope, RAGResponse, RetrievalRequest
+from domains.retrieval.models import RAGResponse, RetrievalRequest
 from domains.retrieval.service import RAGEngine
 
 router = APIRouter(prefix="/rag", tags=["RAG"])
@@ -35,8 +34,7 @@ class RAGQueryRequest(BaseModel):
 @router.post("/query", response_model=RAGResponse, status_code=status.HTTP_200_OK)
 def ask_rag(
     request: RAGQueryRequest,
-    rag_engine: RAGEngine = Depends(get_rag_engine),
-    access_scope: AccessScope = Depends(get_access_scope),
+    rag_engine: RAGEngine = Depends(get_rag_engine)
 ) -> RAGResponse:
     try:
         return rag_engine.query(
@@ -45,13 +43,7 @@ def ask_rag(
                 patient_id=request.patient_id,
                 top_k=request.top_k,
             ),
-            access_scope,
         )
-    except AuthorizationError as error:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access to the requested patient is not allowed.",
-        ) from error
     except (DatabaseUnavailableError, IndexCompatibilityError, ConfigurationError) as error:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
