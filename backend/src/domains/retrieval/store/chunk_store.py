@@ -1,6 +1,6 @@
 """ChunkStore backed by Postgres + pgvector (the `ehr_db` database).
 
-Tables:
+Tables (created by scripts/ehr-db-schema.sql, like every application table):
   chunks          one row per chunk, with its embedding
   chunk_datasets  one row per indexed dataset: which embedding model, how many chunks, when
 
@@ -34,36 +34,24 @@ class PgVectorStore(ChunkStore):
     # ---------- writing ----------
 
     def ensure_schema(self, dim: int) -> None:
+        """Check that scripts/ehr-db-schema.sql created the tables, sized for this model."""
         with self._connect(vectors=False) as conn:
-            conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-            existing = conn.execute(
-                "SELECT atttypmod FROM pg_attribute "
-                "WHERE attrelid = to_regclass('chunks') AND attname = 'embedding'").fetchone()
-            if existing and existing[0] != dim:
+            missing = [t for t in ("chunks", "chunk_datasets")
+                       if conn.execute("SELECT to_regclass(%s::text)", (t,)).fetchone()[0] is None]
+            if missing:
                 raise RuntimeError(
-                    f"Table 'chunks' stores {existing[0]}-dim embeddings but the current model "
-                    f"produces {dim}. Drop it first (DROP TABLE chunks, chunk_datasets;) "
-                    f"and re-index.")
-            conn.execute(f"""
-                CREATE TABLE IF NOT EXISTS chunks (
-                    id            TEXT PRIMARY KEY,
-                    patient_id    TEXT NOT NULL,
-                    resource_type TEXT NOT NULL,
-                    date          DATE,
-                    text          TEXT NOT NULL,
-                    source_ids    TEXT[] NOT NULL,
-                    dataset       TEXT NOT NULL,
-                    embedding     vector({dim}) NOT NULL
-                )""")
-            conn.execute("CREATE INDEX IF NOT EXISTS chunks_patient_idx ON chunks (patient_id)")
-            conn.execute("CREATE INDEX IF NOT EXISTS chunks_dataset_idx ON chunks (dataset)")
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS chunk_datasets (
-                    dataset         TEXT PRIMARY KEY,
-                    embedding_model TEXT NOT NULL,
-                    chunk_count     INTEGER NOT NULL,
-                    indexed_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-                )""")
+                    f"Missing table(s): {', '.join(missing)}. scripts/ehr-db-schema.sql creates them "
+                    "when Postgres starts with an empty volume. For an existing database, apply it "
+                    "once (it is safe to re-run): docker compose exec -T postgres psql -U postgres "
+                    "-d ehr_db -f /schema/ehr-db-schema.sql   (in Git Bash, prefix MSYS_NO_PATHCONV=1)")
+            stored = conn.execute(
+                "SELECT atttypmod FROM pg_attribute "
+                "WHERE attrelid = to_regclass('chunks') AND attname = 'embedding'").fetchone()[0]
+            if stored != dim:
+                raise RuntimeError(
+                    f"Table 'chunks' stores {stored}-dim embeddings but the current model produces "
+                    f"{dim}. Change VECTOR({stored}) in scripts/ehr-db-schema.sql, recreate the tables "
+                    f"(DROP TABLE chunks, chunk_datasets; then apply the schema) and re-index.")
 
     def upsert(self, chunks: Sequence[Chunk], embeddings: Sequence[np.ndarray]) -> None:
         if len(chunks) != len(embeddings):

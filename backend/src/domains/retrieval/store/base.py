@@ -21,7 +21,7 @@ class ChunkStore(ABC):
     # ---- writing (used by ingestion) ----
     @abstractmethod
     def ensure_schema(self, dim: int) -> None:
-        """Create tables if needed. `dim` is the embedding size of the model in use."""
+        """Check the tables exist (scripts/ehr-db-schema.sql) and fit `dim`-sized embeddings."""
 
     @abstractmethod
     def upsert(self, chunks: Sequence[Chunk], embeddings: Sequence[np.ndarray]) -> None: ...
