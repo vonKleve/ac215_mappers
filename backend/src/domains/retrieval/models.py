@@ -80,6 +80,12 @@ class QueryMetadata(BaseModel):
     embedding_revision: str
 
 
+class RetrievalResult(BaseModel):
+    evidence: list[EvidenceItem]
+    query_metadata: QueryMetadata
+    warnings: list[str] = Field(default_factory=list)
+
+
 class RAGResponse(BaseModel):
     status: Literal["answered", "insufficient_evidence"]
     answer: str
