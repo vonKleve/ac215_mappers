@@ -40,7 +40,9 @@ services:
       - ./backend/.env.local-docker
     environment:
       DEMO_SUBJECT_ID: local-demo-user
-      DEMO_ALLOWED_PATIENT_IDS: ${DEMO_ALLOWED_PATIENT_IDS:-patient-a}
+      # Patients the demo may query: Harold's 6 synthea-boston-v1 test patients
+      # (synthea/README.md). Override with DEMO_ALLOWED_PATIENT_IDS in a .env file.
+      DEMO_ALLOWED_PATIENT_IDS: ${DEMO_ALLOWED_PATIENT_IDS:-fb0caf1f-0d9f-94d6-28fa-486bd40dd11b,eea32072-e23a-f898-5717-b713dcf8859d,c053e996-a4c4-6c02-e2b6-284227156c67,47d390c6-a1a2-1a80-dd1d-9722c7b24159,dd9da64b-7b38-4f91-e75d-b1268dde60d4,d57841fa-c9e2-a3d1-0e78-09bdbe4eed66}
     volumes:
       - ./data:/app/data      # ingestion reads data/raw and writes data/processed (data/ is not in the image)
       - model_cache:/models   # embedding model (~90 MB), downloaded once and kept
