@@ -6,6 +6,7 @@ from domains.retrieval.models import (
     QueryMetadata,
     RAGResponse,
     RetrievalRequest,
+    RetrievalResult,
 )
 
 
@@ -31,7 +32,8 @@ class RAGEngine:
         self._default_top_k = default_top_k
         self._min_score = min_score
 
-    def query(self, request: RetrievalRequest, access_scope: AccessScope) -> RAGResponse:
+    def retrieve(self, request: RetrievalRequest, access_scope: AccessScope) -> RetrievalResult:
+        """Return scoped evidence for an agent, without invoking an answerer."""
         if request.patient_id not in access_scope.allowed_patient_ids:
             raise AuthorizationError("The caller is not authorized for the requested patient.")
 
@@ -64,6 +66,15 @@ class RAGEngine:
             embedding_model_id=self._embedder.metadata.model_id,
             embedding_revision=self._embedder.metadata.revision,
         )
+        warnings = []
+        if "unrecorded" in (index_metadata.revision, index_metadata.normalization,
+                            index_metadata.index_version, index_metadata.chunking_version):
+            warnings.append("Some index metadata is unrecorded; exact embedding revision and snapshot reproducibility are not verified.")
+        return RetrievalResult(evidence=evidence, query_metadata=metadata, warnings=warnings)
+
+    def query(self, request: RetrievalRequest, access_scope: AccessScope) -> RAGResponse:
+        result = self.retrieve(request, access_scope)
+        evidence, metadata = result.evidence, result.query_metadata
 
         if not evidence:
             return RAGResponse(
@@ -72,7 +83,7 @@ class RAGEngine:
                     "The indexed record does not contain enough evidence to answer this question."
                 ),
                 evidence=[],
-                warnings=["Synthetic-data demo; not medical advice."],
+                warnings=["Synthetic-data demo; not medical advice.", *result.warnings],
                 query_metadata=metadata,
             )
 
@@ -80,6 +91,6 @@ class RAGEngine:
             status="answered",
             answer=self._answerer.answer(request.prompt, evidence),
             evidence=evidence,
-            warnings=["Draft answer from synthetic data; not medical advice."],
+            warnings=["Draft answer from synthetic data; not medical advice.", *result.warnings],
             query_metadata=metadata,
         )
