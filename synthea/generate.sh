@@ -28,6 +28,7 @@ SEED=42                       # random seed for identical randomness
 REFERENCE_DATE="20261001"     # Dates don't shift between runs
 STATE="Massachusetts"
 CITY="Boston"                 # demographics follow census data for this city
+TIMEZONE="America/New_York"   # Synthea's dates depend on the computer's time zone; pinned so every machine matches
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -36,6 +37,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 JAR="$ROOT/data/tools/synthea-$SYNTHEA_VERSION.jar"   # the downloaded Synthea program
 OUT="$ROOT/data/raw/$DATASET"                         # final dataset folder
 TMP="$ROOT/data/raw/.$DATASET-tmp"                    # Synthea's raw output, cleaned up below
+LOG="$ROOT/data/tools/$DATASET-synthea.log"           # Synthea's console output, checked below
 
 # Prints a file's SHA-256 checksum.
 sha256() {
@@ -67,9 +69,14 @@ fi
 #         the day the script runs, so the data would change from day to day.
 #    thread_pool_size=1  simulate one patient at a time. With several threads,
 #    Synthea occasionally records a care-plan step twice, so runs differ slightly.
+#    LC_ALL=C.UTF-8: LC_ALL=C (set above, for sorting) stops Java on Linux from
+#    writing file names with accented letters (e.g. "Adán"). Synthea then skips
+#    those patients and only logs an error, so give Java a UTF-8 locale.
+#    -Duser.timezone: without it, Synthea uses the computer's time zone, and the
+#    same settings give different patients (e.g. 111 instead of 109 on UTC).
 echo "Generating $POPULATION patients in $CITY, $STATE..."
 rm -rf "$TMP"
-java -jar "$JAR" \
+LC_ALL=C.UTF-8 java -Duser.timezone="$TIMEZONE" -jar "$JAR" \
     -p "$POPULATION" \
     -s "$SEED" \
     -cs "$SEED" \
@@ -78,7 +85,7 @@ java -jar "$JAR" \
     --generate.thread_pool_size=1 \
     --exporter.baseDirectory="$TMP" \
     --exporter.fhir.export=true \
-    "$STATE" "$CITY"
+    "$STATE" "$CITY" | tee "$LOG"
 
 # Keep only the FHIR files.
 rm -rf "$OUT"
@@ -109,6 +116,14 @@ done
 cd "$OUT"
 FILES=(fhir/*.json)                                  # every output file, sorted by name
 PATIENT_FILES=$(( ${#FILES[@]} - 2 ))                # all files minus the 2 shared ones
+
+# Synthea prints how many patients it simulated ("Records: total=109, ...").
+# Stop if any of them did not get a file.
+SIMULATED=$(sed -n 's/^Records: total=\([0-9]*\).*/\1/p' "$LOG")
+if [ "$PATIENT_FILES" != "$SIMULATED" ]; then
+    echo "ERROR: Synthea simulated $SIMULATED patients but only $PATIENT_FILES were written to files (see $LOG)" >&2
+    exit 1
+fi
 {
     echo "{"
     echo "  \"dataset\": \"$DATASET\","
@@ -124,6 +139,7 @@ PATIENT_FILES=$(( ${#FILES[@]} - 2 ))                # all files minus the 2 sha
     echo "    \"reference_date\": \"$REFERENCE_DATE\","
     echo "    \"end_date\": \"$REFERENCE_DATE\","
     echo "    \"threads\": 1,"
+    echo "    \"timezone\": \"$TIMEZONE\","
     echo "    \"location\": \"$CITY, $STATE\""
     echo "  },"
     echo "  \"patient_files\": $PATIENT_FILES,"

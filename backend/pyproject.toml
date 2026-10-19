@@ -4,9 +4,14 @@ version = "0.1.0"
 description = "FastAPI backend for MAP: patient-scoped RAG and the conversational agent"
 requires-python = ">=3.14"
 dependencies = [
+    "boto3>=1.35",
     "fastapi[standard]>=0.110.0",
+    "fastembed>=0.7",
     "google-genai>=2.30.1",
+    "httpx>=0.28",
+    "numpy>=2.3",
     "openai>=3.29.0",
+    "pgvector>=0.4",
     "psycopg[binary]>=3.1.0",
     "pydantic-ai>=2.55.0",
 ]
@@ -24,5 +29,5 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 # Installed as top-level packages (api, agent, domains, shared) plus main.py,
 # so imports like `from domains.retrieval ...` work without PYTHONPATH
-only-include = ["src/api", "src/agent", "src/domains", "src/shared", "src/main.py"]
+only-include = ["src/api", "src/agent", "src/domains", "src/shared", "src/ingestion", "src/main.py"]
 sources = ["src"]
