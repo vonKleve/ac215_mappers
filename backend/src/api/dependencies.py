@@ -6,6 +6,7 @@ from domains.retrieval.errors import ConfigurationError
 from domains.retrieval.models import AccessScope
 from domains.retrieval.runtime import build_rag_engine, make_access_scope
 from domains.retrieval.service import RAGEngine
+from domains.retrieval.store.chunk_store import PgVectorStore
 from shared.config import RAGSettings
 
 
@@ -35,4 +36,16 @@ def get_rag_engine(settings: RAGSettings = Depends(get_settings)) -> RAGEngine:
 
 def get_conversational_agent() -> Agent:
     return map_agent
+
+
+def get_patient_labels(settings: RAGSettings = Depends(get_settings)) -> dict[str, str]:
+    """Readable patient labels ("Bryant Mosciski, gender male, born ...") from the Patient chunks.
+
+    Only a convenience for the patient picker: if the store can't be read, callers fall back to IDs.
+    """
+    try:
+        return {patient_id: text.removeprefix("Patient: ")
+                for patient_id, text in PgVectorStore(settings.database_url).list_patients()}
+    except Exception:
+        return {}
 
