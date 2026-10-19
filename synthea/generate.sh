@@ -28,6 +28,7 @@ SEED=42                       # random seed for identical randomness
 REFERENCE_DATE="20261001"     # Dates don't shift between runs
 STATE="Massachusetts"
 CITY="Boston"                 # demographics follow census data for this city
+TIMEZONE="America/New_York"   # Synthea's dates depend on the computer's time zone; pinned so every machine matches
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -71,9 +72,11 @@ fi
 #    LC_ALL=C.UTF-8: LC_ALL=C (set above, for sorting) stops Java on Linux from
 #    writing file names with accented letters (e.g. "Adán"). Synthea then skips
 #    those patients and only logs an error, so give Java a UTF-8 locale.
+#    -Duser.timezone: without it, Synthea uses the computer's time zone, and the
+#    same settings give different patients (e.g. 111 instead of 109 on UTC).
 echo "Generating $POPULATION patients in $CITY, $STATE..."
 rm -rf "$TMP"
-LC_ALL=C.UTF-8 java -jar "$JAR" \
+LC_ALL=C.UTF-8 java -Duser.timezone="$TIMEZONE" -jar "$JAR" \
     -p "$POPULATION" \
     -s "$SEED" \
     -cs "$SEED" \
@@ -136,6 +139,7 @@ fi
     echo "    \"reference_date\": \"$REFERENCE_DATE\","
     echo "    \"end_date\": \"$REFERENCE_DATE\","
     echo "    \"threads\": 1,"
+    echo "    \"timezone\": \"$TIMEZONE\","
     echo "    \"location\": \"$CITY, $STATE\""
     echo "  },"
     echo "  \"patient_files\": $PATIENT_FILES,"

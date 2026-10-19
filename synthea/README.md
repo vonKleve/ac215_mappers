@@ -38,6 +38,7 @@ To check your copy matches, compare your `manifest.json` with a teammate's.
 | Reference date | 2026-10-01 | Synthea's "today", used for ages |
 | End date | 2026-10-01 | Simulation stops here. Without it, the data changes with the day you run it. |
 | Threads | 1 | With more, Synthea occasionally records a care-plan step twice |
+| Time zone | America/New_York | Synthea's dates depend on the computer's time zone (UTC gives 111 patients instead of 109) |
 
 Changing any setting creates a different dataset: bump the version in `generate.sh` (`v1` to `v2`).
 
