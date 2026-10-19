@@ -2,10 +2,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from domains.retrieval.errors import AuthorizationError, IndexCompatibilityError
+from domains.retrieval.errors import IndexCompatibilityError
 from domains.retrieval.interfaces import DraftAnswerer, EvidenceStore, QueryEmbedder
 from domains.retrieval.models import (
-    AccessScope,
     EvidenceItem,
     IndexMetadata,
     RetrievalRequest,
@@ -13,7 +12,7 @@ from domains.retrieval.models import (
 from domains.retrieval.service import RAGEngine
 
 
-def index_metadata(*, model_id: str = "map-token-hash") -> IndexMetadata:
+def index_metadata(*, model_id: str = "test-model") -> IndexMetadata:
     return IndexMetadata(
         model_id=model_id,
         revision="v1",
@@ -21,7 +20,7 @@ def index_metadata(*, model_id: str = "map-token-hash") -> IndexMetadata:
         normalization="l2",
         metric="cosine",
         chunking_version="fhir-resource-v1",
-        dataset_id="coherent-synthea",
+        dataset_id="test-ds",
         index_version="v0",
     )
 
@@ -38,7 +37,7 @@ def evidence_item() -> EvidenceItem:
         source_reference="Observation/observation-1",
         source_uri="http://localhost:8080/fhir/Observation/observation-1",
         similarity_score=0.91,
-        dataset_id="coherent-synthea",
+        dataset_id="test-ds",
         index_version="v0",
         metadata={"code": "8480-6"},
     )
@@ -110,7 +109,7 @@ def build_engine(
             store=actual_store,
             context_builder=PassThroughContextBuilder(),
             answerer=actual_answerer,
-            dataset_id="coherent-synthea",
+            dataset_id="test-ds",
             index_version="v0",
             default_top_k=5,
             min_score=0.0,
@@ -121,30 +120,6 @@ def build_engine(
     )
 
 
-def local_scope(*allowed_patient_ids: str) -> AccessScope:
-    return AccessScope(
-        subject_id="demo-user",
-        allowed_patient_ids=frozenset(allowed_patient_ids),
-        role="local-demo",
-        purpose="course-demo",
-    )
-
-
-def test_rejects_unauthorized_patient_before_external_work() -> None:
-    engine, embedder, store, answerer = build_engine()
-
-    with pytest.raises(AuthorizationError):
-        engine.query(
-            RetrievalRequest(prompt="What was the blood pressure?", patient_id="patient-b"),
-            local_scope("patient-a"),
-        )
-
-    assert embedder.calls == 0
-    assert store.metadata_calls == 0
-    assert store.search_calls == 0
-    assert answerer.calls == 0
-
-
 def test_rejects_incompatible_embedding_index_metadata() -> None:
     store = RecordingStore(metadata=index_metadata(model_id="different-model"))
     engine, embedder, _, answerer = build_engine(store=store)
@@ -152,7 +127,6 @@ def test_rejects_incompatible_embedding_index_metadata() -> None:
     with pytest.raises(IndexCompatibilityError):
         engine.query(
             RetrievalRequest(prompt="What was the blood pressure?", patient_id="patient-a"),
-            local_scope("patient-a"),
         )
 
     assert embedder.calls == 0
@@ -165,7 +139,6 @@ def test_returns_insufficient_evidence_without_calling_answerer() -> None:
 
     response = engine.query(
         RetrievalRequest(prompt="What was the blood pressure?", patient_id="patient-a"),
-        local_scope("patient-a"),
     )
 
     assert response.status == "insufficient_evidence"
@@ -173,7 +146,7 @@ def test_returns_insufficient_evidence_without_calling_answerer() -> None:
     assert response.evidence == []
     assert answerer.calls == 0
     assert store.last_search is not None
-    assert store.last_search["allowed_patient_ids"] == frozenset({"patient-a"})
+    assert store.last_search["patient_id"] == "patient-a"
 
 
 def test_returns_grounded_answer_and_query_metadata() -> None:
@@ -186,7 +159,6 @@ def test_returns_grounded_answer_and_query_metadata() -> None:
             patient_id="patient-a",
             top_k=3,
         ),
-        local_scope("patient-a"),
     )
 
     assert response.status == "answered"
@@ -194,7 +166,7 @@ def test_returns_grounded_answer_and_query_metadata() -> None:
     assert response.evidence == [item]
     assert response.query_metadata.patient_id == "patient-a"
     assert response.query_metadata.retrieval_count == 1
-    assert response.query_metadata.dataset_id == "coherent-synthea"
+    assert response.query_metadata.dataset_id == "test-ds"
     assert response.query_metadata.index_version == "v0"
-    assert response.query_metadata.embedding_model_id == "map-token-hash"
+    assert response.query_metadata.embedding_model_id == "test-model"
     assert answerer.calls == 1

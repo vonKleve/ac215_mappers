@@ -5,8 +5,8 @@
 # gets exactly the same patients.
 #
 # Output (git-ignored):
-#   data/raw/synthea-boston-v1/fhir/            <patient-id>.json per patient + 2 shared files
-#   data/raw/synthea-boston-v1/manifest.json    settings + a checksum of every file
+#   data/raw/synthea-boston-v2/fhir/            <patient-id>.json per patient + 2 shared files
+#   data/raw/synthea-boston-v2/manifest.json    settings + a checksum of every file
 #
 # Usage:  ./synthea/generate.sh
 # Requires: Java 17 or newer for Synthea
@@ -21,9 +21,9 @@ export LC_ALL=C
 # Settings. Changing any of these produces a different dataset:
 # if you change one, also change DATASET (version) for tracking.
 # ---------------------------------------------------------------------------
-DATASET="synthea-boston-v1"   # folder name and dataset name used by ingestion
+DATASET="synthea-boston-v2"   # folder name and dataset name used by ingestion
 SYNTHEA_VERSION="v4.0.0"      # Synthea version (needs Java 17+)
-POPULATION=100                # # of living patients; Synthea also keeps anyone who dies during the simulation
+POPULATION=20                # # of living patients; Synthea also keeps anyone who dies during the simulation
 SEED=42                       # random seed for identical randomness
 REFERENCE_DATE="20261001"     # Dates don't shift between runs
 STATE="Massachusetts"

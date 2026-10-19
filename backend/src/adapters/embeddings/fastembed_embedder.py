@@ -5,6 +5,8 @@ import numpy as np
 
 from domains.retrieval.embeddings.base import Embedder
 
+EMBED_BATCH = 32   # texts per model call
+
 
 class FastEmbedEmbedder(Embedder):
     """Local CPU embeddings via fastembed (ONNX, no PyTorch, no API key).
@@ -31,7 +33,10 @@ class FastEmbedEmbedder(Embedder):
         return self._dim
 
     def embed_documents(self, texts: Sequence[str]) -> list[np.ndarray]:
-        return [np.asarray(v, dtype=np.float32) for v in self._model.embed(list(texts))]
+        # Small model batches: each batch is padded to its longest text, and 256 long
+        # chunks need several GB of attention memory (OOM in an 8 GB Docker VM)
+        vectors = self._model.embed(list(texts), batch_size=EMBED_BATCH)
+        return [np.asarray(v, dtype=np.float32) for v in vectors]
 
     def embed_query(self, text: str) -> np.ndarray:
         return self.embed_documents([text])[0]

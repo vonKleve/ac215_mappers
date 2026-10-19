@@ -8,7 +8,7 @@ import psycopg
 
 from domains.retrieval.errors import IndexCompatibilityError
 from domains.retrieval.models import IndexMetadata
-from domains.retrieval.store.chunk_store import PgVectorStore
+from adapters.store.chunk_store import PgVectorStore
 
 
 class IngestionIndexMetadata:

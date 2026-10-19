@@ -1,7 +1,6 @@
-from domains.retrieval.errors import AuthorizationError, IndexCompatibilityError
+from domains.retrieval.errors import IndexCompatibilityError
 from domains.retrieval.interfaces import DraftAnswerer, EvidenceStore, QueryEmbedder
 from domains.retrieval.models import (
-    AccessScope,
     EvidenceItem,
     QueryMetadata,
     RAGResponse,
@@ -32,10 +31,8 @@ class RAGEngine:
         self._default_top_k = default_top_k
         self._min_score = min_score
 
-    def retrieve(self, request: RetrievalRequest, access_scope: AccessScope) -> RetrievalResult:
-        """Return scoped evidence for an agent, without invoking an answerer."""
-        if request.patient_id not in access_scope.allowed_patient_ids:
-            raise AuthorizationError("The caller is not authorized for the requested patient.")
+    def retrieve(self, request: RetrievalRequest) -> RetrievalResult:
+        """Return patient evidence for an agent, without invoking an answerer."""
 
         index_metadata = self._store.get_index_metadata(
             self._dataset_id,
@@ -50,7 +47,6 @@ class RAGEngine:
         retrieved = self._store.search(
             query_embedding=query_embedding,
             patient_id=request.patient_id,
-            allowed_patient_ids=access_scope.allowed_patient_ids,
             dataset_id=self._dataset_id,
             index_version=self._index_version,
             top_k=request.top_k or self._default_top_k,
@@ -72,8 +68,8 @@ class RAGEngine:
             warnings.append("Some index metadata is unrecorded; exact embedding revision and snapshot reproducibility are not verified.")
         return RetrievalResult(evidence=evidence, query_metadata=metadata, warnings=warnings)
 
-    def query(self, request: RetrievalRequest, access_scope: AccessScope) -> RAGResponse:
-        result = self.retrieve(request, access_scope)
+    def query(self, request: RetrievalRequest) -> RAGResponse:
+        result = self.retrieve(request)
         evidence, metadata = result.evidence, result.query_metadata
 
         if not evidence:

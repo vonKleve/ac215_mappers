@@ -3,9 +3,9 @@ AND a DNA file (171 patients in the 11-07-2022 release; the paper reports 172 fo
 
 Public S3 bucket, no AWS account needed. Safe to re-run: finished files are skipped.
 
-    python -m ingestion download-coherent --list      # bucket layout, downloads nothing
-    python -m ingestion download-coherent --dry-run   # subset size, downloads nothing
-    python -m ingestion download-coherent             # download into data/raw/coherent/
+    python -m cli.ingest download-coherent --list      # bucket layout, downloads nothing
+    python -m cli.ingest download-coherent --dry-run   # subset size, downloads nothing
+    python -m cli.ingest download-coherent             # download into data/raw/coherent/
 """
 import argparse
 import collections
@@ -15,7 +15,7 @@ import boto3
 from botocore import UNSIGNED
 from botocore.config import Config
 
-from shared.settings import get_settings
+from application.settings import get_settings
 
 BUCKET = "synthea-open-data"
 ROOT = "coherent/unzipped/"
@@ -56,7 +56,7 @@ def show_layout():
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="python -m ingestion download-coherent")
+    ap = argparse.ArgumentParser(prog="python -m cli.ingest download-coherent")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)

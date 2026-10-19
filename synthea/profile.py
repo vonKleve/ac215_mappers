@@ -15,7 +15,7 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-DATASET_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else "data/raw/synthea-boston-v1")
+DATASET_DIR = Path(sys.argv[1] if len(sys.argv) > 1 else "data/raw/synthea-boston-v2")
 REFERENCE_DATE = date(2026, 10, 1)   # Synthea's "today" for this dataset (see generate.sh)
 
 # Common labs and vitals patients ask about, by their LOINC code.

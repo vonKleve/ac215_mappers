@@ -1,6 +1,25 @@
 services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: postgres-dev
+    environment: 
+      POSTGRES_DB: postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: mysecretpassword
+    ports:
+      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./scripts/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh:ro
+      - ./scripts/ehr-db-schema.sql:/schema/ehr-db-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ehr_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   hapi:
-    image: hapiproject/hapi:v8.12.0-1   # pinned so everyone runs the same HAPI version
+    image: hapiproject/hapi:v8.12.0-1
     container_name: map-hapi
     ports:
       - "8080:8080"
@@ -17,8 +36,6 @@ services:
       LOGGING_LEVEL_ORG_SPRINGFRAMEWORK: "ERROR"
       LOGGING_LEVEL_ORG_HIBERNATE: "ERROR"
     healthcheck:
-      # The HAPI image is distroless (no shell, no curl), so use its built-in Java check,
-      # which probes /actuator/health
       test: ["CMD", "java", "-cp", "/app", "HealthCheck"]
       interval: 10s
       timeout: 10s
@@ -33,19 +50,16 @@ services:
     build:
       context: .
       dockerfile: ./backend/Dockerfile
+      target: app             # the API image (no ingestion-only dependencies)
     ports:
       - "8000:8000"
     env_file:
       - ../secrets/secrets.env
       - ./backend/.env.local-docker
-    environment:
-      DEMO_SUBJECT_ID: local-demo-user
-      DEMO_ALLOWED_PATIENT_IDS: ${DEMO_ALLOWED_PATIENT_IDS:-patient-a}
     volumes:
-      - ./data:/app/data      # ingestion reads data/raw and writes data/processed (data/ is not in the image)
+      - ./data:/app/data      # data/ is not in the image; ingestion can also be run here by hand
       - model_cache:/models   # embedding model (~90 MB), downloaded once and kept
     healthcheck:
-      # The slim Python image has no curl, so check with Python itself
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs', timeout=4)"]
       interval: 5s
       timeout: 5s
@@ -65,27 +79,43 @@ services:
       - STREAMLIT_SERVER_HEADLESS=true
     depends_on:
       - app
-
-  postgres:
-    image: pgvector/pgvector:pg18
-    container_name: postgres-dev
-    environment: 
-      POSTGRES_DB: postgres
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: mysecretpassword
-    ports:
-      - "${POSTGRES_HOST_PORT:-5433}:5432"
+    
+  ###############################################################
+  # Seed data: one-off jobs, only run with `--profile seed`, e.g.
+  #   docker compose --profile seed up ingestion
+  ###############################################################
+  synthea-generator:
+    build:
+      context: .
+      dockerfile: ./synthea/Dockerfile.generator
+    container_name: synthea_generator
+    profiles: [seed]
     volumes:
-      - postgres_data:/var/lib/postgresql
-      - ./scripts/init-multiple-dbs.sh:/docker-entrypoint-initdb.d/init-multiple-dbs.sh:ro
-      - ./scripts/ehr-db-schema.sql:/schema/ehr-db-schema.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ehr_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    
-    
+      - ./data:/app/data      # writes data/raw/<dataset>/ (same output on every run)
+
+  ingestion:
+    build:
+      context: .
+      dockerfile: ./backend/Dockerfile
+      target: ingestion       # backend code + ingestion dependencies, no API
+    container_name: map-ingestion
+    profiles: [seed]
+    env_file:
+      - ./backend/.env.local-docker
+    volumes:
+      - ./data:/app/data      # reads data/raw, writes data/processed
+      - model_cache:/models   # embedding model, shared with app
+    # Loads HAPI (skips patients already there), chunks, and embeds into pgvector
+    command: ["python", "-m", "cli.ingest", "all",
+              "--fhir-dir", "data/raw/synthea-boston-v2/fhir", "--dataset", "synthea-boston-v2"]
+    depends_on:
+      synthea-generator:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      hapi:
+        condition: service_healthy
+
 volumes:
   postgres_data:
   model_cache:
