@@ -1,7 +1,7 @@
 import pytest
 
 from domains.retrieval.errors import ConfigurationError
-from shared.config import RAGSettings
+from application.rag_config import RAGSettings
 
 
 def test_settings_use_v0_defaults() -> None:

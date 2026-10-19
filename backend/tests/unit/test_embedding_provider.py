@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
+from adapters.embeddings.provider import TokenHashEmbeddingProvider
 
 
 def test_embedding_is_deterministic_and_has_configured_dimension() -> None:

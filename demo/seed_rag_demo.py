@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 import psycopg
 from psycopg.types.json import Jsonb
 
-from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
+from adapters.embeddings.provider import TokenHashEmbeddingProvider
 
 
 DEFAULT_DATABASE_URL = (

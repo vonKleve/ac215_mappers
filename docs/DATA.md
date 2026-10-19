@@ -59,7 +59,7 @@ is how a patient's DICOM and DNA files are matched to their record.
 
 ### What a patient record contains
 
-Chunk counts for the full dataset (171 patients, 255,264 chunks; `python -m ingestion stats`):
+Chunk counts for the full dataset (171 patients, 255,264 chunks; `python -m cli.ingest stats`):
 
 | FHIR resource | In plain English | Chunks |
 |---|---|---|
@@ -173,5 +173,5 @@ realistic differences by sex and race), validated against reference statistics. 
 same FHIR format, so it plugs into the same pipeline as a second dataset with no code changes:
 
 ```bash
-python -m ingestion all --fhir-dir data/raw/<pilot>/fhir --dataset <pilot-name>
+python -m cli.ingest all --fhir-dir data/raw/<pilot>/fhir --dataset <pilot-name>
 ```

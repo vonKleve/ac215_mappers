@@ -16,7 +16,7 @@ docker compose --profile seed up ingestion
 This one-off job (the `seed` profile; a plain `docker compose up` skips it) runs two containers:
 
 1. `synthea-generator` runs `generate.sh` and writes the dataset to `./data`.
-2. `ingestion` runs `python -m ingestion all --fhir-dir data/raw/synthea-boston-v2/fhir --dataset synthea-boston-v2`:
+2. `ingestion` runs `python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v2/fhir --dataset synthea-boston-v2`:
    loads the patients into HAPI, chunks them, and embeds the chunks into pgvector. It exits when done.
 
 Safe to re-run: the generator writes the same files again, and ingestion skips patients already
@@ -66,7 +66,7 @@ Run `python3 synthea/profile.py` for the full summary.
 - **Ages:** 1 child, 15 aged 18-39, 3 aged 40-64, 1 aged 65+ (median 33)
 - **15,266 clinical records** (billing and audit records excluded), including 918 clinical notes
 - **Lab trends (3+ readings):** cholesterol panel 6 patients, A1c 7, glucose 7, blood pressure and weight all 20
-- **15,035 chunks** after `python -m ingestion chunk` (7,668 Observation, 2,352 Procedure,
+- **15,035 chunks** after `python -m cli.ingest chunk` (7,668 Observation, 2,352 Procedure,
   2,037 DiagnosticReport, 918 Encounter, 634 Condition, 579 lab/vital histories, ...)
 
 ## Test patients

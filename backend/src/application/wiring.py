@@ -1,18 +1,23 @@
-"""Shared, lazy RAG assembly for the API and the agent's retrieval tool."""
+"""Composition root: the only place that builds concrete adapters (stores, embedders, clients).
+
+Shared by the API (RAG engine), the agent's retrieval tool, and the ingestion use cases.
+"""
 
 from functools import lru_cache
 
+from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
+from adapters.embeddings.minilm_query_adapter import LazyMiniLMBackend, MiniLMQueryEmbedder
+from adapters.embeddings.provider import TokenHashEmbeddingProvider
+from adapters.fhir.hapi_client import HapiFhirClient
+from adapters.store.chunk_store import PgVectorStore
+from adapters.store.ingestion_adapter import IngestionEvidenceStore
+from adapters.store.ingestion_metadata import IngestionIndexMetadata
+from adapters.store.pgvector_store import PgVectorEvidenceStore
+from application.rag_config import RAGSettings
+from application.settings import Settings
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
-from domains.retrieval.embeddings.minilm_query_adapter import LazyMiniLMBackend, MiniLMQueryEmbedder
-from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
-from domains.retrieval.models import RetrievalRequest, RetrievalResult
 from domains.retrieval.service import RAGEngine
-from domains.retrieval.store.ingestion_adapter import IngestionEvidenceStore
-from domains.retrieval.store.chunk_store import PgVectorStore
-from domains.retrieval.store.ingestion_metadata import IngestionIndexMetadata
-from domains.retrieval.store.pgvector_store import PgVectorEvidenceStore
-from shared.config import RAGSettings
 
 
 @lru_cache(maxsize=8)
@@ -34,9 +39,16 @@ def build_rag_engine(settings: RAGSettings) -> RAGEngine:
     )
 
 
-def retrieve_patient_records(query: str, patient_id: str,
-                             top_k: int = 5) -> RetrievalResult:
-    settings = RAGSettings.from_env()
-    request = RetrievalRequest(prompt=query, patient_id=patient_id, top_k=top_k)
+# ---------- ingestion adapters ----------
 
-    return build_rag_engine(settings).retrieve(request)
+def chunk_store(settings: Settings) -> PgVectorStore:
+    return PgVectorStore(settings.database_url)
+
+
+def document_embedder(settings: Settings) -> FastEmbedEmbedder:
+    print(f"loading embedding model {settings.embedding_model} ...")
+    return FastEmbedEmbedder(settings.embedding_model, settings.model_cache_dir)
+
+
+def hapi_client(settings: Settings) -> HapiFhirClient:
+    return HapiFhirClient(settings.hapi_url)

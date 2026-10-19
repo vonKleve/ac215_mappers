@@ -1,5 +1,5 @@
 # Two images from one Dockerfile, picked with --target (compose.yaml sets it):
-#   ingestion  the data job (python -m ingestion): shared deps + the "ingestion" group
+#   ingestion  the data job (python -m cli.ingest): shared deps + the "ingestion" group
 #   app        the API (FastAPI):                  shared deps + the "api" group
 # Both contain the same backend code; only the installed dependencies differ.
 # `app` is the last stage, so a plain `docker build` still builds the API.
@@ -56,7 +56,7 @@ FROM runtime AS ingestion
 COPY --from=build-ingestion /app/.venv /app/.venv
 
 # Reads data/raw and writes data/processed relative to /app (mount ./data there)
-CMD ["python", "-m", "ingestion", "all"]
+CMD ["python", "-m", "cli.ingest", "all"]
 
 
 FROM runtime AS app

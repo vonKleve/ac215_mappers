@@ -1,6 +1,6 @@
 """Ingestion command line. Run from the repo root, e.g. inside the app container:
 
-    docker compose exec app python -m ingestion <command> [options]
+    docker compose exec app python -m cli.ingest <command> [options]
 
 Commands
   download-coherent   download the Coherent subset into data/raw/coherent/
@@ -15,9 +15,11 @@ import argparse
 import sys
 from pathlib import Path
 
-from shared.settings import get_settings
+from application import ingest
+from application.settings import get_settings
 
 DEFAULT_DATASET = "coherent-11-07-2022"
+LOAD_FAILED = "Some bundles failed to load into HAPI (listed above)."
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,7 +28,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = get_settings()
     default_fhir_dir = settings.data_dir / "raw" / "coherent" / "fhir"
 
-    ap = argparse.ArgumentParser(prog="python -m ingestion",
+    ap = argparse.ArgumentParser(prog="python -m cli.ingest",
                                  description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
 
@@ -63,86 +65,57 @@ def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
     if argv and argv[0] == "download-coherent":      # pass its own flags straight through
-        from ingestion import coherent_download
+        from cli import coherent_download
         coherent_download.main(argv[1:])
         return 0
     args = ap.parse_args(argv)
 
-    failed: set[str] = set()
-    if args.command in ("load-hapi", "all"):
-        from ingestion.fhir_loader import load_directory
-        from shared.fhir.hapi_client import HapiFhirClient
-        report = load_directory(HapiFhirClient(settings.hapi_url), args.fhir_dir,
-                                limit=args.limit, force=getattr(args, "force", False))
-        failed = set(report.failed)
-        if failed:
-            print("Some bundles failed to load into HAPI (listed above).")
-            if args.command == "load-hapi":
-                return 1
+    if args.command == "load-hapi":
+        if ingest.load_hapi(settings, args.fhir_dir, limit=args.limit, force=args.force):
+            print(LOAD_FAILED)
+            return 1
+        return 0
 
-    if args.command in ("chunk", "all"):
-        from ingestion.chunker import build_chunks
-        # In 'all', patients that failed to load are left out, so every chunk can be
-        # looked up in HAPI. Run 'chunk' on its own to chunk everything regardless.
-        build_chunks(args.fhir_dir, _processed_dir(settings, args.dataset), args.dataset,
-                     limit=args.limit, exclude=failed)
+    if args.command == "chunk":
+        ingest.chunk(settings, args.fhir_dir, args.dataset, limit=args.limit)
+        return 0
 
     if args.command in ("index", "all"):
-        from ingestion.indexer import index_chunks
-        chunks_path = _processed_dir(settings, args.dataset) / "chunks.jsonl"
-        if not chunks_path.exists():
-            print(f"{chunks_path} not found: run the 'chunk' command first.")
+        try:
+            if args.command == "index":
+                ingest.index(settings, args.dataset, reset=args.reset, limit=args.limit)
+                return 0
+            failed = ingest.ingest_dataset(settings, args.fhir_dir, args.dataset, limit=args.limit,
+                                           reset=args.reset,
+                                           on_load_failed=lambda _: print(LOAD_FAILED))
+            return 1 if failed else 0
+        except ingest.ChunksNotFoundError as err:
+            print(err)
             return 1
-        index_chunks(chunks_path, args.dataset, _store(settings), _embedder(settings),
-                     reset=args.reset, limit=args.limit if args.command == "index" else None)
 
     if args.command == "stats":
-        from domains.retrieval.store.chunk_store import PgVectorStore
-        store = PgVectorStore(settings.database_url)
-        stats = store.stats()
+        stats = ingest.index_stats(settings)
         if not stats:
             print("The vector store is empty.")
-        for dataset, by_type in stats.items():
-            info = store.dataset_info(dataset)
+        for dataset, by_type, info in stats:
             extra = f", {info.embedding_model}, indexed {info.indexed_at[:16]}" if info else ""
             print(f"{dataset}: {sum(by_type.values())} chunks{extra}")
             for rtype, n in by_type.items():
                 print(f"  {rtype:28s}{n}")
+        return 0
 
-    if args.command == "search":
-        return _search(settings, args, ap)
-    return 1 if failed else 0
-
-
-def _processed_dir(settings, dataset: str) -> Path:
-    return settings.data_dir / "processed" / dataset
-
-
-def _store(settings):
-    from domains.retrieval.store.chunk_store import PgVectorStore
-    return PgVectorStore(settings.database_url)
-
-
-def _embedder(settings):
-    from domains.retrieval.embeddings.fastembed_embedder import FastEmbedEmbedder
-    print(f"loading embedding model {settings.embedding_model} ...")
-    return FastEmbedEmbedder(settings.embedding_model, settings.model_cache_dir)
+    return _search(settings, args, ap)     # args.command == "search"
 
 
 def _search(settings, args, ap) -> int:
-    import re
-    store = _store(settings)
-    patients = store.list_patients()
+    patients = ingest.list_patients(settings)
     if args.list_patients:
         for pid, desc in patients:
             print(f"{pid}  {desc}")
         return 0
     if not (args.patient and args.question):
         ap.error("search needs --patient and a question (or --list-patients)")
-    needle = args.patient.lower()
-    name = re.sub(r"\d+", "", needle).strip()
-    matches = [(pid, d) for pid, d in patients
-               if pid.startswith(needle) or (name and name in d.lower())]
+    matches = ingest.match_patients(patients, args.patient)
     if len(matches) != 1:
         print(f"'{args.patient}' matched {len(matches)} patients; be more specific "
               f"(or use --list-patients).")
@@ -150,9 +123,8 @@ def _search(settings, args, ap) -> int:
             print(f"  {pid}  {d}")
         return 1
     pid, desc = matches[0]
-    embedder = _embedder(settings)
-    hits = store.search(pid, embedder.embed_query(args.question), k=args.k,
-                        resource_types=args.types, dataset=args.dataset)
+    hits = ingest.search_patient(settings, pid, args.question, k=args.k,
+                                 resource_types=args.types, dataset=args.dataset)
     print(f"\n{desc}\nPatient ID: {pid}\nQuestion: {args.question}\n")
     for rank, h in enumerate(hits, 1):
         print(f"--- #{rank}  [{h.resource_type}/{h.id}]  date {h.date or 'n/a'}  "

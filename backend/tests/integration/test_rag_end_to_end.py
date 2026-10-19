@@ -9,10 +9,10 @@ from psycopg import sql
 
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
-from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
+from adapters.embeddings.provider import TokenHashEmbeddingProvider
 from domains.retrieval.models import RetrievalRequest
 from domains.retrieval.service import RAGEngine
-from domains.retrieval.store.pgvector_store import PgVectorEvidenceStore
+from adapters.store.pgvector_store import PgVectorEvidenceStore
 from demo.seed_rag_demo import seed_demo
 
 

@@ -18,13 +18,13 @@ From the repo root, with `docker compose up -d` running. (`-T` avoids a terminal
 Bash on Windows and is harmless elsewhere.)
 
 ```bash
-docker compose exec -T app python -m ingestion download-coherent --dry-run   # what would download
-docker compose exec -T app python -m ingestion download-coherent             # ~6.6 GB, safe to re-run
-docker compose exec -T app python -m ingestion all --limit 5                 # quick test: 5 patients
-docker compose exec -T app python -m ingestion all                           # everything (~1.5 h the first time)
-docker compose exec -T app python -m ingestion stats
-docker compose exec -T app python -m ingestion search --list-patients
-docker compose exec -T app python -m ingestion search --patient "Abe Frami" "How has my cholesterol changed?"
+docker compose exec -T app python -m cli.ingest download-coherent --dry-run   # what would download
+docker compose exec -T app python -m cli.ingest download-coherent             # ~6.6 GB, safe to re-run
+docker compose exec -T app python -m cli.ingest all --limit 5                 # quick test: 5 patients
+docker compose exec -T app python -m cli.ingest all                           # everything (~1.5 h the first time)
+docker compose exec -T app python -m cli.ingest stats
+docker compose exec -T app python -m cli.ingest search --list-patients
+docker compose exec -T app python -m cli.ingest search --patient "Abe Frami" "How has my cholesterol changed?"
 ```
 
 `all` = `load-hapi`, then `chunk`, then `index`; each also runs on its own. Every step is safe to
@@ -122,10 +122,10 @@ SELECT * FROM chunk_datasets;
 **Python**, through the interfaces:
 
 ```python
-from shared.settings import get_settings
-from shared.fhir.hapi_client import HapiFhirClient
-from domains.retrieval.store.chunk_store import PgVectorStore
-from domains.retrieval.embeddings.fastembed_embedder import FastEmbedEmbedder
+from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
+from adapters.fhir.hapi_client import HapiFhirClient
+from adapters.store.chunk_store import PgVectorStore
+from application.settings import get_settings
 
 s = get_settings()
 store = PgVectorStore(s.database_url)
@@ -171,13 +171,18 @@ before the top-k, so you still get up to k results from the rows that match.
 
 | File | What it does |
 |---|---|
-| `ingestion/__main__.py` | The command line (`python -m ingestion ...`) |
-| `ingestion/coherent_download.py` | Downloads the Coherent subset (FHIR + DICOM + DNA) from the public S3 bucket |
+| `cli/ingest.py` | The command line (`python -m cli.ingest ...`): arguments and printed output only |
+| `cli/coherent_download.py` | Downloads the Coherent subset (FHIR + DICOM + DNA) from the public S3 bucket |
+| `application/ingest.py` | The use cases the command line calls: load-hapi, chunk, index, all, stats, search |
+| `application/wiring.py` | Builds the concrete store, embedder and HAPI client from the settings |
 | `ingestion/fhir_loader.py` | Loads bundles into HAPI (`PUT` with Synthea IDs, shared bundles first) |
 | `ingestion/chunker.py` | FHIR resources → readable, citable chunks, plus one history chunk per lab/vital |
 | `ingestion/indexer.py` | Embeds chunks and upserts them into the vector store |
-| `shared/fhir/` | `FhirClient` interface + HAPI adapter (for health math and verification too) |
-| `shared/settings.py` | Settings from env vars (`DATABASE_URL`, `FHIR_SERVER_URL`, `DATA_DIR`, `EMBEDDING_MODEL`, `MODEL_CACHE_DIR`) |
+| `shared/fhir/client.py` | `FhirClient` interface (for health math and verification too) |
+| `application/settings.py` | Settings from env vars (`DATABASE_URL`, `FHIR_SERVER_URL`, `DATA_DIR`, `EMBEDDING_MODEL`, `MODEL_CACHE_DIR`) |
 | `domains/retrieval/chunks.py` | `Chunk`, `RetrievedChunk` |
-| `domains/retrieval/embeddings/` | `Embedder` interface + fastembed adapter |
-| `domains/retrieval/store/` | `ChunkStore` interface + pgvector adapter (schema, upsert, search, get) |
+| `domains/retrieval/embeddings/base.py` | `Embedder` interface |
+| `domains/retrieval/store/base.py` | `ChunkStore` interface |
+| `adapters/fhir/hapi_client.py` | `HapiFhirClient`: the `FhirClient` over HTTP (httpx) |
+| `adapters/embeddings/fastembed_embedder.py` | `FastEmbedEmbedder`: the `Embedder` with fastembed |
+| `adapters/store/chunk_store.py` | `PgVectorStore`: the `ChunkStore` in Postgres/pgvector (schema, upsert, search, get) |

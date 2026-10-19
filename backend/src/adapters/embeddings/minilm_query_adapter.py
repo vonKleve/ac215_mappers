@@ -10,7 +10,7 @@ from threading import Lock
 from typing import Protocol
 
 from domains.retrieval.errors import ConfigurationError
-from domains.retrieval.embeddings.fastembed_embedder import FastEmbedEmbedder
+from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
 from domains.retrieval.interfaces import QueryEmbedder
 from domains.retrieval.models import IndexMetadata
 

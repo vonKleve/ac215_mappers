@@ -5,8 +5,8 @@ import psycopg
 import pytest
 from psycopg.types.json import Jsonb
 
-from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
-from domains.retrieval.store.pgvector_store import PgVectorEvidenceStore
+from adapters.embeddings.provider import TokenHashEmbeddingProvider
+from adapters.store.pgvector_store import PgVectorEvidenceStore
 
 
 TEST_DATABASE_URL = os.getenv(

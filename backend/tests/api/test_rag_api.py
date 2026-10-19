@@ -8,7 +8,7 @@ from api.dependencies import get_rag_engine
 from main import app
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
-from domains.retrieval.embeddings.provider import TokenHashEmbeddingProvider
+from adapters.embeddings.provider import TokenHashEmbeddingProvider
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.interfaces import EvidenceStore
 from domains.retrieval.models import EvidenceItem, IndexMetadata

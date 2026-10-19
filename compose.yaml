@@ -109,7 +109,7 @@ services:
       - ./data:/app/data      # reads data/raw, writes data/processed
       - model_cache:/models   # embedding model, shared with app
     # Loads HAPI (skips patients already there), chunks, and embeds into pgvector
-    command: ["python", "-m", "ingestion", "all",
+    command: ["python", "-m", "cli.ingest", "all",
               "--fhir-dir", "data/raw/synthea-boston-v2/fhir", "--dataset", "synthea-boston-v2"]
     depends_on:
       synthea-generator:
