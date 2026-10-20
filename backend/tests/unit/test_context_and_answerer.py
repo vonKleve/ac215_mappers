@@ -52,6 +52,16 @@ def test_context_returns_empty_when_first_item_exceeds_budget() -> None:
     assert result == []
 
 
+def test_context_skips_an_item_over_budget_but_keeps_smaller_ones_after_it() -> None:
+    first = evidence("e1", "chunk-1", "12345")
+    long_history = evidence("e2", "chunk-2", "x" * 50)
+    small = evidence("e3", "chunk-3", "678")
+
+    result = ContextBuilder(max_characters=10).build([first, long_history, small])
+
+    assert result == [first, small]
+
+
 def test_extractive_answer_has_one_citation_per_evidence_bullet() -> None:
     items = [
         evidence("e1", "chunk-1", "Blood pressure was 120/80 mmHg."),

@@ -32,7 +32,7 @@ def build_rag_engine(settings: RAGSettings) -> RAGEngine:
 
 # ---------- ingestion adapters ----------
 
-def chunk_store(settings: Settings) -> PgVectorStore:
+def chunk_store(settings: Settings | RAGSettings) -> PgVectorStore:
     return PgVectorStore(settings.database_url)
 
 

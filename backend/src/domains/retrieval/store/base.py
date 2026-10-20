@@ -53,8 +53,8 @@ class ChunkStore(ABC):
         """Chunks by ID, in the order given. Unknown IDs are left out (e.g. to check a citation)."""
 
     @abstractmethod
-    def list_patients(self) -> list[tuple[str, str]]:
-        """[(patient_id, description)] from the Patient chunks."""
+    def list_patients(self, dataset: str | None = None) -> list[tuple[str, str]]:
+        """[(patient_id, description)] from the Patient chunks, optionally of one dataset."""
 
     @abstractmethod
     def stats(self) -> dict[str, dict[str, int]]:

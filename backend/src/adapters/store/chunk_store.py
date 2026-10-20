@@ -144,10 +144,14 @@ class PgVectorStore(ChunkStore):
         by_id = {r[0]: Chunk(**_row(r)) for r in rows}
         return [by_id[i] for i in ids if i in by_id]
 
-    def list_patients(self) -> list[tuple[str, str]]:
+    def list_patients(self, dataset: str | None = None) -> list[tuple[str, str]]:
+        sql = "SELECT patient_id, text FROM chunks WHERE resource_type = 'Patient'"
+        params: list = []
+        if dataset is not None:
+            sql += " AND dataset = %s"
+            params.append(dataset)
         with self._connect(vectors=False) as conn:
-            return [(r[0], r[1]) for r in conn.execute(
-                "SELECT patient_id, text FROM chunks WHERE resource_type = 'Patient' ORDER BY text")]
+            return [(r[0], r[1]) for r in conn.execute(sql + " ORDER BY text", params)]
 
     def stats(self) -> dict[str, dict[str, int]]:
         out: dict[str, dict[str, int]] = {}
