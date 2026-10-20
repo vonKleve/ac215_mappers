@@ -55,8 +55,10 @@ To check your copy matches, compare your `manifest.json` with a teammate's.
 
 Changing any setting creates a different dataset: bump the version in `generate.sh` (`v2` to `v3`).
 
-`v1` had 100 living patients (109 in total). The first demo also generated these 20 patients
-under the `v1` name; `v2` gives them their own version.
+`v1` (`synthea-boston-v1`) used the same settings with 100 living patients (109 in total).
+Because both use seed 42, `v2`'s 20 patients are `v1`'s first 20, and their files are
+byte-identical. The two shared files list a subset of `v1`'s hospitals and clinicians, differing
+only in Synthea's usage counters.
 
 ## What's in it
 
@@ -89,11 +91,14 @@ heart/metabolic diagnosis are Trend and Large) and no "Deceased" one.
 - **Implausible values.** Synthea makes some mistakes. Keep them: they are test cases for flagging
   implausible data. (The examples found in `v1` are not in this smaller dataset; none checked yet.)
 - **Patient IDs.** Synthea derives IDs from the seed, so any other dataset made with seed 42 shares
-  some patient IDs with this one. Load one dataset into empty databases to keep them separate.
+  patient IDs with this one (all 20 are in `v1`). The search index keys chunks by ID alone, so
+  loading `v1` and `v2` into the same database moves those 20 patients' chunks to whichever was
+  loaded last. Load one of them per database until the key becomes `(dataset, id)`.
 - **History length.** Synthea keeps about the last 10 years of each record (its default).
 - **Clean data.** No typos or missing values, and clinical notes are short and templated.
 
 ## Versioning
 
 `manifest.json` records how the data was made and a checksum of every file.
-The dataset will also be tracked with DVC.
+The raw files are also versioned with DVC, from `dataset_v3` on
+(see [`data-versioning/README.md`](../data-versioning/README.md)).
