@@ -16,8 +16,9 @@ docker compose --profile seed up ingestion
 This one-off job (the `seed` profile; a plain `docker compose up` skips it) runs two containers:
 
 1. `synthea-generator` runs `generate.sh` and writes the dataset to `./data`.
-2. `ingestion` runs `python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v2/fhir --dataset synthea-boston-v2`:
-   loads the patients into HAPI, chunks them, and embeds the chunks into pgvector. It exits when done.
+2. `ingestion` loads 5 of the 20 patients, the demo set `synthea-boston-v2-demo` (see
+   [The demo set](#the-demo-set)), into HAPI, chunks them, and embeds the chunks into pgvector.
+   It exits when done. [`DEMO.md`](../DEMO.md) shows how to load all 20.
 
 Safe to re-run: the generator writes the same files again, and ingestion skips patients already
 in HAPI and chunks already embedded. HAPI must not hold patients loaded some other way (e.g. by
@@ -85,6 +86,23 @@ Picked by fixed rules, so they are the same on every machine. Run
 
 With only 20 patients there is no "Chronic" patient left over (the only two with a chronic
 heart/metabolic diagnosis are Trend and Large) and no "Deceased" one.
+
+### The demo set
+
+The seed job loads 5 of the 20 patients, chosen by ID in `compose.yaml` (`--patients`), as the
+dataset `synthea-boston-v2-demo`: 2,635 chunks instead of 15,035, so it loads in a fraction of
+the time on any laptop.
+
+| Patient | Chunks | Why it's in the demo |
+|---|---|---|
+| Rosario Ortiz | 642 | Trend: lab histories (7 LDL, 8 HbA1c readings), hypertension, hyperlipidemia |
+| Corie Greenholt | 841 | Several chronic conditions; 15 HbA1c readings |
+| Antonia Garibay | 304 | Child: no cholesterol results, so the answer must say none |
+| Herschel Greenfelder | 138 | Sparse: the thinnest record |
+| Karina Runolfsson | 710 | A lung condition: emphysema since 2007, treated with inhalers and pulmonary rehab |
+
+Jona Spinka (Large) is left out: her record alone is 7,075 chunks, 47% of all 20 patients'.
+The raw data is unchanged: the generator still writes all 20, so `dataset_v3` in DVC stays exact.
 
 ## Known quirks
 

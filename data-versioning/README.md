@@ -69,7 +69,8 @@ bucket doesn't have yet.
 
 ## The demo and DVC
 
-The demo serves `synthea-boston-v2`. There are two ways to get it, and both give the same bytes:
+The demo's raw data is `synthea-boston-v2` (the seed job loads 5 of its 20 patients). There are
+two ways to get it, and both give the same bytes:
 
 - **Regenerate it** (no key needed; this is how anyone outside the team runs the demo):
   `docker compose --profile seed up ingestion` runs `synthea/generate.sh`, then loads the result.

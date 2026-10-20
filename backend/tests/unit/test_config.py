@@ -7,7 +7,7 @@ from application.rag_config import RAGSettings
 def test_settings_use_ingestion_defaults() -> None:
     settings = RAGSettings.from_env({})
 
-    assert settings.dataset_id == "synthea-boston-v2"
+    assert settings.dataset_id == "synthea-boston-v2-demo"
     assert settings.index_version == "unrecorded"
     assert settings.embedding_model_id == "sentence-transformers/all-MiniLM-L6-v2"
     assert settings.embedding_revision == "unrecorded"

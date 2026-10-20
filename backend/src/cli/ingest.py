@@ -13,6 +13,8 @@ Commands
 
 The default dataset is synthea-boston-v2 (FHIR bundles in data/raw/synthea-boston-v2/fhir).
 For Coherent, pass --dataset coherent-11-07-2022 --fhir-dir data/raw/coherent/fhir.
+load-hapi, chunk and all take --patients ID [ID ...] to use only some patients; the demo seed job
+(compose.yaml) loads 5 of synthea-boston-v2's patients this way, as dataset synthea-boston-v2-demo.
 """
 import argparse
 import sys
@@ -35,10 +37,16 @@ def main(argv: list[str] | None = None) -> int:
                                  description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
 
+    def patients_arg(p):
+        p.add_argument("--patients", nargs="+", metavar="ID",
+                       help="only these patients (the patient ID in each bundle's file name); "
+                            "shared bundles are always loaded")
+
     def data_args(p, fhir=True, index=False):
         if fhir:
             p.add_argument("--fhir-dir", type=Path, default=default_fhir_dir,
                            help=f"folder of FHIR bundles (default: {default_fhir_dir.as_posix()})")
+            patients_arg(p)
         p.add_argument("--dataset", default=DEFAULT_DATASET,
                        help=f"dataset name/version tag (default: {DEFAULT_DATASET})")
         p.add_argument("--limit", type=int, help="only the first N patients (for quick tests)")
@@ -52,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--fhir-dir", type=Path, default=default_fhir_dir)
     p.add_argument("--limit", type=int, help="only the first N patients")
     p.add_argument("--force", action="store_true", help="reload patients that are already in HAPI")
+    patients_arg(p)
     data_args(sub.add_parser("chunk", help="build chunks.jsonl from FHIR bundles"))
     data_args(sub.add_parser("index", help="embed chunks into pgvector"), fhir=False, index=True)
     p = sub.add_parser("all", help="load-hapi, chunk, index")
@@ -73,28 +82,31 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     args = ap.parse_args(argv)
 
-    if args.command == "load-hapi":
-        if ingest.load_hapi(settings, args.fhir_dir, limit=args.limit, force=args.force):
-            print(LOAD_FAILED)
-            return 1
-        return 0
+    try:
+        if args.command == "load-hapi":
+            if ingest.load_hapi(settings, args.fhir_dir, limit=args.limit, force=args.force,
+                                patients=args.patients):
+                print(LOAD_FAILED)
+                return 1
+            return 0
 
-    if args.command == "chunk":
-        ingest.chunk(settings, args.fhir_dir, args.dataset, limit=args.limit)
-        return 0
+        if args.command == "chunk":
+            ingest.chunk(settings, args.fhir_dir, args.dataset, limit=args.limit,
+                         patients=args.patients)
+            return 0
 
-    if args.command in ("index", "all"):
-        try:
-            if args.command == "index":
-                ingest.index(settings, args.dataset, reset=args.reset, limit=args.limit)
-                return 0
+        if args.command == "index":
+            ingest.index(settings, args.dataset, reset=args.reset, limit=args.limit)
+            return 0
+
+        if args.command == "all":
             failed = ingest.ingest_dataset(settings, args.fhir_dir, args.dataset, limit=args.limit,
-                                           reset=args.reset,
+                                           reset=args.reset, patients=args.patients,
                                            on_load_failed=lambda _: print(LOAD_FAILED))
             return 1 if failed else 0
-        except ingest.ChunksNotFoundError as err:
-            print(err)
-            return 1
+    except (ingest.ChunksNotFoundError, ingest.UnknownPatientsError) as err:
+        print(err)
+        return 1
 
     if args.command == "stats":
         stats = ingest.index_stats(settings)

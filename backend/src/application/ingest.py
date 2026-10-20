@@ -4,7 +4,7 @@ Plus the read-only checks the CLI offers (stats, one patient's search). No argum
 or result printing here; the ingestion steps themselves still print their progress.
 """
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from pathlib import Path
 
 from application import wiring
@@ -12,7 +12,7 @@ from application.settings import Settings
 from domains.retrieval.chunks import RetrievedChunk
 from domains.retrieval.store.base import DatasetInfo
 from ingestion.chunker import build_chunks
-from ingestion.fhir_loader import load_directory
+from ingestion.fhir_loader import UnknownPatientsError, load_directory  # the CLI catches the error
 from ingestion.indexer import index_chunks
 
 
@@ -29,16 +29,17 @@ def processed_dir(settings: Settings, dataset: str) -> Path:
 
 
 def load_hapi(settings: Settings, fhir_dir: Path, limit: int | None = None,
-              force: bool = False) -> set[str]:
-    """Returns the bundle file names that failed to load."""
-    report = load_directory(wiring.hapi_client(settings), fhir_dir, limit=limit, force=force)
+              force: bool = False, patients: Collection[str] | None = None) -> set[str]:
+    """Returns the bundle file names that failed to load. patients: only these (by patient ID)."""
+    report = load_directory(wiring.hapi_client(settings), fhir_dir, limit=limit, force=force,
+                            patients=patients)
     return set(report.failed)
 
 
 def chunk(settings: Settings, fhir_dir: Path, dataset: str, limit: int | None = None,
-          exclude: set[str] = frozenset()) -> Path:
+          exclude: set[str] = frozenset(), patients: Collection[str] | None = None) -> Path:
     return build_chunks(fhir_dir, processed_dir(settings, dataset), dataset,
-                        limit=limit, exclude=exclude)
+                        limit=limit, exclude=exclude, patients=patients)
 
 
 def index(settings: Settings, dataset: str, reset: bool = False, limit: int | None = None) -> int:
@@ -51,17 +52,19 @@ def index(settings: Settings, dataset: str, reset: bool = False, limit: int | No
 
 def ingest_dataset(settings: Settings, fhir_dir: Path, dataset: str, limit: int | None = None,
                    reset: bool = False,
-                   on_load_failed: Callable[[set[str]], None] | None = None) -> set[str]:
+                   on_load_failed: Callable[[set[str]], None] | None = None,
+                   patients: Collection[str] | None = None) -> set[str]:
     """load-hapi, then chunk, then index. Returns the bundles that failed to load.
 
     on_load_failed is called right after the load step if any bundle failed (before chunking).
+    patients: only these patients (by patient ID), in both HAPI and the chunks.
     """
-    failed = load_hapi(settings, fhir_dir, limit=limit)
+    failed = load_hapi(settings, fhir_dir, limit=limit, patients=patients)
     if failed and on_load_failed:
         on_load_failed(failed)
     # Patients that failed to load are left out, so every chunk can be looked up in
     # HAPI. Run chunk() on its own to chunk everything regardless.
-    chunk(settings, fhir_dir, dataset, limit=limit, exclude=failed)
+    chunk(settings, fhir_dir, dataset, limit=limit, exclude=failed, patients=patients)
     index(settings, dataset, reset=reset)
     return failed
 
