@@ -1,7 +1,7 @@
 # MAP architecture
 
-This document shows how MAP works today. It describes the code on `master` at commit
-`7b0cfb9`, not the target design. The data itself is described in [`DATA.md`](DATA.md).
+This document shows how MAP works today. It describes the code on the `milestone2`
+branch, not the target design. The data itself is described in [`DATA.md`](DATA.md).
 
 There are three diagrams:
 
@@ -16,7 +16,10 @@ The Mermaid sources are in [`diagrams/`](diagrams/). To change a diagram, see
 
 ![System architecture](diagrams/system-architecture.png)
 
-Everything runs with Docker Compose ([`compose.yaml`](../compose.yaml)) on one machine.
+Everything runs with Docker Compose ([`compose.yaml`](../compose.yaml)) on one machine. One command,
+`docker compose up -d`, starts the whole pipeline. `ingestion` waits until `synthea-generator` has
+finished and `hapi` is healthy. `app` waits until `ingestion` has finished. If ingestion fails, the
+app does not start.
 
 | Service | What it does | Port | How it starts |
 |---|---|---|---|
@@ -24,8 +27,8 @@ Everything runs with Docker Compose ([`compose.yaml`](../compose.yaml)) on one m
 | `app` | FastAPI backend. Runs the pydantic-ai agent and embeds the question with MiniLM. | 8000 | `docker compose up -d` |
 | `hapi` | HAPI FHIR R4 server. Holds the full records for exact FHIR search. | 8080 | `docker compose up -d` |
 | `postgres` | Postgres 18 with pgvector. `hapi_db` stores HAPI data. `ehr_db` stores the chunk index. | 5433 on the host, 5432 inside | `docker compose up -d` |
-| `synthea-generator` | Generates the synthetic patients. | – | `--profile seed` |
-| `ingestion` | Loads, chunks and embeds the records. | – | `--profile seed` |
+| `synthea-generator` | Generates the synthetic patients. | – | `docker compose up -d` (runs once, then exits) |
+| `ingestion` | Loads, chunks and embeds the records. | – | `docker compose up -d` (runs once, then exits) |
 | `dvc` | Pushes and pulls `data/raw` to and from the GCS bucket. | – | `--profile tools` |
 
 The agent calls the Gemini API (`gemini-3.1-flash-lite`). The API key and the GCS
@@ -49,7 +52,7 @@ service-account key are in `../secrets/`, outside the repository. Compose passes
      to pgvector.
 
 HAPI and pgvector use the same resource IDs, so every citation can be checked against the
-original record. The demo seed job ingests 5 of the 20 patients, as dataset
+original record. The ingestion job loads 5 of the 20 patients, as dataset
 `synthea-boston-v2-demo`.
 
 ## 3. Request flow

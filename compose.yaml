@@ -69,6 +69,8 @@ services:
         condition: service_healthy
       hapi:
         condition: service_healthy
+      ingestion:
+        condition: service_completed_successfully
 
   frontend:
     build:
@@ -105,7 +107,6 @@ services:
       context: .
       dockerfile: ./synthea/Dockerfile.generator
     container_name: synthea_generator
-    profiles: [seed]
     volumes:
       - ./data:/app/data      # writes data/raw/<dataset>/ (same output on every run)
 
@@ -115,7 +116,6 @@ services:
       dockerfile: ./backend/Dockerfile
       target: ingestion       # backend code + ingestion dependencies, no API
     container_name: map-ingestion
-    profiles: [seed]
     env_file:
       - ./backend/.env.local-docker
     volumes:

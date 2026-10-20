@@ -31,9 +31,9 @@ ac215_mappers/
 ├── frontend/              # Streamlit chat. It calls the backend's agent endpoint.
 ├── synthea/               # Generates the synthetic patients (synthea-boston-v2)
 ├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
-├── docs/                  # Data guide
+├── docs/                  # Data guide and architecture, with diagrams
 ├── data/                  # Generated data (not in git): raw FHIR files, chunks, model cache
-├── compose.yaml           # Postgres, HAPI, app, frontend, and the seed jobs
+├── compose.yaml           # All services, started in order by one command
 ├── DEMO.md                # How to run and use the chat demo
 ├── pyproject.toml         # uv workspace (backend, frontend) and pytest settings
 └── uv.lock                # Exact versions of all dependencies
@@ -69,36 +69,29 @@ mkdir -p ../secrets
 echo 'GEMINI_API_KEY=your-key-here' > ../secrets/secrets.env
 ```
 
-### 3. Start the services
+### 3. Start everything
 
 ```bash
 docker compose up -d
 ```
 
-This starts Postgres, HAPI, the app and the frontend.
+This one command runs the whole pipeline in order:
 
-### 4. Load the patients
-
-```bash
-docker compose --profile seed up ingestion
-```
-
-This job does four things:
-
-1. It generates the 20 patients of `synthea-boston-v2`.
-2. It loads 5 of them into HAPI: the demo set, `synthea-boston-v2-demo`.
-3. It splits their records into chunks.
-4. It embeds the chunks into the search index.
+1. It starts Postgres and HAPI.
+2. It generates the 20 patients of `synthea-boston-v2`.
+3. It loads 5 of them into HAPI: the demo set, `synthea-boston-v2-demo`.
+4. It splits their records into chunks and embeds the chunks into the search index.
+5. It starts the app and the frontend.
 
 The first run takes a few minutes.
 It also downloads the embedding model (about 90 MB).
-The job stops when it is done.
+If a data step fails, the app does not start.
 
-You can run the job again at any time.
+You can run the command again at any time.
 It skips the patients and chunks that already exist.
 [DEMO.md](DEMO.md) shows how to load all 20 patients instead.
 
-### 5. Use it
+### 4. Use it
 
 * **Chat:** open http://localhost:8501.
 * **API docs:** http://localhost:8000/docs.

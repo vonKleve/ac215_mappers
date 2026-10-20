@@ -10,10 +10,10 @@ MAP's test dataset: synthetic patient records for Boston, created by
 From the repo root, with Docker running:
 
 ```bash
-docker compose --profile seed up ingestion
+docker compose up -d
 ```
 
-This one-off job (the `seed` profile; a plain `docker compose up` skips it) runs two containers:
+Before it starts the app, `docker compose up` runs two one-off containers:
 
 1. `synthea-generator` runs `generate.sh` and writes the dataset to `./data`.
 2. `ingestion` loads 5 of the 20 patients, the demo set `synthea-boston-v2-demo` (see
@@ -89,7 +89,7 @@ heart/metabolic diagnosis are Trend and Large) and no "Deceased" one.
 
 ### The demo set
 
-The seed job loads 5 of the 20 patients, chosen by ID in `compose.yaml` (`--patients`), as the
+The ingestion job loads 5 of the 20 patients, chosen by ID in `compose.yaml` (`--patients`), as the
 dataset `synthea-boston-v2-demo`: 2,635 chunks instead of 15,035, so it loads in a fraction of
 the time on any laptop.
 

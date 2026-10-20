@@ -30,7 +30,7 @@ docker compose exec -T app python -m cli.ingest search --patient "Abe Frami" "Ho
 ```
 
 The default dataset is `synthea-boston-v2`, read from `data/raw/synthea-boston-v2/fhir` (create it
-with `docker compose --profile seed up ingestion`, see [`synthea/README.md`](../../../synthea/README.md));
+with `docker compose up -d`, see [`synthea/README.md`](../../../synthea/README.md));
 pass `--dataset` and `--fhir-dir` for any other dataset, as for Coherent above.
 `all` = `load-hapi`, then `chunk`, then `index`; each also runs on its own. Every step is safe to
 re-run: patients already in HAPI and chunks already embedded are skipped, so an interrupted run
@@ -164,8 +164,8 @@ before the top-k, so you still get up to k results from the rows that match.
 - **Same coverage in both stores.** The skipped types are neither loaded nor chunked, and `all`
   leaves out of the chunks any patient that failed to load, so every citation resolves in HAPI.
 - **Datasets are tagged** on every chunk, and `chunk_datasets` records the model used. The
-  default dataset is the Synthea Boston pilot, `synthea-boston-v2`. The one-off compose job
-  `docker compose --profile seed up ingestion` generates it and loads 5 of its patients as
+  default dataset is the Synthea Boston pilot, `synthea-boston-v2`. `docker compose up`
+  generates it and loads 5 of its patients as
   `synthea-boston-v2-demo` (see [`synthea/README.md`](../../../synthea/README.md)).
 - **Choosing patients.** `--patients` (on `load-hapi`, `chunk` and `all`) keeps only the bundles
   whose file name holds one of the given patient IDs, plus the shared bundles. The loader and the

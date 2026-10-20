@@ -21,14 +21,13 @@ no real people.
 ## Start it
 
 ```bash
-docker compose --profile seed up ingestion   # once: create the patients and load the demo set
-docker compose up -d frontend                # starts everything the UI needs, in the background
+docker compose up -d     # generates and loads the demo patients, then starts the app
 ```
 
-The first command takes a few minutes the first time: Docker builds the images, downloads
+The command takes a few minutes the first time: Docker builds the images, downloads
 Synthea, generates the 20 patients of `synthea-boston-v2`, and loads 5 of them (the demo set,
 `synthea-boston-v2-demo`) into HAPI and the search index. That includes downloading a ~90 MB
-embedding model. It stops by itself when done. Running it again is safe: it regenerates the same
+embedding model. The command returns once the app has started. Running it again is safe: it regenerates the same
 patients and skips anything already loaded.
 
 If you ran a much older version of this demo (which uploaded the patients a different way), run
@@ -63,14 +62,16 @@ very long record (about half of all 20 patients' chunks) is the stress test for 
 To load all 20 (embedding takes several times longer):
 
 ```bash
-docker compose --profile seed run --rm --no-deps ingestion \
+docker compose run --rm --no-deps ingestion \
   python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v2/fhir --dataset synthea-boston-v2
 ```
 
 Then set `RAG_DATASET_ID=synthea-boston-v2` in `backend/.env.local-docker` and run
-`docker compose up -d app`. The search index keys chunks by ID alone (to be fixed), so this moves
-the 5 demo patients out of `synthea-boston-v2-demo`. To go back, set `RAG_DATASET_ID` back to
-`synthea-boston-v2-demo` and run the seed job again.
+`docker compose up -d --no-deps app`. The search index keys chunks by ID alone (to be fixed), so
+the full load moves the 5 demo patients out of `synthea-boston-v2-demo`. Keep `--no-deps`: without
+it, Compose runs the demo ingestion job again, and that moves the 5 patients back. A later plain
+`docker compose up -d` does the same. To go back, set `RAG_DATASET_ID` back to
+`synthea-boston-v2-demo` and run `docker compose up -d`.
 
 ## Other things to look at
 
@@ -82,7 +83,7 @@ the 5 demo patients out of `synthea-boston-v2-demo`. To go back, set `RAG_DATASE
 
 ```bash
 docker compose down      # stop; data is kept
-docker compose down -v   # stop and delete all data (then run the seed command again)
+docker compose down -v   # stop and delete all data (the next `docker compose up -d` loads it again)
 ```
 
 ## Good to know

@@ -48,7 +48,7 @@ docker compose run --rm -T dvc dvc diff dataset_v1 dataset_v2
 ```
 
 Then load a dataset into HAPI and pgvector with the ingestion job (Postgres and HAPI running), e.g.
-`docker compose --profile seed run --rm --no-deps ingestion python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v1/fhir --dataset synthea-boston-v1`,
+`docker compose run --rm --no-deps ingestion python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v1/fhir --dataset synthea-boston-v1`,
 and point the app at it with `RAG_DATASET_ID` in `backend/.env.local-docker`.
 
 ## Making a new version
@@ -69,14 +69,14 @@ bucket doesn't have yet.
 
 ## The demo and DVC
 
-The demo's raw data is `synthea-boston-v2` (the seed job loads 5 of its 20 patients). There are
+The demo's raw data is `synthea-boston-v2` (`docker compose up` loads 5 of its 20 patients). There are
 two ways to get it, and both give the same bytes:
 
 - **Regenerate it** (no key needed; this is how anyone outside the team runs the demo):
-  `docker compose --profile seed up ingestion` runs `synthea/generate.sh`, then loads the result.
+  `docker compose up -d` runs `synthea/generate.sh`, then loads the result.
 - **Pull it:** `docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-v2`.
 
-After the seed job regenerates the folder, `dvc status` still reports no change: that is the
+After `docker compose up` regenerates the folder, `dvc status` still reports no change: that is the
 check that generation is reproducible.
 
 `synthea-boston-v2` is the first 20 patients of `synthea-boston-v1`: the same settings and seed,
