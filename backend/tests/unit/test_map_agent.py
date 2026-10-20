@@ -7,7 +7,7 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from agent.map_agent import PatientContext, map_agent, query_patient_fhir, scoped_fhir_query
+from agent.map_agent import PatientContext, map_agent, paging_note, query_patient_fhir, scoped_fhir_query
 from domains.retrieval.models import EvidenceItem, QueryMetadata, RetrievalResult
 
 # agent/__init__.py exports the Agent object under the module's own name, so get the module itself
@@ -91,3 +91,11 @@ def test_search_tool_uses_the_search_bound_by_the_server() -> None:
 
     assert len(questions) == 1
     assert "Observation/obs-1" in result.output
+
+
+def test_paging_note_tells_the_model_a_result_is_partial() -> None:
+    partial = '{"resourceType": "Bundle", "total": 100, "link": [{"relation": "next", "url": "x"}], "entry": [{}, {}]}'
+    complete = '{"resourceType": "Bundle", "total": 2, "link": [{"relation": "self", "url": "x"}], "entry": [{}, {}]}'
+    assert "only 2 of 100" in paging_note(partial) and "_sort=-date" in paging_note(partial)
+    assert paging_note(complete) == ""
+    assert paging_note("not json") == ""

@@ -16,7 +16,9 @@ class ContextBuilder:
             if item.chunk_id in seen_chunk_ids:
                 continue
             if used_characters + len(item.text) > self._max_characters:
-                break
+                # Skip just this item: a long one (e.g. a lab history with 100 readings)
+                # must not hide the smaller, lower-ranked items after it
+                continue
             selected.append(item)
             seen_chunk_ids.add(item.chunk_id)
             used_characters += len(item.text)

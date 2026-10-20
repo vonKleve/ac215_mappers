@@ -7,6 +7,7 @@ that patient, whatever arguments the model passes.
 The agent doesn't import the application layer (see the layer rules in
 backend/pyproject.toml): the API hands it a record search already bound to the patient.
 """
+import json
 import os
 import re
 from collections.abc import Callable
@@ -52,7 +53,7 @@ map_agent = Agent(
 
 EVIDENCE_PER_SEARCH = 8
 FHIR_PAGE_SIZE = "50"            # default _count, so one search can't return a whole record
-FHIR_MAX_CHARS = 50_000          # cap on what one FHIR search hands back to the model
+FHIR_MAX_CHARS = 80_000  # a full page of 50 lab results is ~55k characters          # cap on what one FHIR search hands back to the model
 _RESOURCE_TYPE = re.compile(r"[A-Z][A-Za-z]{1,63}")
 
 
@@ -114,4 +115,23 @@ async def query_patient_fhir(ctx: RunContext[PatientContext], resource_type: str
     if response.status_code != 200:
         return f"FHIR server error {response.status_code}: {response.text[:500]}"
     text = response.text
-    return text if len(text) <= FHIR_MAX_CHARS else text[:FHIR_MAX_CHARS] + "\n...(truncated)"
+    if len(text) > FHIR_MAX_CHARS:
+        text = text[:FHIR_MAX_CHARS] + "\n...(truncated)"
+    return text + paging_note(response.text)
+
+
+def paging_note(bundle_text: str) -> str:
+    """A note when a search result is only one page of the matches, so the model knows it is partial."""
+    try:
+        bundle = json.loads(bundle_text)
+    except ValueError:
+        return ""
+    if not isinstance(bundle, dict):
+        return ""
+    has_next = any(link.get("relation") == "next" for link in bundle.get("link", []))
+    if not has_next:
+        return ""
+    shown, total = len(bundle.get("entry", [])), bundle.get("total")
+    of_total = f" of {total}" if total is not None else ""
+    return (f"\n(Note: this is only {shown}{of_total} matching records; more exist. Search again with "
+            "_sort=-date for the most recent first before answering, and say if the answer covers only part.)")
