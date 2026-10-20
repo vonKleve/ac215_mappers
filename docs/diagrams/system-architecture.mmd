@@ -1,0 +1,49 @@
+%% System architecture: what runs today (compose.yaml, master 7b0cfb9)
+%%{init: {"flowchart": {"nodeSpacing": 40, "rankSpacing": 60, "padding": 12, "wrappingWidth": 260}}}%%
+flowchart LR
+  USER(["Patient<br/>browser, no login"])
+
+  subgraph RUN["Runtime · docker compose up -d"]
+    direction LR
+    FE["frontend<br/>Streamlit · :8501"]
+    APP["app<br/>FastAPI · :8000<br/>pydantic-ai agent<br/>MiniLM query embeddings"]
+  end
+
+  subgraph STORES["Data stores · always on"]
+    direction TB
+    HAPI["hapi<br/>HAPI FHIR R4 · :8080"]
+    PG[("postgres + pgvector<br/>hapi_db: FHIR storage<br/>ehr_db: chunk index")]
+  end
+
+  subgraph JOBS["Data jobs · one-off (--profile seed / tools)"]
+    direction LR
+    GEN["synthea-generator<br/>Synthea v4.0.0"]
+    RAW[/"data/raw<br/>FHIR bundles"/]
+    ING["ingestion<br/>load · chunk · embed<br/>demo: 5 of 20 patients"]
+    DVC["dvc"]
+  end
+
+  GEMINI["Gemini API<br/>gemini-3.1-flash-lite"]
+  GCS[("GCS<br/>DVC remote")]
+
+  USER --> FE
+  FE -->|"REST"| APP
+  APP -->|"chat + tool calls<br/>(API key from ../secrets)"| GEMINI
+  APP -->|"FHIR search"| HAPI
+  APP -->|"vector search"| PG
+  HAPI --> PG
+
+  GEN --> RAW --> ING
+  RAW <--> DVC
+  DVC <-->|"push / pull<br/>(key from ../secrets)"| GCS
+  ING -->|"load bundles"| HAPI
+  ING -->|"chunks + embeddings"| PG
+
+  classDef ours fill:#eef4ff,stroke:#4a6fa5,color:#222
+  classDef third fill:#f4f4f4,stroke:#888,color:#222
+  classDef ext fill:#f3ecff,stroke:#7b5ea7,color:#222
+  classDef file fill:#fffbe8,stroke:#b59b3a,color:#222
+  class FE,APP,ING ours
+  class HAPI,PG,GEN,DVC third
+  class GEMINI,GCS ext
+  class RAW file

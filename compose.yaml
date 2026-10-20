@@ -67,6 +67,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      hapi:
+        condition: service_healthy
 
   frontend:
     build:

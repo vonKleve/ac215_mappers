@@ -1,0 +1,33 @@
+%% Data pipeline: from synthetic patients to a searchable index (master 7b0cfb9)
+%%{init: {"flowchart": {"nodeSpacing": 45, "rankSpacing": 45, "padding": 12, "wrappingWidth": 220}}}%%
+flowchart LR
+  GEN["Generate<br/>Synthea v4.0.0<br/>seed 42 · 20 patients"]
+  RAW[/"data/raw<br/>1 FHIR bundle<br/>per patient"/]
+
+  subgraph ING["Ingest · cli.ingest all (steps run in order)"]
+    direction LR
+    LOAD["1 · Load<br/>bundles into HAPI"]
+    CHUNK["2 · Chunk<br/>1 chunk per<br/>FHIR resource"]
+    EMBED["3 · Embed + index<br/>MiniLM · 384 dims"]
+    LOAD --> CHUNK --> EMBED
+  end
+
+  HAPI["HAPI FHIR<br/>exact search"]
+  PG[("pgvector<br/>similarity search")]
+
+  DVC["DVC<br/>dataset_v1…v3"]
+  GCS[("GCS")]
+
+  GEN --> RAW --> ING
+  LOAD --> HAPI
+  EMBED --> PG
+  RAW <-.-> DVC <-.-> GCS
+
+  classDef step fill:#eef4ff,stroke:#4a6fa5,color:#222
+  classDef file fill:#fffbe8,stroke:#b59b3a,color:#222
+  classDef store fill:#f4f4f4,stroke:#888,color:#222
+  classDef ext fill:#f3ecff,stroke:#7b5ea7,color:#222
+  class GEN,LOAD,CHUNK,EMBED,DVC step
+  class RAW file
+  class HAPI,PG store
+  class GCS ext
