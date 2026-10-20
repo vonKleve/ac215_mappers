@@ -14,6 +14,10 @@ no real people.
   echo 'GEMINI_API_KEY=your-key-here' > ../secrets/secrets.env
   ```
 
+- Only to pull the versioned datasets with DVC: a GCS service-account key at
+  `../secrets/data-service-account.json`. The commands below generate the data instead, so they
+  don't need it. See [`data-versioning/README.md`](data-versioning/README.md).
+
 ## Start it
 
 ```bash
