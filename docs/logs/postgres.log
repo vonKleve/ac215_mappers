@@ -1,0 +1,74 @@
+postgres-dev  | 2026-10-20T19:25:37.480706255Z The files belonging to this database system will be owned by user "postgres".
+postgres-dev  | 2026-10-20T19:25:37.480726966Z This user must also own the server process.
+postgres-dev  | 2026-10-20T19:25:37.480729258Z 
+postgres-dev  | 2026-10-20T19:25:37.480812600Z The database cluster will be initialized with locale "en_US.utf8".
+postgres-dev  | 2026-10-20T19:25:37.480835061Z The default database encoding has accordingly been set to "UTF8".
+postgres-dev  | 2026-10-20T19:25:37.480873148Z The default text search configuration will be set to "english".
+postgres-dev  | 2026-10-20T19:25:37.480878107Z 
+postgres-dev  | 2026-10-20T19:25:37.480879524Z Data page checksums are enabled.
+postgres-dev  | 2026-10-20T19:25:37.480898443Z 
+postgres-dev  | 2026-10-20T19:25:37.481000829Z fixing permissions on existing directory /var/lib/postgresql/18/docker ... ok
+postgres-dev  | 2026-10-20T19:25:37.481736825Z creating subdirectories ... ok
+postgres-dev  | 2026-10-20T19:25:37.481835002Z selecting dynamic shared memory implementation ... posix
+postgres-dev  | 2026-10-20T19:25:37.498924014Z selecting default "max_connections" ... 100
+postgres-dev  | 2026-10-20T19:25:37.513132673Z selecting default "shared_buffers" ... 128MB
+postgres-dev  | 2026-10-20T19:25:37.521683054Z selecting default time zone ... Etc/UTC
+postgres-dev  | 2026-10-20T19:25:37.522152313Z creating configuration files ... ok
+postgres-dev  | 2026-10-20T19:25:37.592317971Z running bootstrap script ... ok
+postgres-dev  | 2026-10-20T19:25:37.783157741Z performing post-bootstrap initialization ... ok
+postgres-dev  | 2026-10-20T19:25:37.842296917Z syncing data to disk ... ok
+postgres-dev  | 2026-10-20T19:25:37.842316170Z 
+postgres-dev  | 2026-10-20T19:25:37.842317836Z 
+postgres-dev  | 2026-10-20T19:25:37.842318795Z Success. You can now start the database server using:
+postgres-dev  | 2026-10-20T19:25:37.842320003Z 
+postgres-dev  | 2026-10-20T19:25:37.842320837Z     pg_ctl -D /var/lib/postgresql/18/docker -l logfile start
+postgres-dev  | 2026-10-20T19:25:37.842321837Z 
+postgres-dev  | 2026-10-20T19:25:37.842346965Z initdb: warning: enabling "trust" authentication for local connections
+postgres-dev  | 2026-10-20T19:25:37.842349715Z initdb: hint: You can change this by editing pg_hba.conf or using the option -A, or --auth-local and --auth-host, the next time you run initdb.
+postgres-dev  | 2026-10-20T19:25:37.867799587Z waiting for server to start....2026-10-20 19:25:37.867 UTC [53] LOG:  starting PostgreSQL 18.6 (Debian 18.6-1.pgdg12+2) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+postgres-dev  | 2026-10-20T19:25:37.868293557Z 2026-10-20 19:25:37.868 UTC [53] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+postgres-dev  | 2026-10-20T19:25:37.870311359Z 2026-10-20 19:25:37.870 UTC [59] LOG:  database system was shut down at 2026-10-20 19:25:37 UTC
+postgres-dev  | 2026-10-20T19:25:37.872650153Z 2026-10-20 19:25:37.872 UTC [53] LOG:  database system is ready to accept connections
+postgres-dev  | 2026-10-20T19:25:37.956294641Z  done
+postgres-dev  | 2026-10-20T19:25:37.956309476Z server started
+postgres-dev  | 2026-10-20T19:25:37.985965511Z 
+postgres-dev  | 2026-10-20T19:25:37.985993181Z /usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/init-multiple-dbs.sh
+postgres-dev  | 2026-10-20T19:25:38.008105390Z CREATE ROLE
+postgres-dev  | 2026-10-20T19:25:38.011498751Z CREATE ROLE
+postgres-dev  | 2026-10-20T19:25:38.013613767Z CREATE ROLE
+postgres-dev  | 2026-10-20T19:25:38.015706323Z CREATE ROLE
+postgres-dev  | 2026-10-20T19:25:38.040207344Z CREATE DATABASE
+postgres-dev  | 2026-10-20T19:25:38.055647694Z CREATE DATABASE
+postgres-dev  | 2026-10-20T19:25:38.058266681Z You are now connected to database "hapi_db" as user "postgres".
+postgres-dev  | 2026-10-20T19:25:38.058742398Z GRANT
+postgres-dev  | 2026-10-20T19:25:38.058887455Z GRANT
+postgres-dev  | 2026-10-20T19:25:38.059203155Z ALTER DEFAULT PRIVILEGES
+postgres-dev  | 2026-10-20T19:25:38.059305083Z ALTER DEFAULT PRIVILEGES
+postgres-dev  | 2026-10-20T19:25:38.061509817Z You are now connected to database "ehr_db" as user "postgres".
+postgres-dev  | 2026-10-20T19:25:38.062215100Z GRANT
+postgres-dev  | 2026-10-20T19:25:38.062367742Z GRANT
+postgres-dev  | 2026-10-20T19:25:38.062662356Z ALTER DEFAULT PRIVILEGES
+postgres-dev  | 2026-10-20T19:25:38.062794412Z ALTER DEFAULT PRIVILEGES
+postgres-dev  | 2026-10-20T19:25:38.091381118Z CREATE EXTENSION
+postgres-dev  | 2026-10-20T19:25:38.092720718Z CREATE TABLE
+postgres-dev  | 2026-10-20T19:25:38.094031774Z 
+postgres-dev  | 2026-10-20T19:25:38.094211794Z 2026-10-20 19:25:38.094 UTC [53] LOG:  received fast shutdown request
+postgres-dev  | 2026-10-20T19:25:38.094676676Z waiting for server to shut down....2026-10-20 19:25:38.094 UTC [53] LOG:  aborting any active transactions
+postgres-dev  | 2026-10-20T19:25:38.095589232Z 2026-10-20 19:25:38.095 UTC [53] LOG:  background worker "logical replication launcher" (PID 62) exited with exit code 1
+postgres-dev  | 2026-10-20T19:25:38.096377649Z 2026-10-20 19:25:38.096 UTC [57] LOG:  shutting down
+postgres-dev  | 2026-10-20T19:25:38.097105476Z 2026-10-20 19:25:38.097 UTC [57] LOG:  checkpoint starting: shutdown immediate
+postgres-dev  | 2026-10-20T19:25:38.133755497Z 2026-10-20 19:25:38.133 UTC [57] LOG:  checkpoint complete: wrote 1921 buffers (11.7%), wrote 3 SLRU buffers; 0 WAL file(s) added, 0 removed, 1 recycled; write=0.014 s, sync=0.021 s, total=0.038 s; sync files=612, longest=0.007 s, average=0.001 s; distance=9109 kB, estimate=9109 kB; lsn=0/203E938, redo lsn=0/203E938
+postgres-dev  | 2026-10-20T19:25:38.139079938Z 2026-10-20 19:25:38.138 UTC [53] LOG:  database system is shut down
+postgres-dev  | 2026-10-20T19:25:38.194545210Z  done
+postgres-dev  | 2026-10-20T19:25:38.194608842Z server stopped
+postgres-dev  | 2026-10-20T19:25:38.196342401Z 
+postgres-dev  | 2026-10-20T19:25:38.196356319Z PostgreSQL init process complete; ready for start up.
+postgres-dev  | 2026-10-20T19:25:38.196361070Z 
+postgres-dev  | 2026-10-20T19:25:38.218186890Z 2026-10-20 19:25:38.217 UTC [1] LOG:  starting PostgreSQL 18.6 (Debian 18.6-1.pgdg12+2) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+postgres-dev  | 2026-10-20T19:25:38.218567680Z 2026-10-20 19:25:38.218 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+postgres-dev  | 2026-10-20T19:25:38.218572056Z 2026-10-20 19:25:38.218 UTC [1] LOG:  listening on IPv6 address "::", port 5432
+postgres-dev  | 2026-10-20T19:25:38.220139264Z 2026-10-20 19:25:38.220 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+postgres-dev  | 2026-10-20T19:25:38.224873559Z 2026-10-20 19:25:38.224 UTC [78] LOG:  database system was shut down at 2026-10-20 19:25:38 UTC
+postgres-dev  | 2026-10-20T19:25:38.227570512Z 2026-10-20 19:25:38.227 UTC [1] LOG:  database system is ready to accept connections
+postgres-dev  | 2026-10-20T19:30:38.321133909Z 2026-10-20 19:30:38.320 UTC [76] LOG:  checkpoint starting: time
+postgres-dev  | 2026-10-20T19:35:08.125135329Z 2026-10-20 19:35:08.124 UTC [76] LOG:  checkpoint complete: wrote 4820 buffers (29.4%), wrote 5 SLRU buffers; 0 WAL file(s) added, 0 removed, 3 recycled; write=269.750 s, sync=0.045 s, total=269.805 s; sync files=515, longest=0.003 s, average=0.001 s; distance=54572 kB, estimate=54572 kB; lsn=0/5589D30, redo lsn=0/5589CA0

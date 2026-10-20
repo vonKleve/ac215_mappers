@@ -1,0 +1,11 @@
+map-frontend  | 2026-10-20T19:26:45.434882397Z 
+map-frontend  | 2026-10-20T19:26:45.434913273Z Collecting usage statistics. To deactivate, set browser.gatherUsageStats to false.
+map-frontend  | 2026-10-20T19:26:45.434915731Z 
+map-frontend  | 2026-10-20T19:26:45.548585028Z 2026-10-20 19:26:45.548 Uvicorn server started on 0.0.0.0:8501
+map-frontend  | 2026-10-20T19:26:45.681381425Z 
+map-frontend  | 2026-10-20T19:26:45.681396342Z   You can now view your Streamlit app in your browser.
+map-frontend  | 2026-10-20T19:26:45.681397842Z 
+map-frontend  | 2026-10-20T19:26:45.681399551Z   Local URL: http://localhost:8501
+map-frontend  | 2026-10-20T19:26:45.681402759Z   Network URL: http://172.18.0.5:8501
+map-frontend  | 2026-10-20T19:26:45.681403718Z   External URL: http://90.79.42.90:8501
+map-frontend  | 2026-10-20T19:26:45.681404593Z 

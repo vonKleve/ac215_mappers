@@ -1,0 +1,50 @@
+map-ingestion  | 2026-10-20T19:26:06.713149667Z Waiting for the FHIR server ...
+map-ingestion  | 2026-10-20T19:26:07.226154566Z 2 shared bundles, 5 patient bundles from data/raw/synthea-boston-v2/fhir
+map-ingestion  | 2026-10-20T19:26:07.609873608Z [1/7] hospitalInformation.json: 99 resources in 0.4s
+map-ingestion  | 2026-10-20T19:26:07.841540017Z [2/7] practitionerInformation.json: 98 resources in 0.2s
+map-ingestion  | 2026-10-20T19:26:09.243433748Z [3/7] 35b353dd-402b-571a-d67a-af0a104d0854.json: 734 resources in 1.3s
+map-ingestion  | 2026-10-20T19:26:09.721776526Z [4/7] aee7bbe1-0c45-c028-1e62-1f4cdb30c273.json: 309 resources in 0.5s
+map-ingestion  | 2026-10-20T19:26:10.749829226Z [5/7] ba419d35-0dfe-8af7-347c-eebf02485a56.json: 882 resources in 1.0s
+map-ingestion  | 2026-10-20T19:26:11.557187381Z [6/7] bff9d9d5-ee3d-d852-9c67-36d8361a4a4a.json: 626 resources in 0.8s
+map-ingestion  | 2026-10-20T19:26:11.762141115Z [7/7] c86c400e-ff88-a1e3-2e23-caa4d8311f47.json: 135 resources in 0.2s
+map-ingestion  | 2026-10-20T19:26:11.808398945Z 
+map-ingestion  | 2026-10-20T19:26:11.808417946Z loaded 7, skipped 0 (already there), failed 0; the server now holds 5 patients
+map-ingestion  | 2026-10-20T19:26:11.828841432Z [1/5] 35b353dd-402b-571a-d67a-af0a104d0854.json: 710 chunks
+map-ingestion  | 2026-10-20T19:26:11.834812073Z [2/5] aee7bbe1-0c45-c028-1e62-1f4cdb30c273.json: 304 chunks
+map-ingestion  | 2026-10-20T19:26:11.854000028Z [3/5] ba419d35-0dfe-8af7-347c-eebf02485a56.json: 841 chunks
+map-ingestion  | 2026-10-20T19:26:11.865493825Z [4/5] bff9d9d5-ee3d-d852-9c67-36d8361a4a4a.json: 642 chunks
+map-ingestion  | 2026-10-20T19:26:11.868367535Z [5/5] c86c400e-ff88-a1e3-2e23-caa4d8311f47.json: 138 chunks
+map-ingestion  | 2026-10-20T19:26:11.869503393Z 
+map-ingestion  | 2026-10-20T19:26:11.869510185Z 5 patients, 2635 chunks -> data/processed/synthea-boston-v2-demo/chunks.jsonl
+map-ingestion  | 2026-10-20T19:26:11.869512018Z   Observation                 1062
+map-ingestion  | 2026-10-20T19:26:11.869513185Z   Procedure                   420
+map-ingestion  | 2026-10-20T19:26:11.869514102Z   DiagnosticReport            392
+map-ingestion  | 2026-10-20T19:26:11.869514894Z   Encounter                   226
+map-ingestion  | 2026-10-20T19:26:11.869515810Z   ObservationSeries           163
+map-ingestion  | 2026-10-20T19:26:11.869516644Z   Condition                   138
+map-ingestion  | 2026-10-20T19:26:11.869518477Z   MedicationRequest           73
+map-ingestion  | 2026-10-20T19:26:11.869520852Z   Immunization                70
+map-ingestion  | 2026-10-20T19:26:11.869521644Z   SupplyDelivery              46
+map-ingestion  | 2026-10-20T19:26:11.869522477Z   CareTeam                    15
+map-ingestion  | 2026-10-20T19:26:11.869523227Z   CarePlan                    15
+map-ingestion  | 2026-10-20T19:26:11.869524019Z   Device                      7
+map-ingestion  | 2026-10-20T19:26:11.869524852Z   Patient                     5
+map-ingestion  | 2026-10-20T19:26:11.869525686Z   Medication                  1
+map-ingestion  | 2026-10-20T19:26:11.869526561Z   MedicationAdministration    1
+map-ingestion  | 2026-10-20T19:26:11.869527311Z   ImagingStudy                1
+map-ingestion  | 2026-10-20T19:26:11.869753282Z loading embedding model sentence-transformers/all-MiniLM-L6-v2 ...
+map-ingestion  | 2026-10-20T19:26:12.813893628Z Fetching 5 files:   0%|          | 0/5 [00:00<?, ?it/s]Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+map-ingestion  | 2026-10-20T19:26:15.258295087Z Fetching 5 files:  20%|██        | 1/5 [00:00<00:00,  5.70it/s]Fetching 5 files: 100%|██████████| 5/5 [00:02<00:00,  1.88it/s]Fetching 5 files: 100%|██████████| 5/5 [00:02<00:00,  1.96it/s]
+map-ingestion  | 2026-10-20T19:26:15.394952394Z 0 chunks of 'synthea-boston-v2-demo' already stored; embedding 2635 more with sentence-transformers/all-MiniLM-L6-v2
+map-ingestion  | 2026-10-20T19:26:18.728164763Z   256/2635  (77 chunks/s, ~0.5 min left)
+map-ingestion  | 2026-10-20T19:26:21.618341932Z   512/2635  (82 chunks/s, ~0.4 min left)
+map-ingestion  | 2026-10-20T19:26:24.236227586Z   768/2635  (87 chunks/s, ~0.4 min left)
+map-ingestion  | 2026-10-20T19:26:26.667887358Z   1024/2635  (91 chunks/s, ~0.3 min left)
+map-ingestion  | 2026-10-20T19:26:29.503267602Z   1280/2635  (91 chunks/s, ~0.2 min left)
+map-ingestion  | 2026-10-20T19:26:32.348284710Z   1536/2635  (91 chunks/s, ~0.2 min left)
+map-ingestion  | 2026-10-20T19:26:35.109666504Z   1792/2635  (91 chunks/s, ~0.2 min left)
+map-ingestion  | 2026-10-20T19:26:37.986390594Z   2048/2635  (91 chunks/s, ~0.1 min left)
+map-ingestion  | 2026-10-20T19:26:40.830386797Z   2304/2635  (91 chunks/s, ~0.1 min left)
+map-ingestion  | 2026-10-20T19:26:43.671370712Z   2560/2635  (91 chunks/s, ~0.0 min left)
+map-ingestion  | 2026-10-20T19:26:44.471779572Z   2635/2635  (91 chunks/s, ~0.0 min left)
+map-ingestion  | 2026-10-20T19:26:44.480163836Z done: 'synthea-boston-v2-demo' has 2635 chunks in the vector store
