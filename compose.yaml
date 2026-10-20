@@ -119,9 +119,24 @@ services:
     volumes:
       - ./data:/app/data      # reads data/raw, writes data/processed
       - model_cache:/models   # embedding model, shared with app
-    # Loads HAPI (skips patients already there), chunks, and embeds into pgvector
-    command: ["python", "-m", "cli.ingest", "all",
-              "--fhir-dir", "data/raw/synthea-boston-v2/fhir", "--dataset", "synthea-boston-v2"]
+    # The demo: 5 of synthea-boston-v2's 20 patients, as dataset synthea-boston-v2-demo (about
+    # 2,600 chunks instead of 15,000, so it loads fast). Loads HAPI (skips patients already there),
+    # chunks, and embeds into pgvector. All 20: see DEMO.md.
+    command:
+      - python
+      - -m
+      - cli.ingest
+      - all
+      - --fhir-dir
+      - data/raw/synthea-boston-v2/fhir
+      - --dataset
+      - synthea-boston-v2-demo
+      - --patients
+      - bff9d9d5-ee3d-d852-9c67-36d8361a4a4a   # Rosario Ortiz: lab trends (LDL, HbA1c), hypertension
+      - ba419d35-0dfe-8af7-347c-eebf02485a56   # Corie Greenholt: several chronic conditions
+      - aee7bbe1-0c45-c028-1e62-1f4cdb30c273   # Antonia Garibay: a child, no cholesterol results
+      - c86c400e-ff88-a1e3-2e23-caa4d8311f47   # Herschel Greenfelder: the thinnest record
+      - 35b353dd-402b-571a-d67a-af0a104d0854   # Karina Runolfsson: emphysema, inhalers
     depends_on:
       synthea-generator:
         condition: service_completed_successfully

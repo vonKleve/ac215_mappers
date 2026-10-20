@@ -12,6 +12,7 @@ import copy
 import json
 import re
 import time
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +23,10 @@ from ingestion.ports import FhirClient, FhirError
 SKIP_TYPES = frozenset({"Claim", "ExplanationOfBenefit", "Provenance"})
 SHARED_PREFIXES = ("hospitalInformation", "practitionerInformation")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+class UnknownPatientsError(ValueError):
+    """Some requested patient IDs have no bundle in the FHIR folder."""
 
 
 @dataclass
@@ -59,27 +64,44 @@ def to_upsert_transaction(bundle: dict) -> dict:
     return out
 
 
-def ordered_files(fhir_dir: Path) -> tuple[list[Path], list[Path]]:
-    """(shared bundles, patient bundles). Synthea names patient bundles First_Last_<uuid>.json;
-    shared bundles (hospitalInformation..., practitionerInformation...) have no UUID in the name."""
+def ordered_files(fhir_dir: Path,
+                  patients: Collection[str] | None = None) -> tuple[list[Path], list[Path]]:
+    """(shared bundles, patient bundles). Synthea names patient bundles First_Last_<uuid>.json
+    (synthea/generate.sh renames them <uuid>.json); shared bundles (hospitalInformation...,
+    practitionerInformation...) have no UUID in the name.
+
+    patients: keep only these patients' bundles, by the patient ID in the file name (the Patient
+    resource's ID). Shared bundles are always kept. Raises UnknownPatientsError if an ID has no
+    bundle, so a typo fails before anything is loaded. The loader and the chunker both select
+    bundles here, so they always use the same patients.
+    """
     files = sorted(fhir_dir.glob("*.json"))
     shared = [f for f in files if f.name.startswith(SHARED_PREFIXES) or not UUID.search(f.name)]
-    patients = [f for f in files if f not in shared]
-    return shared, patients
+    bundles = [f for f in files if f not in shared]
+    if patients is not None:
+        wanted = set(patients)
+        found = {UUID.search(f.name).group(0) for f in bundles}
+        missing = sorted(wanted - found)
+        if missing:
+            raise UnknownPatientsError(
+                f"No bundle in {fhir_dir.as_posix()} for patient(s): {', '.join(missing)}")
+        bundles = [f for f in bundles if UUID.search(f.name).group(0) in wanted]
+    return shared, bundles
 
 
 def load_directory(client: FhirClient, fhir_dir: Path, limit: int | None = None,
-                   force: bool = False) -> LoadReport:
-    shared, patients = ordered_files(fhir_dir)
+                   force: bool = False, patients: Collection[str] | None = None) -> LoadReport:
+    """patients: load only these patients (plus the shared bundles); see ordered_files."""
+    shared, bundles = ordered_files(fhir_dir, patients)
     if limit:
-        patients = patients[:limit]
+        bundles = bundles[:limit]
     report = LoadReport()
     print("Waiting for the FHIR server ...")
     client.wait_until_ready()
-    print(f"{len(shared)} shared bundles, {len(patients)} patient bundles from {fhir_dir}")
+    print(f"{len(shared)} shared bundles, {len(bundles)} patient bundles from {fhir_dir}")
 
-    for i, path in enumerate(shared + patients, 1):
-        tag = f"[{i}/{len(shared) + len(patients)}] {path.name}"
+    for i, path in enumerate(shared + bundles, 1):
+        tag = f"[{i}/{len(shared) + len(bundles)}] {path.name}"
         bundle = json.loads(path.read_text(encoding="utf-8"))
         pid = patient_id_of(bundle)
         if pid and not force and client.exists("Patient", pid):

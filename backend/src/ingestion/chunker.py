@@ -14,6 +14,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+from collections.abc import Collection
 from pathlib import Path
 
 from ingestion.fhir_loader import SKIP_TYPES, ordered_files
@@ -277,9 +278,11 @@ def process_bundle(path):
 
 
 def build_chunks(fhir_dir: Path, out_dir: Path, dataset: str, limit: int | None = None,
-                 exclude: set[str] = frozenset()) -> Path:
-    """exclude: bundle file names to leave out (e.g. ones that failed to load into HAPI)."""
-    _, files = ordered_files(fhir_dir)       # patient bundles only, same order as the loader
+                 exclude: set[str] = frozenset(),
+                 patients: Collection[str] | None = None) -> Path:
+    """exclude: bundle file names to leave out (e.g. ones that failed to load into HAPI).
+    patients: only these patients' bundles, chosen exactly as the loader chooses them."""
+    _, files = ordered_files(fhir_dir, patients)   # patient bundles only, same order as the loader
     if limit:
         files = files[:limit]
     if exclude:

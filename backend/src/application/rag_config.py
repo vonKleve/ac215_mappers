@@ -35,7 +35,7 @@ class RAGSettings:
             )
         if shared_model != model_id:
             raise ConfigurationError("The retrieval embedding model must match ingestion EMBEDDING_MODEL.")
-        dataset_id = values.get("RAG_DATASET_ID", "synthea-boston-v2").strip()
+        dataset_id = values.get("RAG_DATASET_ID", "synthea-boston-v2-demo").strip()
         index_version = values.get("RAG_INDEX_VERSION", "unrecorded").strip()
         if not dataset_id or not index_version:
             raise ConfigurationError("RAG_DATASET_ID and RAG_INDEX_VERSION must not be blank.")

@@ -19,6 +19,7 @@ Bash on Windows and is harmless elsewhere.)
 
 ```bash
 docker compose exec -T app python -m cli.ingest all --limit 5                 # quick test: 5 patients
+docker compose exec -T app python -m cli.ingest all --dataset my-subset --patients <id> <id>   # only these patients
 docker compose exec -T app python -m cli.ingest all                           # all of synthea-boston-v2 (the default)
 docker compose exec -T app python -m cli.ingest download-coherent --dry-run   # what would download
 docker compose exec -T app python -m cli.ingest download-coherent             # ~6.6 GB, safe to re-run
@@ -163,9 +164,13 @@ before the top-k, so you still get up to k results from the rows that match.
 - **Same coverage in both stores.** The skipped types are neither loaded nor chunked, and `all`
   leaves out of the chunks any patient that failed to load, so every citation resolves in HAPI.
 - **Datasets are tagged** on every chunk, and `chunk_datasets` records the model used. The
-  default dataset is the Synthea Boston pilot, `synthea-boston-v2`, which the one-off compose job
-  `docker compose --profile seed up ingestion` generates and loads (see
-  [`synthea/README.md`](../../../synthea/README.md)). Coherent (`coherent-11-07-2022`) can be
+  default dataset is the Synthea Boston pilot, `synthea-boston-v2`. The one-off compose job
+  `docker compose --profile seed up ingestion` generates it and loads 5 of its patients as
+  `synthea-boston-v2-demo` (see [`synthea/README.md`](../../../synthea/README.md)).
+- **Choosing patients.** `--patients` (on `load-hapi`, `chunk` and `all`) keeps only the bundles
+  whose file name holds one of the given patient IDs, plus the shared bundles. The loader and the
+  chunker select through the same function (`ordered_files`), so HAPI and the chunks always hold
+  the same patients; an unknown ID stops the run before anything is loaded. Coherent (`coherent-11-07-2022`) can be
   indexed alongside it with `--dataset` and `--fhir-dir`.
 - **Exact search per patient.** No approximate vector index: each search scans only one patient's
   rows (via the `patient_id` index), which is fast and never silently returns fewer than k results.

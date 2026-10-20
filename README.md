@@ -85,8 +85,8 @@ docker compose --profile seed up ingestion
 
 This job does four things:
 
-1. It generates 20 patients.
-2. It loads them into HAPI.
+1. It generates the 20 patients of `synthea-boston-v2`.
+2. It loads 5 of them into HAPI: the demo set, `synthea-boston-v2-demo`.
 3. It splits their records into chunks.
 4. It embeds the chunks into the search index.
 
@@ -96,6 +96,7 @@ The job stops when it is done.
 
 You can run the job again at any time.
 It skips the patients and chunks that already exist.
+[DEMO.md](DEMO.md) shows how to load all 20 patients instead.
 
 ### 5. Use it
 
