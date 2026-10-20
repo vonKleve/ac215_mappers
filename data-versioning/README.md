@@ -10,8 +10,10 @@ Each dataset version is a Git tag, so any commit says exactly which data it was 
 |---|---|---|---|
 | `dataset_v1` | `coherent/`: Synthea Coherent Data Set (`coherent-11-07-2022`), 171 patients with FHIR + DICOM + DNA | 516 | 6.65 GB |
 | `dataset_v2` | v1 + `synthea-boston-v1/`: 109 Boston patients from `synthea/generate.sh` | 628 | 6.99 GB |
+| `dataset_v3` | v2 + `synthea-boston-v2/`: the 20-patient demo set (the first 20 patients of v1) | 651 | 7.04 GB |
 
-Going from v1 to v2 uploaded only the 112 new files: unchanged files are never stored twice.
+Going from v1 to v2 uploaded only the 112 new files, and v2 to v3 only 3 (see
+[The demo and DVC](#the-demo-and-dvc)): unchanged or identical files are never stored twice.
 
 ## Setup (once)
 
@@ -57,13 +59,29 @@ and point the app at it with `RAG_DATASET_ID` in `backend/.env.local-docker`.
 docker compose run --rm -T dvc dvc add data/raw
 docker compose run --rm -T dvc dvc push
 git add data/raw.dvc
-git commit -m "Data: dataset_v3 = ..."
-git tag -a dataset_v3 -m "dataset_v3: ..."
-git push --atomic origin <branch> dataset_v3
+git commit -m "Data: dataset_vN = ..."
+git tag -a dataset_vN -m "dataset_vN: ..."
+git push --atomic origin <branch> dataset_vN
 ```
 
 Always `dvc push` before `git push`: otherwise teammates get a pointer to files the
 bucket doesn't have yet.
+
+## The demo and DVC
+
+The demo serves `synthea-boston-v2`. There are two ways to get it, and both give the same bytes:
+
+- **Regenerate it** (no key needed; this is how anyone outside the team runs the demo):
+  `docker compose --profile seed up ingestion` runs `synthea/generate.sh`, then loads the result.
+- **Pull it:** `docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-v2`.
+
+After the seed job regenerates the folder, `dvc status` still reports no change: that is the
+check that generation is reproducible.
+
+`synthea-boston-v2` is the first 20 patients of `synthea-boston-v1`: the same settings and seed,
+with a population of 20 instead of 100. Its 20 patient files are byte-identical to their v1
+copies, so DVC stores them once. Only the two shared files differ: they list a subset of v1's
+hospitals and clinicians, with smaller usage counters.
 
 ## How it works
 
@@ -102,8 +120,12 @@ bucket doesn't have yet.
 - **`.gitignore` uses `/data/?*/`.** With `data/`, DVC refuses to create `data/raw.dvc`;
   with `/data/*` plus an exception, DVC's own `.gitignore` reader skips `data/` and finds
   no pointer. `/data/?*/` ignores every folder under `data/` and keeps the pointer visible.
-- **Tags on a merge commit.** Merge DVC pull requests with "Create a merge commit" (not
-  squash), so the tagged version commits stay in `master`'s history.
+- **Squash-merge, tags pushed first.** Like every PR, data-versioning PRs are squash-merged,
+  so the tagged commits are not in `master`'s history. A tag pushed to GitHub keeps its commit,
+  and `git checkout dataset_v1 -- data/raw.dvc` works from any branch. Push the tag before merging.
+- **The generator's scratch folder is ignored.** `synthea/generate.sh` works in
+  `data/raw/.<dataset>-tmp/` and deletes it when done; `.dvcignore` keeps a leftover from a failed
+  run out of every version.
 - **MIMIC-IV.** However, due to licensing and use restrictions, we could not use DVC with
   the MIMIC-4 dataset.
 
