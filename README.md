@@ -16,7 +16,7 @@ All patients come from [Synthea](https://synthea.mitre.org/). No real people are
 | Dockerfiles | `backend/Dockerfile`, `frontend/Dockerfile`, `synthea/Dockerfile.generator`, `data-versioning/Dockerfile` |
 | Data versioning | DVC, tags `dataset_v1` to `dataset_v3`: [Data versioning](#data-versioning) |
 | RAG pipeline: collection, chunking, vector database | [Ingestion](backend/src/ingestion/README.md), [data guide](docs/DATA.md) |
-|[Using the app](#4-using-the-app)|
+   | One retrieval, input and output | [Using the app](#4-using-the-app) |
 | Logs from a pipeline run | [docs/evidence/seed-job.log](docs/evidence/seed-job.log) |
 | App skeleton | Streamlit chat and FastAPI agent: [Use it](#4-use-it), [DEMO.md](DEMO.md) |
 | Architecture | [How it fits together](#how-it-fits-together), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
@@ -47,7 +47,8 @@ cd ac215_mappers
 
 ### 2. Add the Gemini key
 
-The key goes in `../secrets/secrets.env`. This folder is next to the repo, not inside it. Run the following command to create the folder and file. Replace your-key-here with your key, then run:
+The key goes in `../secrets/secrets.env`. This folder is next to the repo, not inside it. Replace your-key-here with your key, then run these commands to create the folder and the file:
+
 ```bash
 mkdir -p ../secrets
 echo 'GEMINI_API_KEY=your-key-here' > ../secrets/secrets.env
@@ -214,7 +215,7 @@ To pull a version with DVC, see [data-versioning/README.md](data-versioning/READ
 
 ![DVC status and diff](docs/images/dvc.png)
 
-Future versions of this project may use MIMIC-IV data. However, due to licensing and use restrictions, we could not use DVC with the MIMIC-IV dataset and a different verison system would need to be implemented for the MIMIC-IV data.
+Future versions may use MIMIC-IV data. However, due to licensing and use restrictions, we could not use DVC with the MIMIC-IV dataset; it would need a different versioning approach.
 
 Dependencies per container: `app` and `ingestion` use `backend/pyproject.toml`,
 and `frontend` uses `frontend/pyproject.toml` (both locked in `uv.lock`).
