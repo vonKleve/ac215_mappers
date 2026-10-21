@@ -49,4 +49,4 @@ map-ingestion  |   2304/2635  (56 chunks/s, ~0.1 min left)
 map-ingestion  |   2560/2635  (56 chunks/s, ~0.0 min left)
 map-ingestion  |   2635/2635  (56 chunks/s, ~0.0 min left)
 map-ingestion  | done: 'synthea-boston-v2-demo' has 2635 chunks in the vector store
-[Kmap-ingestion exited with code 0
+map-ingestion exited with code 0
