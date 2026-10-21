@@ -21,12 +21,12 @@ Bash on Windows and is harmless elsewhere.)
 docker compose exec -T app python -m cli.ingest all --limit 5                 # quick test: 5 patients
 docker compose exec -T app python -m cli.ingest all --dataset my-subset --patients <id> <id>   # only these patients
 docker compose exec -T app python -m cli.ingest all                           # all of synthea-boston-v2 (the default)
-docker compose exec -T app python -m cli.ingest download-coherent --dry-run   # what would download
-docker compose exec -T app python -m cli.ingest download-coherent             # ~6.6 GB, safe to re-run
+docker compose --profile seed run --rm --no-deps ingestion python -m cli.ingest download-coherent --dry-run   # what would download
+docker compose --profile seed run --rm --no-deps ingestion python -m cli.ingest download-coherent             # ~6.6 GB, safe to re-run
 docker compose exec -T app python -m cli.ingest all --dataset coherent-11-07-2022 --fhir-dir data/raw/coherent/fhir   # Coherent (~1.5 h the first time)
 docker compose exec -T app python -m cli.ingest stats
 docker compose exec -T app python -m cli.ingest search --list-patients
-docker compose exec -T app python -m cli.ingest search --patient "Abe Frami" "How has my cholesterol changed?"
+docker compose exec -T app python -m cli.ingest search --patient "Rosario Ortiz" "How has my cholesterol changed?"
 ```
 
 The default dataset is `synthea-boston-v2`, read from `data/raw/synthea-boston-v2/fhir` (create it

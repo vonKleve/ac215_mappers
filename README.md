@@ -4,54 +4,39 @@ MAP is a course project. It answers questions about synthetic patient records.
 Each answer uses only the records of one patient.
 Each answer also shows the evidence that it comes from.
 
-All patients come from [Synthea](https://synthea.mitre.org/). No real people are in the data.
+All patients come from [Synthea](https://synthea.mitre.org/). No real people are in the data (yet).
 
 ---
 
-## Technical stack
+## Milestone 2 at a glance
 
-* **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
-* **Frontend:** Streamlit chat.
-* **Patient records:** HAPI FHIR server (HL7 FHIR R4).
-* **Search index:** PostgreSQL 18 with `pgvector`.
-* **Embedding model:** `all-MiniLM-L6-v2` through fastembed. It runs locally.
-* **Chat model:** Gemini, through `pydantic-ai`.
-* **Containers:** Docker and Docker Compose.
+| Deliverable | Where |
+|---|---|
+| Environment setup and one-command run | [Run the demo](#run-the-demo-5-patients): `docker compose --profile seed up -d` |
+| Dockerfiles | `backend/Dockerfile`, `frontend/Dockerfile`, `synthea/Dockerfile.generator`, `data-versioning/Dockerfile` |
+| Data versioning | DVC, tags `dataset_v1` to `dataset_v3`: [Data versioning](#data-versioning) |
+| RAG pipeline: collection, chunking, vector database | [Ingestion](backend/src/ingestion/README.md), [data guide](docs/DATA.md) |
+|[Using the app](#4-using-the-app)|
+| Logs from a pipeline run | [docs/evidence/seed-job.log](docs/evidence/seed-job.log) |
+| App skeleton | Streamlit chat and FastAPI agent: [Use it](#4-use-it), [DEMO.md](DEMO.md) |
+| Architecture | [How it fits together](#how-it-fits-together), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| Tests | [Run the tests](#run-the-tests) |
 
----
-
-## Directory structure
-
-```text
-ac215_mappers/
-├── backend/
-│   ├── Dockerfile         # Two images: "app" (the API) and "ingestion" (the data job)
-│   ├── src/               # The backend code. See "Backend layers" below.
-│   └── tests/             # Unit, API and integration tests
-├── frontend/              # Streamlit chat. It calls the backend's agent endpoint.
-├── synthea/               # Generates the synthetic patients (synthea-boston-v2)
-├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
-├── docs/                  # Data guide
-├── data/                  # Generated data (not in git): raw FHIR files, chunks, model cache
-├── compose.yaml           # Postgres, HAPI, app, frontend, and the seed jobs
-├── DEMO.md                # How to run and use the chat demo
-├── pyproject.toml         # uv workspace (backend, frontend) and pytest settings
-└── uv.lock                # Exact versions of all dependencies
-```
-
-These modules are planned, but not built yet:
-an explainer, health calculators, a planner, a summariser, and a verification step.
+![Running containers](docs/images/containers.png)
 
 ---
 
-## Run it locally
+## Run the demo (5 patients)
+
+The demo loads 5 synthetic patients and starts the chat.
+It runs on a laptop with Docker. Nothing else needs to be installed.
 
 ### What you need
 
 * [Git](https://git-scm.com/)
-* [Docker Desktop](https://www.docker.com/products/docker-desktop/) or OrbStack
-* [uv](https://astral.sh/uv). You need it only to run the code or the tests outside Docker.
-* A Gemini API key. The chat needs it. The search API does not.
+* [Docker Desktop](https://www.docker.com/products/docker-desktop/), running
+* A bash shell: Terminal on macOS or Linux, Git Bash on Windows (it comes with Git)
+* A Gemini API key for the chat. A free key from Google AI Studio works.
 
 ### 1. Get the code
 
@@ -62,95 +47,111 @@ cd ac215_mappers
 
 ### 2. Add the Gemini key
 
-The key goes in `../secrets/secrets.env`. This folder is next to the repo, not inside it.
-
+The key goes in `../secrets/secrets.env`. This folder is next to the repo, not inside it. Run the following command to create the folder and file. Replace your-key-here with your key, then run:
 ```bash
 mkdir -p ../secrets
 echo 'GEMINI_API_KEY=your-key-here' > ../secrets/secrets.env
 ```
 
-### 3. Start the services
+### 3. Start and load the demo
 
 ```bash
-docker compose up -d
+docker compose --profile seed up -d
 ```
 
-This starts Postgres, HAPI, the app and the frontend.
+This one command builds the images and starts every container.
+Two of them are one-off jobs that prepare the demo data:
 
-### 4. Load the patients
+1. `synthea-generator` generates the 20 patients of the `synthea-boston-v2` dataset.
+2. `ingestion` loads 5 of them, the demo set `synthea-boston-v2-demo`.
+   Their records go into HAPI, and their chunks and embeddings go into the search index.
 
-```bash
-docker compose --profile seed up ingestion
+**Why generate 20 patients but load only 5?**
+Generating 20 shows the data generation step and gives us a range of test cases.
+Loading all 20 takes much longer, so the demo loads 5.
+They were chosen to cover different cases: a lab trend, several chronic conditions,
+a child, a thin record, and a lung condition.
+To try other patients, change the patient IDs in `compose.yaml`,
+or load all 20 as shown in [DEMO.md](DEMO.md).
+
+The first run takes a few minutes. To watch it: `docker compose --profile seed logs -f ingestion`.
+Running the command again is safe: it skips anything already loaded.
+
+### 4. Using the app
+
+* **Chat:** http://localhost:8501. Pick a patient in the sidebar.
+  The patient list appears once the load is done; refresh the page if it shows an error.
+* **API docs (Swagger):** http://localhost:8000/docs
+* **HAPI, the raw records:** http://localhost:8080/fhir/swagger-ui/
+
+| Patient | Try asking |
+|---|---|
+| Rosario Ortiz | How has my LDL cholesterol changed? |
+| Corie Greenholt | What are my active conditions? |
+| Antonia Garibay | Do I have any cholesterol results? |
+| Herschel Greenfelder | Summarize my health. |
+| Karina Runolfsson | What is emphysema, and how is mine being treated? |
+
+[DEMO.md](DEMO.md) lists the answers to expect.
+
+![The chat answers with citations](docs/images/chat-ui.png)
+
+**One retrieval, step by step.** The chat's answers come from a search over the patient's records.
+To see that search on its own, without the LLM, open Swagger, choose `POST /api/v1/rag/query`,
+click **Try it out**, and send:
+
+```json
+{"prompt": "What conditions does the patient have?", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a", "top_k": 3}
 ```
 
-This job does four things:
+The response lists the best-matching pieces of Rosario Ortiz's record.
+Each one names the FHIR record it comes from (`source_reference`, e.g. `Condition/...`),
+which opens in HAPI at `http://localhost:8080/fhir/<source_reference>`.
 
-1. It generates the 20 patients of `synthea-boston-v2`.
-2. It loads 5 of them into HAPI: the demo set, `synthea-boston-v2-demo`.
-3. It splits their records into chunks.
-4. It embeds the chunks into the search index.
-
-The first run takes a few minutes.
-It also downloads the embedding model (about 90 MB).
-The job stops when it is done.
-
-You can run the job again at any time.
-It skips the patients and chunks that already exist.
-[DEMO.md](DEMO.md) shows how to load all 20 patients instead.
-
-### 5. Use it
-
-* **Chat:** open http://localhost:8501.
-* **API docs:** http://localhost:8000/docs.
-* **HAPI:** http://localhost:8080/fhir/swagger-ui/.
-
-To ask the search API about one patient:
-
-```bash
-curl -X POST http://localhost:8000/api/v1/rag/query \
-  -H 'Content-Type: application/json' \
-  -d '{"prompt": "What conditions does the patient have?",
-       "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}'
-```
-
-This patient is Rosario Ortiz.
-The response has a `status`, an `answer`, and an `evidence` list.
-Each line of the answer ends with the ID of its evidence.
-The search returns chunks of the requested patient only.
-
-[DEMO.md](DEMO.md) lists more test patients and example questions.
+![One retrieval in Swagger](docs/images/retrieval-swagger.png)
 
 ---
 
-## Ingestion commands
+## How it fits together
 
-The ingestion job uses a command-line tool.
-You can also run the tool on your computer:
+![System architecture](docs/diagrams/system-architecture.png)
 
-```bash
-uv run python -m cli.ingest --help
-uv run python -m cli.ingest stats                  # what is in the search index
-uv run python -m cli.ingest search "blood pressure" --patient Rosario
-```
+* **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
+* **Frontend:** Streamlit chat.
+* **Patient records:** HAPI FHIR server (HL7 FHIR R4).
+* **Search index:** PostgreSQL 18 with `pgvector`.
+* **Embedding model:** `all-MiniLM-L6-v2` through fastembed. It runs locally.
+* **Chat model:** Gemini, through `pydantic-ai`.
+* **Containers:** Docker and Docker Compose.
 
-[backend/src/ingestion/README.md](backend/src/ingestion/README.md) describes every command and the chunk format.
-[docs/DATA.md](docs/DATA.md) describes the data.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the diagram, the data pipeline, and the request flow.
 
----
-
-## Run the tests
-
-Start Postgres first. The integration tests use it.
-
-```bash
-docker compose up -d postgres
-uv run pytest -q
-```
-
-The integration test creates its own schema and drops it at the end.
-It does not change your data.
+Not built yet (Milestone 3): a citation gate that checks every cited record,
+Health Math tools for trends and calculations, and an LLM veracity checker.
 
 ---
+
+## Directory structure
+
+```text
+ac215_mappers/
+├── backend/
+│   ├── Dockerfile         # Two images: "app" (the API) and "ingestion" (the data job)
+│   ├── pyproject.toml     # Backend dependencies (uv), with "api" and "ingestion" groups
+│   ├── src/               # The backend code. See "Backend layers" below.
+│   └── tests/             # Unit, API and integration tests
+├── frontend/              # Streamlit chat: Dockerfile, pyproject.toml, src/app.py
+├── synthea/               # Generates the synthetic patients: Dockerfile.generator, generate.sh
+├── data-versioning/       # The DVC container and how we version the data
+├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
+├── docs/                  # Architecture, data guide, diagrams, screenshots, run logs
+├── data/                  # Generated data (not in git); data/raw.dvc is the DVC pointer
+├── compose.yaml           # Every container, the seed jobs, and the DVC tool
+├── DEMO.md                # How to run and use the chat demo
+├── pyproject.toml         # uv workspace (backend, frontend) and pytest settings
+└── uv.lock                # Exact versions of all dependencies
+
+```
 
 ## Backend layers
 
@@ -168,6 +169,7 @@ The code in `backend/src` has five layers:
 ### The rules
 
 * A layer imports only the layers below it.
+* Folders on the same layer don't import each other: `api/` and `cli/`, `application/` and `agent/`.
 * A **port** is an interface (an ABC). It says what the code needs from the outside.
 * Each port lives with the code that needs it.
   For example, `FhirClient` is in `ingestion/ports.py`.
@@ -178,18 +180,175 @@ The code in `backend/src` has five layers:
 
 ### How the rules are checked
 
-import-linter checks the rules.
-The rules are in `[tool.importlinter]` in `backend/pyproject.toml`.
-The test `backend/tests/test_architecture.py` runs the check.
-You can also run it by hand:
-
-```bash
-cd backend && uv run lint-imports
-```
+import-linter checks them, with the contracts in `[tool.importlinter]` in `backend/pyproject.toml`.
+The test `backend/tests/test_architecture.py` runs it, so a wrong import fails the test suite.
+By hand: `cd backend && uv run lint-imports`.
 
 ---
 
-## Search index tables
+
+## Data versioning
+
+The raw data in `data/raw` is versioned with [DVC](https://dvc.org).
+Git holds only the pointer file `data/raw.dvc`.
+The files are in the Google Cloud Storage bucket `gs://map-ac215-dvc/dvc_store`.
+Each version is a Git tag.
+
+| Tag | Contents | Files | Size |
+|---|---|---|---|
+| `dataset_v1` | Coherent: 171 patients (FHIR, DICOM, DNA) | 516 | 6.65 GB |
+| `dataset_v2` | v1 + `synthea-boston-v1`: 109 Boston patients | 628 | 6.99 GB |
+| `dataset_v3` | v2 + `synthea-boston-v2`: 20 patients, the source of the demo | 651 | 7.04 GB |
+
+Which data each container uses:
+
+| Container | Data |
+|---|---|
+| `synthea-generator` | Writes `data/raw/synthea-boston-v2`, byte-identical to the copy in `dataset_v3` |
+| `ingestion` | Reads `data/raw/synthea-boston-v2` and loads 5 patients as `synthea-boston-v2-demo` |
+| `app` | Serves `synthea-boston-v2-demo` (`RAG_DATASET_ID` in `backend/.env.local-docker`) |
+| `dvc` | Pushes and pulls `data/raw` |
+
+You do not need DVC to run the demo: the seed job generates the same files.
+To pull a version with DVC, see [data-versioning/README.md](data-versioning/README.md).
+
+![DVC status and diff](docs/images/dvc.png)
+
+Future versions of this project may use MIMIC-IV data. However, due to licensing and use restrictions, we could not use DVC with the MIMIC-IV dataset and a different verison system would need to be implemented for the MIMIC-IV data.
+
+Dependencies per container: `app` and `ingestion` use `backend/pyproject.toml`,
+and `frontend` uses `frontend/pyproject.toml` (both locked in `uv.lock`).
+`synthea-generator` runs a Java program, so it has no Python dependencies.
+`dvc` pins DVC 3.67.1 in its Dockerfile.
+
+---
+
+## Secrets and credentials
+
+No key is in the repository or in an image.
+Keys live in `../secrets/`, next to the repository, outside the Docker build context.
+
+| File | Used by | How the container gets it |
+|---|---|---|
+| `secrets.env` (`GEMINI_API_KEY`) | `app` | Compose loads it as environment variables (`env_file`) |
+| `data-service-account.json` (GCS key) | `dvc` | Mounted read-only at `/secrets`; `GOOGLE_APPLICATION_CREDENTIALS` points to it |
+
+Each teammate has their own key for the same service account.
+
+---
+
+## Limits
+
+* The search uses text only. It does not read images (DICOM) or genomic data.
+* The search answer copies sentences from the evidence. It is not a diagnosis or treatment advice.
+* There is no login and no access control. Any caller can query any `patient_id`.
+* Two datasets with the same FHIR IDs overwrite each other in `chunks`.
+
+---
+
+## Developer guide
+
+This part is for the team: setting up a machine, loading other data, and everyday commands. You do not need any of it to run the demo.
+
+### Set up once
+
+* An editor. We use [Visual Studio Code](https://code.visualstudio.com/).
+* [uv](https://astral.sh/uv), to run the code and the tests outside Docker.
+  Run `uv sync` once. It installs the exact versions from `uv.lock`.
+* For DVC: your GCS key at `../secrets/data-service-account.json`, then `docker compose build dvc`.
+
+### Everyday commands
+
+```bash
+docker compose up -d --build app      # after a code change: the code is copied into the image
+docker compose up -d --build -V       # after a dependency change (the -V matters)
+docker compose logs -f app            # follow the API's logs
+docker compose down                   # stop; the data is kept
+docker compose down -v                # stop and delete all data (HAPI and the search index)
+```
+
+On Windows, use Git Bash, and add `-T` to `docker compose exec` and `docker compose run`.
+
+### Load other data
+
+The app serves one dataset at a time: `RAG_DATASET_ID` in `backend/.env.local-docker`.
+To load another one, run ingestion on its folder, then point the app at it:
+
+```bash
+docker compose --profile seed run --rm --no-deps ingestion \
+  python -m cli.ingest all --fhir-dir data/raw/<folder>/fhir --dataset <name>
+# set RAG_DATASET_ID=<name> in backend/.env.local-docker, then:
+docker compose up -d app
+```
+
+| Data | `<folder>` | `<name>` | Chunks to embed |
+|---|---|---|---|
+| All 20 Boston patients | `synthea-boston-v2` | `synthea-boston-v2` | 15,035 |
+| 109 Boston patients | `synthea-boston-v1` | `synthea-boston-v1` | 91,739 |
+| Coherent, 171 patients | `coherent` | `coherent-11-07-2022` | 255,264 (about 1.5 hours) |
+
+* Get `synthea-boston-v1` and Coherent with DVC (below). The seed job only generates `synthea-boston-v2`.
+* A load can be stopped and run again: it skips what is already loaded.
+* After changing the chunker or the embedding model, re-embed a dataset with `--reset`.
+* The search index keys chunks by FHIR ID alone, so datasets that share patients
+  (the Boston sets all use seed 42) take those patients from each other. Load one at a time.
+
+### Data with DVC
+
+DVC runs in its own container, so it does not need to be installed.
+
+```bash
+docker compose run --rm -T dvc dvc pull                             # all data for this version (~7 GB)
+docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-v1  # one folder only
+docker compose run --rm -T dvc dvc status                           # does data/raw match the pointer?
+```
+
+To make a new data version, follow [data-versioning/README.md](data-versioning/README.md#making-a-new-version).
+Always `dvc push` before `git push`.
+
+### Git workflow
+
+```bash
+git switch master && git pull
+git switch -c my-change                 # one branch per change
+git add <files> && git commit -m "Say what changed"
+git push -u origin my-change            # then open a pull request on GitHub
+```
+
+We squash-merge every pull request.
+Data versions are Git tags: push the tag before merging.
+
+### Ingestion commands
+
+The ingestion job uses a command-line tool.
+You can also run the tool on your computer:
+
+```bash
+uv run python -m cli.ingest --help
+uv run python -m cli.ingest stats                  # what is in the search index
+uv run python -m cli.ingest search "blood pressure" --patient Rosario
+```
+
+[backend/src/ingestion/README.md](backend/src/ingestion/README.md) describes every command and the chunk format.
+[docs/DATA.md](docs/DATA.md) describes the data.
+
+---
+
+### Run the tests
+
+Start Postgres first. The integration tests use it.
+
+```bash
+docker compose up -d postgres
+uv run pytest -q
+```
+
+The integration test creates its own schema and drops it at the end.
+It does not change your data.
+
+---
+
+### Search index tables
 
 The search index uses two tables in `ehr_db`:
 
@@ -205,35 +364,3 @@ This model is `all-MiniLM-L6-v2` with 384 dimensions.
 Before each search, the API checks the model in `chunk_datasets`.
 
 The team plans one table design for patient content and one for medical knowledge.
-
----
-
-## Limits
-
-* The search uses text only. It does not read images (DICOM) or genomic data.
-* The search answer copies sentences from the evidence. It is not a diagnosis or treatment advice.
-* There is no login and no access control. Any caller can query any `patient_id`.
-* Two datasets with the same FHIR IDs overwrite each other in `chunks`.
-
----
-
-## Clean up
-
-Stop the services:
-
-```bash
-docker compose down        # keeps the data
-docker compose down -v     # also deletes the data: databases and model cache
-```
-
-Rebuild the images:
-
-```bash
-docker compose up -d --build
-```
-
-Show the logs of one service:
-
-```bash
-docker compose logs app
-```
