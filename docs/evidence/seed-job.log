@@ -1,0 +1,52 @@
+ Container postgres-dev  Running
+ Container map-hapi  Running
+Attaching to map-ingestion
+map-ingestion  | Waiting for the FHIR server ...
+map-ingestion  | 2 shared bundles, 5 patient bundles from data/raw/synthea-boston-v2/fhir
+map-ingestion  | [1/7] hospitalInformation.json: 99 resources in 0.2s
+map-ingestion  | [2/7] practitionerInformation.json: 98 resources in 0.1s
+map-ingestion  | [3/7] 35b353dd-402b-571a-d67a-af0a104d0854.json: already loaded, skipped
+map-ingestion  | [4/7] aee7bbe1-0c45-c028-1e62-1f4cdb30c273.json: already loaded, skipped
+map-ingestion  | [5/7] ba419d35-0dfe-8af7-347c-eebf02485a56.json: already loaded, skipped
+map-ingestion  | [6/7] bff9d9d5-ee3d-d852-9c67-36d8361a4a4a.json: already loaded, skipped
+map-ingestion  | [7/7] c86c400e-ff88-a1e3-2e23-caa4d8311f47.json: already loaded, skipped
+map-ingestion  | 
+map-ingestion  | loaded 2, skipped 5 (already there), failed 0; the server now holds 280 patients
+map-ingestion  | [1/5] 35b353dd-402b-571a-d67a-af0a104d0854.json: 710 chunks
+map-ingestion  | [2/5] aee7bbe1-0c45-c028-1e62-1f4cdb30c273.json: 304 chunks
+map-ingestion  | [3/5] ba419d35-0dfe-8af7-347c-eebf02485a56.json: 841 chunks
+map-ingestion  | [4/5] bff9d9d5-ee3d-d852-9c67-36d8361a4a4a.json: 642 chunks
+map-ingestion  | [5/5] c86c400e-ff88-a1e3-2e23-caa4d8311f47.json: 138 chunks
+map-ingestion  | 
+map-ingestion  | 5 patients, 2635 chunks -> data/processed/synthea-boston-v2-demo/chunks.jsonl
+map-ingestion  |   Observation                 1062
+map-ingestion  |   Procedure                   420
+map-ingestion  |   DiagnosticReport            392
+map-ingestion  |   Encounter                   226
+map-ingestion  |   ObservationSeries           163
+map-ingestion  |   Condition                   138
+map-ingestion  |   MedicationRequest           73
+map-ingestion  |   Immunization                70
+map-ingestion  |   SupplyDelivery              46
+map-ingestion  |   CareTeam                    15
+map-ingestion  |   CarePlan                    15
+map-ingestion  |   Device                      7
+map-ingestion  |   Patient                     5
+map-ingestion  |   Medication                  1
+map-ingestion  |   MedicationAdministration    1
+map-ingestion  |   ImagingStudy                1
+map-ingestion  | loading embedding model sentence-transformers/all-MiniLM-L6-v2 ...
+map-ingestion  | 0 chunks of 'synthea-boston-v2-demo' already stored; embedding 2635 more with sentence-transformers/all-MiniLM-L6-v2
+map-ingestion  |   256/2635  (57 chunks/s, ~0.7 min left)
+map-ingestion  |   512/2635  (54 chunks/s, ~0.7 min left)
+map-ingestion  |   768/2635  (57 chunks/s, ~0.6 min left)
+map-ingestion  |   1024/2635  (57 chunks/s, ~0.5 min left)
+map-ingestion  |   1280/2635  (57 chunks/s, ~0.4 min left)
+map-ingestion  |   1536/2635  (56 chunks/s, ~0.3 min left)
+map-ingestion  |   1792/2635  (56 chunks/s, ~0.3 min left)
+map-ingestion  |   2048/2635  (56 chunks/s, ~0.2 min left)
+map-ingestion  |   2304/2635  (56 chunks/s, ~0.1 min left)
+map-ingestion  |   2560/2635  (56 chunks/s, ~0.0 min left)
+map-ingestion  |   2635/2635  (56 chunks/s, ~0.0 min left)
+map-ingestion  | done: 'synthea-boston-v2-demo' has 2635 chunks in the vector store
+[Kmap-ingestion exited with code 0
