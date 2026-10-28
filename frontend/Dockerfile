@@ -15,6 +15,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=backend/pyproject.toml,target=backend/pyproject.toml \
     --mount=type=bind,source=frontend/pyproject.toml,target=frontend/pyproject.toml \
+    --mount=type=bind,source=evaluation/pyproject.toml,target=evaluation/pyproject.toml \
     uv sync --frozen --no-dev --package map-frontend
 
 

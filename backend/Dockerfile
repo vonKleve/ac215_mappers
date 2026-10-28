@@ -19,6 +19,7 @@ ENV UV_LINK_MODE=copy
 COPY pyproject.toml uv.lock ./
 COPY backend/pyproject.toml backend/pyproject.toml
 COPY frontend/pyproject.toml frontend/pyproject.toml
+COPY evaluation/pyproject.toml evaluation/pyproject.toml
 
 
 FROM build-base AS build-ingestion
