@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from domains.retrieval.context import ContextBuilder
 from domains.retrieval.errors import IndexCompatibilityError
 from domains.retrieval.interfaces import DraftAnswerer, EvidenceStore, QueryEmbedder
 from domains.retrieval.models import (
@@ -132,6 +133,37 @@ def test_rejects_incompatible_embedding_index_metadata() -> None:
     assert embedder.calls == 0
     assert store.search_calls == 0
     assert answerer.calls == 0
+
+
+def test_search_returns_found_evidence_and_the_chunks_the_context_builder_delivers() -> None:
+    history = evidence_item().model_copy(update={"chunk_id": "series", "text": "x" * 50})
+    reading = evidence_item().model_copy(update={"chunk_id": "reading", "text": "y" * 10})
+    store = RecordingStore(evidence=[history, reading])
+    answerer = RecordingAnswerer()
+    engine = RAGEngine(
+        embedder=RecordingEmbedder(), store=store, context_builder=ContextBuilder(max_characters=20),
+        answerer=answerer, dataset_id="test-ds", index_version="v0", default_top_k=5, min_score=0.0,
+    )
+
+    result = engine.search(RetrievalRequest(prompt="Blood pressure?", patient_id="patient-a", top_k=8))
+
+    assert result.evidence == [history, reading]
+    assert result.delivered_chunk_ids == ["reading"]
+    assert result.context_char_budget == 20
+    assert result.query_metadata.retrieval_count == 2
+    assert store.last_search is not None and store.last_search["top_k"] == 8
+    assert store.metadata_calls == 1
+    assert answerer.calls == 0
+
+
+def test_search_rejects_incompatible_embedding_index_metadata() -> None:
+    store = RecordingStore(metadata=index_metadata(model_id="different-model"))
+    engine, embedder, _, _ = build_engine(store=store)
+
+    with pytest.raises(IndexCompatibilityError):
+        engine.search(RetrievalRequest(prompt="Blood pressure?", patient_id="patient-a"))
+
+    assert embedder.calls == 0
 
 
 def test_returns_insufficient_evidence_without_calling_answerer() -> None:

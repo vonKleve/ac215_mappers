@@ -7,6 +7,10 @@ class ContextBuilder:
             raise ValueError("max_characters must be positive")
         self._max_characters = max_characters
 
+    @property
+    def max_characters(self) -> int:
+        return self._max_characters
+
     def build(self, evidence: list[EvidenceItem]) -> list[EvidenceItem]:
         selected: list[EvidenceItem] = []
         seen_chunk_ids: set[str] = set()

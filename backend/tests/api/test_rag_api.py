@@ -55,6 +55,8 @@ class FailingEngine:
     def query(self, request: object) -> None:
         raise self._error
 
+    search = query
+
 
 def observation() -> EvidenceItem:
     return EvidenceItem(
@@ -114,6 +116,37 @@ def test_answered_response_includes_structured_evidence_and_metadata() -> None:
     assert body["answer"].endswith("[test-ds:v0:chunk-a]")
     assert body["evidence"][0]["source_reference"] == "Observation/obs-a"
     assert body["query_metadata"]["retrieval_count"] == 1
+
+
+def test_search_returns_ranked_evidence_and_delivered_chunks() -> None:
+    client = client_with_engine(engine_with([observation()]))
+
+    response = client.post(
+        "/api/v1/rag/search",
+        json={"prompt": "What was the blood pressure?", "patient_id": "patient-a", "top_k": 8},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [item["chunk_id"] for item in body["evidence"]] == ["chunk-a"]
+    assert body["delivered_chunk_ids"] == ["chunk-a"]
+    assert body["context_char_budget"] == 6000
+    assert "answer" not in body
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code"),
+    [(DatabaseUnavailableError("postgresql://postgres:secret-password@db/ehr_db"), 503),
+     (RuntimeError("private failure details"), 500)],
+)
+def test_search_failures_are_sanitized(error: Exception, status_code: int) -> None:
+    client = client_with_engine(FailingEngine(error))
+
+    response = client.post("/api/v1/rag/search", json={"prompt": "Question", "patient_id": "patient-a"})
+
+    assert response.status_code == status_code
+    assert "secret-password" not in response.text
+    assert "private failure details" not in response.text
 
 
 def test_no_results_returns_insufficient_evidence() -> None:

@@ -77,6 +77,18 @@ class RetrievalResult(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
+class SearchResult(BaseModel):
+    """evidence             the store's top K, in rank order, before the context builder ("found")
+    delivered_chunk_ids  the chunks the context builder keeps, in order ("delivered")
+    context_char_budget  the builder's character budget, so a measurement can record it
+    """
+    evidence: list[EvidenceItem]
+    delivered_chunk_ids: list[str]
+    context_char_budget: int | None = None
+    query_metadata: QueryMetadata
+    warnings: list[str] = Field(default_factory=list)
+
+
 class RAGResponse(BaseModel):
     status: Literal["answered", "insufficient_evidence"]
     answer: str
