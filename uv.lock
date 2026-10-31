@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 resolution-markers = [
     "python_full_version >= '3.15' and sys_platform == 'win32'",
@@ -16,6 +16,7 @@ members = [
     "map-evaluation",
     "map-frontend",
 ]
+default-groups = "all"
 
 [[package]]
 name = "agent-detector"
@@ -1281,6 +1282,7 @@ wheels = [
 name = "map-backend"
 version = "0.1.0"
 source = { editable = "backend" }
+default-groups = ["api", "dev", "ingestion"]
 dependencies = [
     { name = "fastembed" },
     { name = "httpx" },
