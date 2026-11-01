@@ -226,3 +226,5 @@ __marimo__/
 # with "data/" DVC refuses to create data/raw.dvc, and with "/data/*" DVC
 # cannot find it (its .gitignore reader then skips all of data/).
 /data/?*/
+
+.DS_STORE

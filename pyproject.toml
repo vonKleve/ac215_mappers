@@ -3,6 +3,11 @@
 [tool.uv.workspace]
 members = ["backend", "frontend", "evaluation"]
 
+[dependency-groups]
+dev = [
+    "pulumi>=3.273.0",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["backend/tests", "evaluation/tests"]
 

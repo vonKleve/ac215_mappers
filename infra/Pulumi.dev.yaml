@@ -1,0 +1,5 @@
+secretsprovider: gcpkms://projects/ac215-map/locations/us-east1/keyRings/pulumi/cryptoKeys/state
+encryptedkey: CiQAe+jDfTImsu3ncnPjzZmme3kWwFQXMByXXKJUZo7gRRPAbA8SSQCoRqMzoNqQBElOUZg/t5qVFa1uWpMMbJyH7P5srlc5QyYZE9F5tGLmm4g7h07ufAbNXJkcCnH2uqIsAVQFA6KbPRorUox5Hw0=
+config:
+  gcp:project: ac215-map
+  gcp:region: us-east1
