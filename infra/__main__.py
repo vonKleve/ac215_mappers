@@ -4,7 +4,7 @@ import pulumi
 import pulumi_gcp as gcp
 import pulumi_random as random
 
-from hapi_vm import create_hapi_vm
+from hapi_vm import get_create_hapi_vm
 
 gcp_config = pulumi.Config("gcp")
 project = gcp_config.require("project")
@@ -175,7 +175,7 @@ gcp.projects.IAMMember("pipeline-runs-vertex", project=project, role="roles/aipl
 
 # ------- HAPI VM (hapi_vm.py) -------
 
-hapi_vm = create_hapi_vm(
+hapi_vm = get_create_hapi_vm(
     project=project, region=region, network_tag=HAPI_TAG, subnet_id=subnet.id,
     service_account_email=hapi_sa.email, db_ip=database.private_ip_address,
     db_password_secret=hapi_db_password.id

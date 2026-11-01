@@ -45,7 +45,7 @@ rm -f /run/hapi.env
 """
 
 
-def create_hapi_vm(*, project: str, region: str, network_tag: str, subnet_id: pulumi.Input[str],
+def get_create_hapi_vm(*, project: str, region: str, network_tag: str, subnet_id: pulumi.Input[str],
                    service_account_email: pulumi.Input[str], db_ip: pulumi.Input[str],
                    db_password_secret: pulumi.Input[str]) -> gcp.compute.Instance:
     config = pulumi.Config()
