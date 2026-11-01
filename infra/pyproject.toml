@@ -6,3 +6,8 @@ dependencies = [
     "pulumi>=3.0.0,<4.0.0",
     "pulumi-gcp>=10.0.0,<11.0.0",
 ]
+
+[dependency-groups]
+dev = [
+    "pulumi-random>=4.21.4",
+]
