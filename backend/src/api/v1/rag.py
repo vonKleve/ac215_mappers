@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -10,7 +11,7 @@ from domains.retrieval.errors import (
     DatabaseUnavailableError,
     IndexCompatibilityError,
 )
-from domains.retrieval.models import RAGResponse, RetrievalRequest
+from domains.retrieval.models import RAGResponse, RetrievalRequest, SearchResult
 from domains.retrieval.service import RAGEngine
 
 router = APIRouter(prefix="/rag", tags=["RAG"])
@@ -36,8 +37,21 @@ def ask_rag(
     request: RAGQueryRequest,
     rag_engine: RAGEngine = Depends(get_rag_engine)
 ) -> RAGResponse:
+    return _run(rag_engine.query, request)
+
+
+@router.post("/search", response_model=SearchResult, status_code=status.HTTP_200_OK)
+def search_records(
+    request: RAGQueryRequest,
+    rag_engine: RAGEngine = Depends(get_rag_engine)
+) -> SearchResult:
+    """The ranked top K before the context builder, and which chunks it delivers. Used by evaluation/."""
+    return _run(rag_engine.search, request)
+
+
+def _run[T](call: Callable[[RetrievalRequest], T], request: RAGQueryRequest) -> T:
     try:
-        return rag_engine.query(
+        return call(
             RetrievalRequest(
                 prompt=request.prompt,
                 patient_id=request.patient_id,
