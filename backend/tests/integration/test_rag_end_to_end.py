@@ -71,6 +71,15 @@ def isolated_database_url() -> Iterator[str]:
             )
 
 
+@pytest.fixture
+def backend(isolated_database_url: str) -> Iterator[PgVectorStore]:
+    store = PgVectorStore(isolated_database_url)
+    try:
+        yield store
+    finally:
+        store.close()   # the store keeps its connection open between calls
+
+
 def chunk(chunk_id: str, patient_id: str, dataset: str, text: str) -> Chunk:
     return Chunk(
         id=chunk_id,
@@ -83,9 +92,8 @@ def chunk(chunk_id: str, patient_id: str, dataset: str, text: str) -> Chunk:
 
 
 def test_real_pipeline_returns_only_requested_patient_and_dataset_evidence(
-    isolated_database_url: str,
+    backend: PgVectorStore,
 ) -> None:
-    backend = PgVectorStore(isolated_database_url)
     backend.ensure_schema(DIM)
     # `chunks` has `id` as its only primary key, so every chunk needs a distinct id.
     backend.upsert(

@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from application.settings import RAG_ENV, require_env
 from domains.retrieval.errors import ConfigurationError
 
 
@@ -23,49 +24,44 @@ class RAGSettings:
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "RAGSettings":
         values = os.environ if env is None else env
+        require_env(RAG_ENV, values)   # no defaults: a missing variable is an error
         # Query embeddings must live in the same vector space as the ingested chunks.
         expected = ("sentence-transformers/all-MiniLM-L6-v2", "unrecorded", 384)
-        shared_model = values.get("EMBEDDING_MODEL") or expected[0]
+        shared_model = values["EMBEDDING_MODEL"]
         model_id = values.get("RAG_EMBEDDING_MODEL_ID", shared_model)
-        revision = values.get("RAG_EMBEDDING_REVISION", expected[1])
-        dimension = _integer(values, "RAG_EMBEDDING_DIMENSION", expected[2])
+        revision = values["RAG_EMBEDDING_REVISION"]
+        dimension = _integer(values, "RAG_EMBEDDING_DIMENSION")
         if (model_id, revision, dimension) != expected:
             raise ConfigurationError(
                 "The embedding configuration must be all-MiniLM-L6-v2 with 384 dimensions."
             )
         if shared_model != model_id:
             raise ConfigurationError("The retrieval embedding model must match ingestion EMBEDDING_MODEL.")
-        dataset_id = values.get("RAG_DATASET_ID", "synthea-boston-v2-demo").strip()
-        index_version = values.get("RAG_INDEX_VERSION", "unrecorded").strip()
-        if not dataset_id or not index_version:
-            raise ConfigurationError("RAG_DATASET_ID and RAG_INDEX_VERSION must not be blank.")
+        dataset_id = values["RAG_DATASET_ID"].strip()
+        index_version = values["RAG_INDEX_VERSION"].strip()
         if index_version != "unrecorded":
             raise ConfigurationError("The ingestion index version must be unrecorded.")
-        model_cache_dir = values.get("RAG_MODEL_CACHE_DIR") or None
-        shared_cache = values.get("MODEL_CACHE_DIR") or None
-        if model_cache_dir and shared_cache and Path(model_cache_dir) != Path(shared_cache):
+        model_cache_dir = values["MODEL_CACHE_DIR"]
+        legacy_cache = values.get("RAG_MODEL_CACHE_DIR")
+        if legacy_cache and Path(legacy_cache) != Path(model_cache_dir):
             raise ConfigurationError("RAG_MODEL_CACHE_DIR conflicts with ingestion MODEL_CACHE_DIR.")
-        model_cache_dir = shared_cache or model_cache_dir or "data/models"
 
-        top_k = _integer(values, "RAG_TOP_K", 5)
+        top_k = _integer(values, "RAG_TOP_K")
         if not 1 <= top_k <= 20:
             raise ConfigurationError("RAG_TOP_K must be between 1 and 20.")
 
-        min_score = _floating_point(values, "RAG_MIN_SCORE", 0.0)
+        min_score = _floating_point(values, "RAG_MIN_SCORE")
         if not math.isfinite(min_score) or not -1.0 <= min_score <= 1.0:
             raise ConfigurationError("RAG_MIN_SCORE must be between -1 and 1.")
 
-        context_char_budget = _integer(values, "RAG_CONTEXT_CHAR_BUDGET", 6000)
+        context_char_budget = _integer(values, "RAG_CONTEXT_CHAR_BUDGET")
         if not 256 <= context_char_budget <= 20000:
             raise ConfigurationError(
                 "RAG_CONTEXT_CHAR_BUDGET must be between 256 and 20000."
             )
 
         return cls(
-            database_url=values.get(
-                "DATABASE_URL",
-                "postgresql://postgres:mysecretpassword@localhost:5433/ehr_db",
-            ),
+            database_url=values["DATABASE_URL"],
             dataset_id=dataset_id,
             index_version=index_version,
             embedding_model_id=model_id,
@@ -78,15 +74,15 @@ class RAGSettings:
         )
 
 
-def _integer(values: Mapping[str, str], name: str, default: int) -> int:
+def _integer(values: Mapping[str, str], name: str) -> int:
     try:
-        return int(values.get(name, str(default)))
+        return int(values[name])
     except ValueError as error:
         raise ConfigurationError(f"{name} must be an integer.") from error
 
 
-def _floating_point(values: Mapping[str, str], name: str, default: float) -> float:
+def _floating_point(values: Mapping[str, str], name: str) -> float:
     try:
-        return float(values.get(name, str(default)))
+        return float(values[name])
     except ValueError as error:
         raise ConfigurationError(f"{name} must be numeric.") from error

@@ -19,8 +19,14 @@ from domains.retrieval.service import RAGEngine
 
 
 @lru_cache(maxsize=8)
+def _pg_store(database_url: str) -> PgVectorStore:
+    """One store, so one reused connection, per database for the whole process."""
+    return PgVectorStore(database_url)
+
+
+@lru_cache(maxsize=8)
 def build_rag_engine(settings: RAGSettings) -> RAGEngine:
-    backend = PgVectorStore(settings.database_url)
+    backend = _pg_store(settings.database_url)
     store = IngestionEvidenceStore(backend, metadata_loader=IngestionIndexMetadata(backend))
     embedder = MiniLMQueryEmbedder(LazyMiniLMBackend(settings.model_cache_dir))
     return RAGEngine(
@@ -33,7 +39,7 @@ def build_rag_engine(settings: RAGSettings) -> RAGEngine:
 # ---------- ingestion adapters ----------
 
 def chunk_store(settings: Settings | RAGSettings) -> PgVectorStore:
-    return PgVectorStore(settings.database_url)
+    return _pg_store(settings.database_url)
 
 
 def document_embedder(settings: Settings) -> FastEmbedEmbedder:

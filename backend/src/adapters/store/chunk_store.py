@@ -9,7 +9,9 @@ patient's rows via the patient_id index, a few thousand at most, so an exact sca
 is fast. An approximate index combined with a patient filter can silently return
 fewer than k results.
 """
-from collections.abc import Sequence
+import threading
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 
 import numpy as np
 import psycopg
@@ -22,19 +24,44 @@ COLUMNS = "id, patient_id, resource_type, date, text, source_ids, dataset"
 
 
 class PgVectorStore(ChunkStore):
+    """One connection per store, opened on first use and reused by every call.
+
+    Threads may share it: psycopg runs one statement at a time on a connection, and with
+    autocommit no transaction spans two calls. A closed or broken connection is replaced
+    on the next call.
+    """
+
     def __init__(self, database_url: str):
         self.database_url = database_url
+        self._conn: psycopg.Connection | None = None
+        self._vectors_registered = False
+        self._lock = threading.Lock()
 
-    def _connect(self, vectors: bool = True) -> psycopg.Connection:
-        conn = psycopg.connect(self.database_url, autocommit=True)
-        if vectors:
-            register_vector(conn)   # lets numpy arrays be sent/received as `vector`
-        return conn
+    @contextmanager
+    def connection(self, vectors: bool = True) -> Iterator[psycopg.Connection]:
+        """The shared connection; leaving the `with` block keeps it open."""
+        with self._lock:
+            if self._conn is None or self._conn.closed:   # a broken connection is closed too
+                self._conn = psycopg.connect(self.database_url, autocommit=True, connect_timeout=5)
+                self._vectors_registered = False
+            if vectors and not self._vectors_registered:
+                # Lets numpy arrays be sent/received as `vector`; needs the extension, so
+                # ensure_schema (which creates it) asks for vectors=False
+                register_vector(self._conn)
+                self._vectors_registered = True
+            conn = self._conn
+        yield conn
+
+    def close(self) -> None:
+        with self._lock:
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
 
     # ---------- writing ----------
 
     def ensure_schema(self, dim: int) -> None:
-        with self._connect(vectors=False) as conn:
+        with self.connection(vectors=False) as conn:
             conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
             existing = conn.execute(
                 "SELECT atttypmod FROM pg_attribute "
@@ -71,7 +98,7 @@ class PgVectorStore(ChunkStore):
         rows = [(c.id, c.patient_id, c.resource_type, c.date, c.text, c.source_ids,
                  c.dataset, np.asarray(e, dtype=np.float32))
                 for c, e in zip(chunks, embeddings)]
-        with self._connect() as conn, conn.cursor() as cur:
+        with self.connection() as conn, conn.cursor() as cur:
             cur.executemany(f"""
                 INSERT INTO chunks ({COLUMNS}, embedding)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
@@ -81,18 +108,18 @@ class PgVectorStore(ChunkStore):
                     dataset = EXCLUDED.dataset, embedding = EXCLUDED.embedding""", rows)
 
     def existing_ids(self, dataset: str) -> set[str]:
-        with self._connect(vectors=False) as conn:
+        with self.connection(vectors=False) as conn:
             return {r[0] for r in conn.execute(
                 "SELECT id FROM chunks WHERE dataset = %s", (dataset,))}
 
     def delete_dataset(self, dataset: str) -> int:
-        with self._connect(vectors=False) as conn:
+        with self.connection(vectors=False) as conn:
             n = conn.execute("DELETE FROM chunks WHERE dataset = %s", (dataset,)).rowcount
             conn.execute("DELETE FROM chunk_datasets WHERE dataset = %s", (dataset,))
             return n
 
     def record_dataset(self, dataset: str, embedding_model: str) -> DatasetInfo:
-        with self._connect(vectors=False) as conn:
+        with self.connection(vectors=False) as conn:
             row = conn.execute("""
                 INSERT INTO chunk_datasets (dataset, embedding_model, chunk_count, indexed_at)
                 VALUES (%s, %s, (SELECT count(*) FROM chunks WHERE dataset = %s), now())
@@ -104,7 +131,7 @@ class PgVectorStore(ChunkStore):
             return DatasetInfo(*row)
 
     def dataset_info(self, dataset: str) -> DatasetInfo | None:
-        with self._connect(vectors=False) as conn:
+        with self.connection(vectors=False) as conn:
             if conn.execute("SELECT to_regclass('chunk_datasets')").fetchone()[0] is None:
                 return None
             row = conn.execute(
@@ -133,12 +160,12 @@ class PgVectorStore(ChunkStore):
             params.append(dataset)
         sql += " ORDER BY distance LIMIT %s"
         params.append(k)
-        with self._connect() as conn:
+        with self.connection() as conn:
             rows = conn.execute(sql, params).fetchall()
         return [RetrievedChunk(**_row(r[:-1]), distance=float(r[-1])) for r in rows]
 
     def get(self, ids: Sequence[str]) -> list[Chunk]:
-        with self._connect(vectors=False) as conn:
+        with self.connection(vectors=False) as conn:
             rows = conn.execute(f"SELECT {COLUMNS} FROM chunks WHERE id = ANY(%s)",
                                 (list(ids),)).fetchall()
         by_id = {r[0]: Chunk(**_row(r)) for r in rows}
@@ -150,12 +177,12 @@ class PgVectorStore(ChunkStore):
         if dataset is not None:
             sql += " AND dataset = %s"
             params.append(dataset)
-        with self._connect(vectors=False) as conn:
+        with self.connection(vectors=False) as conn:
             return [(r[0], r[1]) for r in conn.execute(sql + " ORDER BY text", params)]
 
     def stats(self) -> dict[str, dict[str, int]]:
         out: dict[str, dict[str, int]] = {}
-        with self._connect(vectors=False) as conn:
+        with self.connection(vectors=False) as conn:
             if conn.execute("SELECT to_regclass('chunks')").fetchone()[0] is None:
                 return out
             for dataset, rtype, n in conn.execute(

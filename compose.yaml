@@ -60,7 +60,7 @@ services:
       - ./data:/app/data      # data/ is not in the image; ingestion can also be run here by hand
       - model_cache:/models   # embedding model (~90 MB), downloaded once and kept
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs', timeout=4)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
       interval: 5s
       timeout: 5s
       retries: 6 # Gives the app up to 30s (6 * 5s) to boot up

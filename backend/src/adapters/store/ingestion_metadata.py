@@ -4,8 +4,6 @@ Only the SQL vector-dimension check is additional. Search and dataset metadata
 access themselves remain owned by Eric's PgVectorStore.
 """
 
-import psycopg
-
 from domains.retrieval.errors import IndexCompatibilityError
 from domains.retrieval.models import IndexMetadata
 from adapters.store.chunk_store import PgVectorStore
@@ -22,7 +20,7 @@ class IngestionIndexMetadata:
         if (info is None or info.dataset != dataset_id
                 or info.embedding_model != "sentence-transformers/all-MiniLM-L6-v2"):
             raise IndexCompatibilityError("The dataset is missing or uses a different embedding model.")
-        with psycopg.connect(self._store.database_url, connect_timeout=5) as connection:
+        with self._store.connection(vectors=False) as connection:
             dimension = connection.execute(
                 "SELECT atttypmod FROM pg_attribute "
                 "WHERE attrelid = to_regclass('chunks') AND attname = 'embedding' "

@@ -236,6 +236,9 @@ Keys live in `../secrets/`, next to the repository, outside the Docker build con
 
 Each teammate has their own key for the same service account.
 
+The other settings are in `backend/.env.local-docker`.
+None of them has a default in the code, so the app and the ingestion job stop at start-up and name any variable that is missing.
+
 ---
 
 ## Limits
@@ -322,12 +325,12 @@ Data versions are Git tags: push the tag before merging.
 ### Ingestion commands
 
 The ingestion job uses a command-line tool.
-You can also run the tool on your computer:
+You can also run the tool in the running `app` container, which has its settings:
 
 ```bash
-uv run python -m cli.ingest --help
-uv run python -m cli.ingest stats                  # what is in the search index
-uv run python -m cli.ingest search "blood pressure" --patient Rosario
+docker compose exec app python -m cli.ingest --help
+docker compose exec app python -m cli.ingest stats   # what is in the search index
+docker compose exec app python -m cli.ingest search "blood pressure" --patient Rosario
 ```
 
 [backend/src/ingestion/README.md](backend/src/ingestion/README.md) describes every command and the chunk format.
