@@ -4,6 +4,7 @@ import pulumi
 import pulumi_gcp as gcp
 import pulumi_random as random
 
+from hapi_vm import create_hapi_vm
 
 gcp_config = pulumi.Config("gcp")
 project = gcp_config.require("project")
@@ -172,6 +173,13 @@ gcp.artifactregistry.RepositoryIamMember(
 
 gcp.projects.IAMMember("pipeline-runs-vertex", project=project, role="roles/aiplatform.user", member=pipeline_sa.member)
 
+# ------- HAPI VM (hapi_vm.py) -------
+
+hapi_vm = create_hapi_vm(
+    project=project, region=region, network_tag=HAPI_TAG, subnet_id=subnet.id,
+    service_account_email=hapi_sa.email, db_ip=database.private_ip_address,
+    db_password_secret=hapi_db_password.id
+)
 
 # ------- outputs -------
 # analogous to CloudFormation outputs
@@ -179,7 +187,7 @@ gcp.projects.IAMMember("pipeline-runs-vertex", project=project, role="roles/aipl
 pulumi.export("network", network.name)
 pulumi.export("subnet", subnet.name)
 pulumi.export("registry",
-              pulumi.Output.concat(region, "-docker.pgk.dev/", project, "/", image_registry.repository_id))
+              pulumi.Output.concat(region, "-docker.pkg.dev/", project, "/", image_registry.repository_id))
 pulumi.export("db_instance", database.name)
 pulumi.export("db_private_ip", database.private_ip_address)
 pulumi.export("data_bundles_bucket", data_bucket.name)
@@ -188,3 +196,5 @@ pulumi.export("app_service_account", app_sa.email)
 pulumi.export("ingestion_service_account", ingestion_sa.email)
 pulumi.export("pipeline_service_account", pipeline_sa.email)
 pulumi.export("hapi_service_account", hapi_sa.email)
+pulumi.export("fhir_server_url", hapi_vm.network_interfaces.apply(
+    lambda nics: f"http://{nics[0].network_ip}:8080/fhir"))
