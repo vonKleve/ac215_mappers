@@ -13,6 +13,7 @@ resolution-markers = [
 [manifest]
 members = [
     "map-backend",
+    "map-evaluation",
     "map-frontend",
 ]
 default-groups = "all"
@@ -1328,6 +1329,25 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
 ]
 ingestion = [{ name = "boto3", specifier = ">=1.35" }]
+
+[[package]]
+name = "map-evaluation"
+version = "0.1.0"
+source = { editable = "evaluation" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.13" }]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8.3" }]
 
 [[package]]
 name = "map-frontend"

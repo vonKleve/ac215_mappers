@@ -1,10 +1,10 @@
 # Each service is its own uv project
-# (backend/, frontend/); they share this uv.lock and one local .venv.
+# (backend/, frontend/, evaluation/); they share this uv.lock and one local .venv.
 [tool.uv.workspace]
-members = ["backend", "frontend"]
+members = ["backend", "frontend", "evaluation"]
 
 [tool.pytest.ini_options]
-testpaths = ["backend/tests"]
+testpaths = ["backend/tests", "evaluation/tests"]
 
 [tool.uv]
 # A plain `uv sync` / `uv run` from the root installs every member's dependency
