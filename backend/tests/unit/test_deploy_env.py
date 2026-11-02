@@ -1,0 +1,42 @@
+"""deploy/*.env.yaml must pass the same start-up checks as the deployed containers.
+
+A missing or invalid setting there stops app or the ingestion job on Cloud Run, so these
+tests catch it before a deploy.
+"""
+from pathlib import Path
+
+import yaml
+
+from application.rag_config import RAGSettings
+from application.settings import INGESTION_ENV, check_api_env, require_env
+
+DEPLOY_DIR = Path(__file__).resolve().parents[3] / "deploy"
+
+# What deploy.sh adds to the files: FHIR_SERVER_URL from the infra stack, secrets from Secret Manager
+ADDED_BY_DEPLOY = {
+    "FHIR_SERVER_URL": "http://10.10.0.2:8080/fhir",
+    "DATABASE_URL": "postgresql://ehr_app:password@10.20.0.3:5432/ehr_db",
+}
+
+
+def load(name: str) -> dict[str, str]:
+    values = yaml.safe_load((DEPLOY_DIR / f"{name}.env.yaml").read_text())
+    assert all(isinstance(value, str) for value in values.values()), "gcloud needs quoted values"
+    return values
+
+
+def test_app_settings_pass_the_start_up_check() -> None:
+    env = {**load("app"), **ADDED_BY_DEPLOY, "GEMINI_API_KEY": "key"}
+    check_api_env(env)
+    RAGSettings.from_env(env)
+
+
+def test_ingestion_settings_pass_the_start_up_check() -> None:
+    require_env(INGESTION_ENV, {**load("ingestion"), **ADDED_BY_DEPLOY})
+
+
+def test_app_and_ingestion_use_the_model_in_the_image() -> None:
+    app, ingestion = load("app"), load("ingestion")
+    assert app["EMBEDDING_MODEL"] == ingestion["EMBEDDING_MODEL"]
+    # backend/Dockerfile copies the model to /models
+    assert app["MODEL_CACHE_DIR"] == ingestion["MODEL_CACHE_DIR"] == "/models"
