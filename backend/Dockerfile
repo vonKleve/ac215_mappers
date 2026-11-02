@@ -1,7 +1,8 @@
 # Two images from one Dockerfile, picked with --target (compose.yaml sets it):
 #   ingestion  the data job (python -m cli.ingest): shared deps + the "ingestion" group
 #   app        the API (FastAPI):                  shared deps + the "api" group
-# Both contain the same backend code; only the installed dependencies differ.
+# Both contain the same backend code and the same embedding model (the "model" stage);
+# only the installed dependencies differ.
 # `app` is the last stage, so a plain `docker build` still builds the API.
 
 FROM python:3.14-slim-bookworm AS build-base
@@ -20,6 +21,18 @@ COPY pyproject.toml uv.lock ./
 COPY backend/pyproject.toml backend/pyproject.toml
 COPY frontend/pyproject.toml frontend/pyproject.toml
 COPY evaluation/pyproject.toml evaluation/pyproject.toml
+
+
+FROM build-base AS model
+
+# The embedding model (about 90 MB), downloaded at build time so containers never fetch it.
+# fastembed is a shared dependency, so the groups are not needed. Only a lockfile change
+# reruns this stage. Must match EMBEDDING_MODEL in the env files.
+ARG EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --package map-backend --no-default-groups --no-install-workspace
+RUN .venv/bin/python -c "import os; from fastembed import TextEmbedding; \
+TextEmbedding(os.environ['EMBEDDING_MODEL'], cache_dir='/models')"
 
 
 FROM build-base AS build-ingestion
@@ -49,6 +62,12 @@ WORKDIR /app
 
 # Set PATH to use virtual environment packages directly
 ENV PATH="/app/.venv/bin:$PATH"
+
+# The embedding model; MODEL_CACHE_DIR must be /models. Copied before the venv, so a code
+# change does not copy it again. HF_HUB_OFFLINE: if the model is not there, fail instead of
+# downloading it at run time
+COPY --from=model /models /models
+ENV HF_HUB_OFFLINE=1
 
 
 FROM runtime AS ingestion

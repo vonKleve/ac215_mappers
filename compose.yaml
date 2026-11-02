@@ -58,7 +58,6 @@ services:
       - ./backend/.env.local-docker
     volumes:
       - ./data:/app/data      # data/ is not in the image; ingestion can also be run here by hand
-      - model_cache:/models   # embedding model (~90 MB), downloaded once and kept
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
       interval: 5s
@@ -120,7 +119,6 @@ services:
       - ./backend/.env.local-docker
     volumes:
       - ./data:/app/data      # reads data/raw, writes data/processed
-      - model_cache:/models   # embedding model, shared with app
     # The demo: 5 of synthea-boston-v2's 20 patients, as dataset synthea-boston-v2-demo (about
     # 2,600 chunks instead of 15,000, so it loads fast). Loads HAPI (skips patients already there),
     # chunks, and embeds into pgvector. All 20: see DEMO.md.
@@ -149,4 +147,3 @@ services:
 
 volumes:
   postgres_data:
-  model_cache:

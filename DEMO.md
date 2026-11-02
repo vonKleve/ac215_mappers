@@ -24,12 +24,12 @@ no real people.
 docker compose --profile seed up -d     # starts everything and loads the demo set
 ```
 
-The first time, this takes a few minutes: Docker builds the images, downloads Synthea,
-generates the 20 patients of `synthea-boston-v2`, and loads 5 of them (the demo set,
-`synthea-boston-v2-demo`) into HAPI and the search index. That includes a ~90 MB
-embedding model. Follow it with `docker compose --profile seed logs -f ingestion`. The chat can't
-list the patients until the load is done; refresh the page then. Running the command again is
-safe: it regenerates the same patients and skips anything already loaded.
+The first time, this takes a few minutes: Docker builds the images (with a ~90 MB embedding
+model inside), downloads Synthea, generates the 20 patients of `synthea-boston-v2`, and loads
+5 of them (the demo set, `synthea-boston-v2-demo`) into HAPI and the search index. Follow it
+with `docker compose --profile seed logs -f ingestion`. The chat can't list the patients until
+the load is done; refresh the page then. Running the command again is safe: it regenerates the
+same patients and skips anything already loaded.
 
 If you ran a much older version of this demo (which uploaded the patients a different way), run
 `docker compose down -v` once first. Its copies in HAPI make the new load fail

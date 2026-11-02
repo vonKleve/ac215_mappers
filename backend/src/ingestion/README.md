@@ -35,8 +35,8 @@ pass `--dataset` and `--fhir-dir` for any other dataset, as for Coherent above.
 `all` = `load-hapi`, then `chunk`, then `index`; each also runs on its own. Every step is safe to
 re-run: patients already in HAPI and chunks already embedded are skipped, so an interrupted run
 picks up where it stopped. After changing the chunker, run `index --reset` so changed chunks are
-re-embedded. The first `index` or `search` downloads the embedding model (about 90 MB) into the
-`model_cache` Docker volume.
+re-embedded. The embedding model (about 90 MB) is downloaded when the image is built, into
+`/models` (see `backend/Dockerfile`).
 
 ## Data contract
 
