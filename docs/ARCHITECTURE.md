@@ -56,13 +56,18 @@ original record. The demo seed job ingests 5 of the 20 patients, as dataset
 
 ![Request flow](diagrams/request-flow.png)
 
-1. The frontend sends the patient ID and the full chat history to `POST /api/v1/agent/ask`.
-2. The API checks that the patient is in the served dataset. If not, it returns 404.
-3. The API fixes the patient ID for the whole run. The model cannot change it.
+1. At login, the frontend sends a role and a patient ID to `POST /api/v1/auth/login`. The API
+   checks that HAPI has the patient and returns a session token: a JWT signed with
+   `SESSION_SECRET`, valid for 8 hours.
+2. The frontend sends the full chat history to `POST /api/v1/me/ask`, with the token in the
+   `X-MAP-Session` header. Without a valid token, the API returns 401.
+3. The API takes the patient ID from the token and fixes it for the whole run. The model cannot
+   change it.
 4. The agent loop asks Gemini what to do next. It stops after at most 50 model requests.
 5. The agent uses two tools:
    - `search_patient_records`: a vector search in pgvector. It returns the 8 nearest chunks for
-     this patient.
+     this patient. If the index is missing or the database is unreachable, it tells the model to
+     use `query_patient_fhir` instead.
    - `query_patient_fhir`: an exact FHIR search in HAPI. The code forces the search to this
      patient.
 6. The agent returns an answer with citations in the form `[ResourceType/id]`.

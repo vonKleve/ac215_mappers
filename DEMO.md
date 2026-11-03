@@ -37,22 +37,24 @@ If you ran a much older version of this demo (which uploaded the patients a diff
 
 ## Use it
 
-Open **http://localhost:8501**, pick a patient in the sidebar, and ask questions. Each chat is about
-that one patient; switching patients starts a new chat. Answers cite the records they use, e.g.
+Open **http://localhost:8501** and log in, without a password: as a patient, by typing one of the
+patient IDs below, or as an admin, by picking any patient from the list. Then ask questions in
+**Chat**, or browse the patient's records by type in **Records**. Each chat is about that one
+patient; logging in as another patient starts a new chat. Answers cite the records they use, e.g.
 `[Observation/...]`.
 
 ### The demo patients
 
-| Patient | Who | What to ask | Answer should mention |
-|---|---|---|---|
-| **Rosario Ortiz** | 55, male | *What conditions do I have?* | Hypertension, hyperlipidemia, metabolic syndrome |
-| | | *Which medications am I taking?* | Lisinopril, amlodipine, simvastatin |
-| | | *How has my LDL cholesterol changed?* | A trend over 7 readings, 2018 to 2026 |
-| **Corie Greenholt** | 53, female | *What are my active conditions?* | Metabolic syndrome, hypertriglyceridemia, fibromyalgia, recurrent UTIs |
-| | | *How has my HbA1c changed?* | A trend over 15 readings |
-| **Antonia Garibay** | 16, female | *Do I have any cholesterol results?* | That there are none. It should not make any up. |
-| **Herschel Greenfelder** | 32, male, the thinnest record | *Summarize my health.* | A short answer that says how little is recorded |
-| **Karina Runolfsson** | 49, female | *What is emphysema, and how is mine being treated?* | A plain explanation; diagnosed in 2007; two inhalers (fluticasone/salmeterol, albuterol) and pulmonary rehab |
+| Patient | Patient ID | Who | What to ask | Answer should mention |
+|---|---|---|---|---|
+| **Rosario Ortiz** | `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a` | 55, male | *What conditions do I have?* | Hypertension, hyperlipidemia, metabolic syndrome |
+| | | | *Which medications am I taking?* | Lisinopril, amlodipine, simvastatin |
+| | | | *How has my LDL cholesterol changed?* | A trend over 7 readings, 2018 to 2026 |
+| **Corie Greenholt** | `ba419d35-0dfe-8af7-347c-eebf02485a56` | 53, female | *What are my active conditions?* | Metabolic syndrome, hypertriglyceridemia, fibromyalgia, recurrent UTIs |
+| | | | *How has my HbA1c changed?* | A trend over 15 readings |
+| **Antonia Garibay** | `aee7bbe1-0c45-c028-1e62-1f4cdb30c273` | 16, female | *Do I have any cholesterol results?* | That there are none. It should not make any up. |
+| **Herschel Greenfelder** | `c86c400e-ff88-a1e3-2e23-caa4d8311f47` | 32, male, the thinnest record | *Summarize my health.* | A short answer that says how little is recorded |
+| **Karina Runolfsson** | `35b353dd-402b-571a-d67a-af0a104d0854` | 49, female | *What is emphysema, and how is mine being treated?* | A plain explanation; diagnosed in 2007; two inhalers (fluticasone/salmeterol, albuterol) and pulmonary rehab |
 
 The answers come from an LLM, so wording varies between runs.
 
@@ -87,7 +89,8 @@ docker compose down -v   # stop and delete all data (then run the seed command a
 
 ## Good to know
 
-- The assistant has two tools, both locked to the selected patient: a search over the patient's
+- The assistant has two tools, both locked to the logged-in patient: a search over the patient's
   records by meaning (pgvector) and exact FHIR queries on HAPI.
-- HAPI holds every patient ingestion has loaded, but the app offers only the patients of one
-  dataset, `RAG_DATASET_ID` in `backend/.env.local-docker`.
+- The login offers every patient in HAPI. The search by meaning covers only the patients of one
+  dataset, `RAG_DATASET_ID` in `backend/.env.local-docker`; for any other patient, or while the
+  index is empty, the assistant answers from the exact FHIR queries alone.

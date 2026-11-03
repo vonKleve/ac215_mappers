@@ -20,6 +20,9 @@ RAG_ENV = ("DATABASE_URL", "EMBEDDING_MODEL", "MODEL_CACHE_DIR", "RAG_DATASET_ID
            "RAG_TOP_K", "RAG_MIN_SCORE", "RAG_CONTEXT_CHAR_BUDGET")
 # pydantic-ai takes the Gemini key under either name
 GEMINI_KEY_ENV = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+# The key that signs session tokens (application/sessions.py). RFC 7518 section 3.2 requires
+# an HS256 key of at least 256 bits, so at least 32 characters.
+SESSION_SECRET_MIN_LENGTH = 32
 
 
 def require_env(names: Iterable[str], env: Mapping[str, str] | None = None) -> None:
@@ -31,12 +34,19 @@ def require_env(names: Iterable[str], env: Mapping[str, str] | None = None) -> N
 
 
 def check_api_env(env: Mapping[str, str] | None = None) -> None:
-    """The API's start-up check: the RAG settings, HAPI's address (the agent reads it) and a Gemini key."""
+    """The API's start-up check: the RAG settings, HAPI's address (the agent reads it), a Gemini
+    key and the key that signs session tokens."""
     values = os.environ if env is None else env
-    names = [*RAG_ENV, "FHIR_SERVER_URL"]
+    names = [*RAG_ENV, "FHIR_SERVER_URL", "SESSION_SECRET"]
     if not any(values.get(name, "").strip() for name in GEMINI_KEY_ENV):
         names.append("GEMINI_API_KEY")   # neither name is set: report the one the README uses
     require_env(names, values)
+    if len(values["SESSION_SECRET"]) < SESSION_SECRET_MIN_LENGTH:
+        # A short HS256 key can be brute-forced offline from any token, so anyone could sign in as anyone
+        raise ConfigurationError(
+            f"SESSION_SECRET must be at least {SESSION_SECRET_MIN_LENGTH} characters "
+            "(RFC 7518 section 3.2: an HS256 key has at least 256 bits)."
+        )
 
 
 @dataclass(frozen=True)

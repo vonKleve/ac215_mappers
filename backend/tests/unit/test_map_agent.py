@@ -7,7 +7,10 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from agent.map_agent import PatientContext, map_agent, paging_note, query_patient_fhir, scoped_fhir_query
+from agent.map_agent import (
+    PatientContext, map_agent, paging_note, query_patient_fhir, scoped_fhir_query, search_patient_records,
+)
+from domains.retrieval.errors import ConfigurationError, DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.models import EvidenceItem, QueryMetadata, RetrievalResult
 
 # agent/__init__.py exports the Agent object under the module's own name, so get the module itself
@@ -91,6 +94,34 @@ def test_search_tool_uses_the_search_bound_by_the_server() -> None:
 
     assert len(questions) == 1
     assert "Observation/obs-1" in result.output
+
+
+@pytest.mark.parametrize("error", [DatabaseUnavailableError("down"), IndexCompatibilityError("no dataset")])
+def test_search_tool_points_to_fhir_when_the_index_is_unavailable(error: Exception) -> None:
+    def failing_search(question: str, top_k: int) -> RetrievalResult:
+        raise error
+
+    ctx = SimpleNamespace(deps=PatientContext("patient-a", search_records=failing_search))
+    result = search_patient_records(ctx, "How has my LDL changed?")
+    assert "unavailable" in result and "query_patient_fhir" in result
+
+
+def test_search_tool_lets_other_errors_fail() -> None:
+    def misconfigured_search(question: str, top_k: int) -> RetrievalResult:
+        raise ConfigurationError("bad embedding model")
+
+    ctx = SimpleNamespace(deps=PatientContext("patient-a", search_records=misconfigured_search))
+    with pytest.raises(ConfigurationError):
+        search_patient_records(ctx, "How has my LDL changed?")
+
+
+def test_search_tool_asks_to_check_fhir_before_saying_a_record_is_missing() -> None:
+    def empty_search(question: str, top_k: int) -> RetrievalResult:
+        return evidence("patient-a").model_copy(update={"evidence": []})
+
+    ctx = SimpleNamespace(deps=PatientContext("patient-a", search_records=empty_search))
+    result = search_patient_records(ctx, "Do I have asthma?")
+    assert "found nothing" in result and "query_patient_fhir" in result
 
 
 def test_paging_note_tells_the_model_a_result_is_partial() -> None:

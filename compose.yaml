@@ -56,6 +56,11 @@ services:
     env_file:
       - ../secrets/secrets.env
       - ./backend/.env.local-docker
+    environment:
+      # Apple M4: the Docker VM reports SVE, which this CPU runs only in SME mode, so the OpenSSL
+      # inside `cryptography` (imported by PyJWT) crashes with SIGILL. 0 turns off OpenSSL's ARM
+      # feature detection; x86 ignores the variable.
+      OPENSSL_armcap: "0"
     volumes:
       - ./data:/app/data      # data/ is not in the image; ingestion can also be run here by hand
     healthcheck:

@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
-from api.dependencies import get_rag_engine
+from api.dependencies import get_rag_engine, require_admin
 from domains.retrieval.errors import (
     ConfigurationError,
     DatabaseUnavailableError,
@@ -14,7 +14,9 @@ from domains.retrieval.errors import (
 from domains.retrieval.models import RAGResponse, RetrievalRequest, SearchResult
 from domains.retrieval.service import RAGEngine
 
-router = APIRouter(prefix="/rag", tags=["RAG"])
+# Admins only, on every route here: the request names any patient, so a patient session
+# must not reach it. Set on the router, so a new route cannot forget it.
+router = APIRouter(prefix="/rag", tags=["RAG"], dependencies=[Depends(require_admin)])
 logger = logging.getLogger(__name__)
 
 

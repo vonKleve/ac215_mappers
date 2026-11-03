@@ -3,6 +3,7 @@
 Shared by the API (RAG engine), the agent's retrieval tool, and the ingestion use cases.
 """
 
+import os
 from functools import lru_cache
 
 from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
@@ -12,7 +13,7 @@ from adapters.store.chunk_store import PgVectorStore
 from adapters.store.ingestion_adapter import IngestionEvidenceStore
 from adapters.store.ingestion_metadata import IngestionIndexMetadata
 from application.rag_config import RAGSettings
-from application.settings import Settings
+from application.settings import Settings, require_env
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
 from domains.retrieval.service import RAGEngine
@@ -49,3 +50,15 @@ def document_embedder(settings: Settings) -> FastEmbedEmbedder:
 
 def hapi_client(settings: Settings) -> HapiFhirClient:
     return HapiFhirClient(settings.hapi_url)
+
+
+# ---------- API adapters ----------
+
+API_HAPI_TIMEOUT_S = 15   # a user waits on each request; the ingestion client waits minutes for uploads
+
+
+@lru_cache(maxsize=1)
+def api_hapi_client() -> HapiFhirClient:
+    """The API's HAPI client (application/records.py), one per process so connections are reused."""
+    require_env(["FHIR_SERVER_URL"])
+    return HapiFhirClient(os.environ["FHIR_SERVER_URL"], timeout_s=API_HAPI_TIMEOUT_S)

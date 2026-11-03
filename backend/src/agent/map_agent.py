@@ -8,6 +8,7 @@ The agent doesn't import the application layer (see the layer rules in
 backend/pyproject.toml): the API hands it a record search already bound to the patient.
 """
 import json
+import logging
 import os
 import re
 from collections.abc import Callable
@@ -17,7 +18,10 @@ from urllib.parse import parse_qsl, urlencode
 import httpx
 from pydantic_ai import Agent, RunContext
 
+from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.models import RetrievalResult
+
+logger = logging.getLogger(__name__)
 
 # (question, top_k) -> evidence from this patient's records only
 RecordSearch = Callable[[str, int], RetrievalResult]
@@ -36,8 +40,8 @@ language. The conversation is about one patient, already chosen; your tools only
 patient's records.
 - For questions about the record, call search_patient_records first. For exact lists, counts or
   the latest value, also use query_patient_fhir.
-- Answer only from what the tools returned. If the records do not answer the question, say so
-  plainly. Never guess values or dates.
+- Answer only from what the tools returned. If neither tool finds the answer, say so plainly.
+  Never guess values or dates.
 - Cite the records you used in square brackets, e.g. [Observation/1234].
 - Explain medical terms simply. You are not a doctor: for treatment decisions or worrying
   results, suggest talking to their care team."""
@@ -65,9 +69,17 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
     Args:
         question: What to look for, in plain words, e.g. "LDL cholesterol over time".
     """
-    result = ctx.deps.search_records(question, EVIDENCE_PER_SEARCH)
+    try:
+        result = ctx.deps.search_records(question, EVIDENCE_PER_SEARCH)
+    except (DatabaseUnavailableError, IndexCompatibilityError) as error:
+        # An empty or unreachable index shouldn't fail the chat: HAPI still has the records
+        logger.warning("Record search unavailable, the agent falls back to FHIR: %s", error)
+        return ("The record search is unavailable right now. "
+                "Use query_patient_fhir to look up this patient's records.")
     if not result.evidence:
-        return "No matching records found for this patient."
+        # The index can miss records that HAPI has, so an empty result doesn't prove absence
+        return ("The record search found nothing for this question. Check with query_patient_fhir "
+                "before saying the patient has no such record.")
     lines = []
     for item in result.evidence:
         references = item.metadata.get("source_references") or [item.source_reference]

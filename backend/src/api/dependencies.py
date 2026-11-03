@@ -1,14 +1,21 @@
 from collections.abc import Callable
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Security, status
+from fastapi.security import APIKeyHeader
 from pydantic_ai import Agent
 
 from agent import map_agent
-from application import answer
+from application import answer, sessions
 from application.rag_config import RAGSettings
 from domains.retrieval.errors import ConfigurationError
 from domains.retrieval.models import RetrievalResult
 from domains.retrieval.service import RAGEngine
+
+# auto_error=False, so a missing header gets the same 401 as a bad token. Declaring the
+# header as a security scheme gives /docs its Authorize box.
+_session_header = APIKeyHeader(name="X-MAP-Session", auto_error=False,
+                               description="The token from POST /api/v1/auth/login.")
+_NOT_SIGNED_IN = "Not signed in, or the session expired."
 
 
 def get_settings() -> RAGSettings:
@@ -35,17 +42,28 @@ def get_conversational_agent() -> Agent:
     return map_agent
 
 
-def get_patient_directory(settings: RAGSettings = Depends(get_settings)) -> dict[str, str]:
-    """{patient_id: label} for the patients in the served dataset: the only patients one can chat about."""
-    try:
-        return dict(answer.list_patients(settings))
-    except Exception as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="The patient list is unavailable (is the dataset loaded?).",
-        ) from error
-
-
 def get_record_retriever() -> Callable[[str, str, int], RetrievalResult]:
     """(question, patient_id, top_k) -> evidence. The API binds the patient and hands it to the agent."""
     return answer.retrieve_patient_records
+
+
+def get_session(token: str | None = Security(_session_header)) -> sessions.Session:
+    """The caller's session, from the X-MAP-Session header. Patient routes take the patient from it."""
+    if not token:
+        raise _not_signed_in()
+    try:
+        return sessions.read(token)
+    except sessions.InvalidSessionError as error:
+        raise _not_signed_in() from error
+
+
+def require_admin(session: sessions.Session = Depends(get_session)) -> sessions.Session:
+    if session.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admins only.")
+    return session
+
+
+def _not_signed_in() -> HTTPException:
+    # HTTP requires a WWW-Authenticate header on a 401; FastAPI's own API-key schemes send "APIKey"
+    return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=_NOT_SIGNED_IN,
+                         headers={"WWW-Authenticate": "APIKey"})
