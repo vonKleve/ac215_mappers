@@ -1,77 +1,70 @@
-# Pulumi GCP Python Storage Bucket Template
+# Infrastructure
 
- A minimal Pulumi template for provisioning a Google Cloud Storage bucket using Python.
+A Pulumi program (Python, run with uv) for MAP's long-lived GCP resources in project
+`ac215-map`, region `us-east1`. The stack is `dev`, its state is in `gs://ac215-map-pulumi`, and
+its secrets are encrypted with the KMS key `pulumi/state`. The Cloud Run service and job are not
+here: [`../deploy.sh`](../deploy.sh) deploys them, using this stack's outputs.
 
- This template helps you get started with Pulumi and the `pulumi-gcp` provider to create a simple storage bucket and export its URL.
+## What it creates
 
- ## When to Use
+- `__main__.py`:
+  - **Network:** the VPC `map-vpc` and its subnet `10.10.0.0/24`. Firewall rules allow port
+    8080 to HAPI from the subnet, and SSH from IAP.
+  - **Cloud SQL:** PostgreSQL 18 with a private IP only, holding `hapi_db` and `ehr_db`.
+  - **Secrets:** the database passwords, in Secret Manager as `hapi-db-password` and
+    `database-url`.
+  - **Storage:** the Artifact Registry repository `map`, and the buckets
+    `ac215-map-data-bundles` and `ac215-map-pipeline-artifacts`.
+  - **Access:** one service account each for the app, the ingestion job, the pipeline and the
+    HAPI VM, with only the access each one needs.
+- `hapi_vm.py`: the VM `hapi` (e2-medium, no public IP). It runs the HAPI container with the same
+  settings as `compose.yaml`.
 
- - You need a quick example of using Pulumi with Google Cloud in Python.
- - You want to manage a Google Cloud Storage bucket as code.
- - You’re looking for a minimal scaffold to build more complex GCP infrastructure.
+`pulumi stack output` lists what `deploy.sh` reads: the registry, network, subnet, service
+accounts, the bundles bucket and `fhir_server_url`.
 
- ## Prerequisites
+## Made by hand, once
 
- - A Google Cloud account and a target GCP project.
- - Authentication set up via `gcloud auth login` or the `GOOGLE_APPLICATION_CREDENTIALS` environment variable.
- - Python 3.7 or later installed on your machine.
- - Pulumi CLI installed and logged in to your Pulumi account.
+- The project, billing, the state bucket, the KMS key, and the `gemini-api-key` secret.
+- The HAPI image in the registry. The VM can't reach Docker Hub, so copy it before the first
+  `pulumi up`:
 
- ## Usage
+  ```bash
+  gcloud auth configure-docker us-east1-docker.pkg.dev
+  docker buildx imagetools create --tag us-east1-docker.pkg.dev/ac215-map/map/hapi:v8.12.0-1 \
+    docker.io/hapiproject/hapi:v8.12.0-1
+  ```
 
- Run the following command to scaffold a new project from this template:
+## Set up a laptop
 
- ```bash
- pulumi new gcp-python
- ```
+```bash
+gcloud auth application-default login
+gcloud auth application-default set-quota-project ac215-map
+cd infra
+pulumi login gs://ac215-map-pulumi
+pulumi install                # creates infra/.venv
+pulumi stack select dev
+pulumi preview                # should show no changes
+```
 
- Follow the interactive prompts:
- - **Project Name**: Your project name.
- - **Project Description**: A short description of your project.
- - **gcp:project**: The ID of the Google Cloud project where resources will be created.
+## Change the infrastructure
 
- After the project is generated, navigate into your project directory and deploy:
+Edit the code, run `pulumi preview`, read it, then run `pulumi up`. Two settings are optional:
+`pulumi config set hapiMachineType <type>` (default `e2-medium`) and `pulumi config set zone <zone>`
+(default `us-east1-b`).
 
- ```bash
- cd <project-name>
- pulumi up
- ```
+To check that HAPI answers, open a shell on the VM through IAP, then run curl on the VM:
 
- Confirm the changes to provision your storage bucket.
+```bash
+gcloud compute ssh hapi --zone us-east1-b --tunnel-through-iap
+curl -s localhost:8080/fhir/metadata | head -c 200     # on the VM
+```
 
- ## Project Layout
+## Watch out
 
- ```
- .
- ├── __main__.py        # Pulumi program defining resources
- ├── Pulumi.yaml        # Project configuration and template metadata
- └── requirements.txt   # Python dependencies for Pulumi and GCP
- ```
-
- ## Configuration
-
- - **gcp:project**: (Required) The Google Cloud project ID where resources will be created.
-
- ## Resources Created
-
- - **Storage Bucket** (`pulumi_gcp.storage.Bucket`): A bucket named `my-bucket` in the `US` location.
-
- ## Outputs
-
- - **bucket_name**: The URL of the created storage bucket.
-
- ## Next Steps
-
- - Modify `__main__.py` to customize the bucket:
-   - Change the bucket name.
-   - Adjust the `location` or add bucket labels and IAM policies.
- - Add more GCP resources such as Pub/Sub topics, Compute instances, or BigQuery datasets.
- - Integrate with CI/CD pipelines using `pulumi preview` and `pulumi up --yes`.
- - Explore the [Pulumi GCP Provider Documentation](https://www.pulumi.com/registry/packages/gcp/) for more examples.
-
- ## Need Help?
-
- - Pulumi Docs: https://www.pulumi.com/docs/
- - GCP Provider Docs: https://www.pulumi.com/registry/packages/gcp/
- - Community Slack: https://slack.pulumi.com/
- - GitHub Issues: https://github.com/pulumi/pulumi/issues
+- **Cloud SQL has deletion protection at two levels:** `deletion_protection` (Pulumi) and
+  `deletion_protection_enabled` (GCP). `pulumi destroy` fails until both are off.
+- **The startup script runs only at boot.** If you change it, `pulumi up` updates the VM in place,
+  so reboot the VM to apply it.
+- **The boot disk is ignored for changes.** A newer Container-Optimized OS image doesn't rebuild
+  the VM.
