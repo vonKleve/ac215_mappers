@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 # Kept out of backend/ so the services do not carry evaluation-only dependencies.
 # Evaluation talks to the backend over HTTP, like the frontend does.
 dependencies = [
+    "httpx>=0.28",
     "pydantic>=2.13",
 ]
 
