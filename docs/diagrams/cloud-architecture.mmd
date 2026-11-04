@@ -1,0 +1,43 @@
+%% Cloud architecture: MAP on Google Cloud, as infra/ deploys it (cloud-deployment)
+%%{init: {"flowchart": {"nodeSpacing": 40, "rankSpacing": 60, "padding": 12, "wrappingWidth": 260}}}%%
+flowchart TB
+  CALLER(["Caller<br/>staff laptop<br/>Google identity + session token"])
+
+  subgraph RUN["Cloud Run · us-east1"]
+    direction LR
+    FE["Front end<br/>TLS, IAM invoker check"]
+    APP["app service<br/>FastAPI + MiniLM<br/>service account map-app"]
+    ING["ingestion job<br/>started by hand<br/>service account map-ingestion"]
+  end
+
+  GEMINI["Gemini API<br/>outside the project<br/>API key"]
+
+  subgraph VPC["VPC map-vpc · subnet 10.10.0.0/24 · no public IPs"]
+    HAPI["HAPI VM<br/>e2-medium · port 8080, subnet only<br/>SSH only through IAP"]
+  end
+
+  subgraph SQL["Cloud SQL · private IP, peered"]
+    direction LR
+    HDB[("hapi_db<br/>HAPI's data")]
+    EDB[("ehr_db<br/>record chunks + pgvector")]
+  end
+
+  subgraph APIS["Google APIs · each workload uses its own service account"]
+    direction LR
+    SM["Secret Manager<br/>database-url, session-secret,<br/>hapi-db-password, gemini-api-key"]
+    AR["Artifact Registry<br/>app, ingestion, hapi images"]
+    GCS["Cloud Storage<br/>FHIR bundles, pipeline artifacts"]
+    LOG["Cloud Logging<br/>app, job and HAPI output"]
+  end
+
+  CALLER -->|"HTTPS"| FE --> APP
+  APP -->|"HTTPS"| GEMINI
+  APP -->|"HTTP :8080<br/>Direct VPC egress"| HAPI
+  APP -->|"SQL :5432"| EDB
+  ING -->|"HTTP :8080"| HAPI
+  ING -->|"SQL :5432"| EDB
+  ING -->|"bundles, read-only mount"| GCS
+  HAPI -->|"JDBC :5432"| HDB
+
+  classDef entry fill:#e7f1fb,stroke:#2f6fd1,stroke-width:2px
+  class APP entry

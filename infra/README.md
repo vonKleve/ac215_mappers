@@ -9,7 +9,8 @@ region `us-east1`. `pulumi up` creates or updates everything:
 - the `app` service and the `ingestion` job on Cloud Run
 
 The stack is `dev`. Its state is in `gs://ac215-map-pulumi`, and its secrets are encrypted with
-the KMS key `pulumi/state`.
+the KMS key `pulumi/state`. [`../docs/CLOUD.md`](../docs/CLOUD.md) describes the deployed
+architecture, the request flow and the security model.
 
 ## The modules
 
