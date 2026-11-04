@@ -28,65 +28,13 @@ Each module creates its part when `__main__.py` imports it:
 | `hapi_vm.py` | The VM `hapi` (e2-medium, no public IP), which runs HAPI with the same settings as `compose.yaml` |
 | `cloud_run.py` | The `app` service (IAM only) and the `ingestion` job, with their environment from `env/*.yaml` |
 
-## Made by hand, once
-
-- the project and its billing
-- the state bucket and the KMS key
-- the `gemini-api-key` secret
-
-## Set up a laptop
-
-You need gcloud, Pulumi, uv, and a running Docker with a few GB free, because Pulumi builds the
-images locally.
-
-```bash
-gcloud auth login
-gcloud auth application-default login                 # Pulumi uses these credentials
-gcloud auth application-default set-quota-project ac215-map
-cd infra
-pulumi login gs://ac215-map-pulumi
-pulumi install                                        # creates infra/.venv
-pulumi stack select dev
-```
-
 ## Deploy
 
-```bash
-pulumi preview      # builds the images (pushes nothing) and lists the changes
-pulumi up
-```
-
-How redeploys behave:
+[DEPLOY.md](DEPLOY.md) has the steps, for the team's stack or a new project. How redeploys behave:
 
 - **An image is rebuilt only when its build context changes.** The context is the repo, minus `.dockerignore`.
 - **Cloud Run runs each image by digest.** So a new revision starts only when the image changes.
 - **`pulumi stack history` shows which commit each update deployed.**
-
-## Load the data
-
-`pulumi up` defines the ingestion job but doesn't run it:
-
-```bash
-gcloud storage rsync -r ../data/raw/synthea-boston-v2 gs://ac215-map-data-bundles/synthea-boston-v2
-gcloud run jobs execute ingestion --region us-east1 --wait
-```
-
-## Call the API
-
-`app` is IAM only: a caller needs the `roles/run.invoker` role and a Google identity token.
-Project Owners have it. To grant it to others:
-
-```bash
-pulumi config set --path 'appInvokers[0]' user:someone@example.edu
-pulumi up
-```
-
-Then call it:
-
-```bash
-URL=$(pulumi stack output app_url)
-curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/health
-```
 
 ## Settings
 
