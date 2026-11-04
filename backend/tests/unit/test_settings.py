@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from application.settings import INGESTION_ENV, RAG_ENV, check_api_env, get_settings
+from application.settings import (INGESTION_ENV, RAG_ENV, SESSION_SECRET_MIN_LENGTH, check_api_env,
+                                  get_settings)
 from domains.retrieval.errors import ConfigurationError
 
 INGESTION_VALUES = {
@@ -11,6 +12,9 @@ INGESTION_VALUES = {
     "EMBEDDING_MODEL": "sentence-transformers/all-MiniLM-L6-v2",
     "MODEL_CACHE_DIR": "/models",
 }
+# What the API's start-up check needs, except the Gemini key
+API_VALUES = {name: "set" for name in RAG_ENV} | {
+    "FHIR_SERVER_URL": "set", "SESSION_SECRET": "x" * SESSION_SECRET_MIN_LENGTH}
 
 
 @pytest.fixture
@@ -40,15 +44,22 @@ def test_ingestion_settings_name_every_missing_variable(clean_env: pytest.Monkey
         get_settings()
 
 
-def test_api_check_reports_hapi_and_the_gemini_key() -> None:
+def test_api_check_reports_hapi_the_session_key_and_the_gemini_key() -> None:
     env = {name: "set" for name in RAG_ENV}
 
-    with pytest.raises(ConfigurationError, match="FHIR_SERVER_URL, GEMINI_API_KEY"):
+    with pytest.raises(ConfigurationError, match="FHIR_SERVER_URL, SESSION_SECRET, GEMINI_API_KEY"):
         check_api_env(env)
 
 
 @pytest.mark.parametrize("key_name", ["GEMINI_API_KEY", "GOOGLE_API_KEY"])
 def test_api_check_accepts_either_gemini_key_name(key_name: str) -> None:
-    env = {name: "set" for name in RAG_ENV} | {"FHIR_SERVER_URL": "set", key_name: "key"}
+    env = API_VALUES | {key_name: "key"}
 
     check_api_env(env)
+
+
+def test_api_check_refuses_a_short_session_secret() -> None:
+    env = API_VALUES | {"GEMINI_API_KEY": "key", "SESSION_SECRET": "x" * (SESSION_SECRET_MIN_LENGTH - 1)}
+
+    with pytest.raises(ConfigurationError, match="SESSION_SECRET must be at least 32 characters"):
+        check_api_env(env)

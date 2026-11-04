@@ -1,23 +1,29 @@
-%% Request flow: one patient question, POST /api/v1/agent/ask (master 7b0cfb9)
+%% Request flow: log in, then one patient question, POST /api/v1/me/ask
 sequenceDiagram
   autonumber
-  actor P as Patient
+  actor P as Patient or admin
   participant FE as frontend<br/>(Streamlit)
-  participant API as api/v1/agent.py
+  participant API as api/v1/auth.py,<br/>api/v1/me.py
   participant AG as map_agent<br/>(pydantic-ai)
   participant LLM as Gemini API
   participant RAG as RAGEngine
   participant PG as pgvector
   participant H as HAPI FHIR
 
-  P->>FE: pick a patient, ask a question
-  FE->>API: POST /agent/ask {patient_id, full history}
-  API->>PG: is patient_id in the served dataset?
+  P->>FE: log in: role and patient ID
+  FE->>API: POST /auth/login {role, patient_id}
+  API->>H: does this Patient exist?
   alt no
-    API-->>FE: 404 (503 if the list is not available)
+    API-->>FE: 404 (503 if HAPI is down)
+  end
+  API-->>FE: session token (JWT, 8 hours)
+  P->>FE: ask a question
+  FE->>API: POST /me/ask {full history}, X-MAP-Session: token
+  alt no valid token
+    API-->>FE: 401
   end
   API->>AG: run(question, history, PatientContext)
-  Note right of API: patient_id is fixed here.<br/>The model cannot change it.
+  Note right of API: patient_id comes from the token.<br/>The model cannot change it.
   loop until a final answer (at most 50 model requests)
     AG->>LLM: instructions + history + tool results
     LLM-->>AG: a tool call, or the final text
@@ -25,7 +31,7 @@ sequenceDiagram
       AG->>RAG: question (patient_id added by the API)
       RAG->>PG: check the index model, then vector search
       PG-->>RAG: 8 nearest chunks
-      RAG-->>AG: evidence [ResourceType/id]
+      RAG-->>AG: evidence [ResourceType/id], or "use query_patient_fhir" if the index is missing
     else query_patient_fhir
       AG->>H: FHIR search, forced to this patient (httpx, direct)
       H-->>AG: Bundle JSON (max 80k characters)

@@ -80,26 +80,33 @@ Running the command again is safe: it skips anything already loaded.
 
 ### 4. Using the app
 
-* **Chat:** http://localhost:8501. Pick a patient in the sidebar.
-  The patient list appears once the load is done; refresh the page if it shows an error.
+* **Chat:** http://localhost:8501. Log in as a patient by typing a patient ID from the table below,
+  or as an admin by picking any patient from the list. Neither needs a password.
+  The patients appear once they are loaded into HAPI; refresh the page if it shows an error.
+  After login, **Chat** answers questions and **Records** lists the patient's records by type, newest first.
 * **API docs (Swagger):** http://localhost:8000/docs
 * **HAPI, the raw records:** http://localhost:8080/fhir/swagger-ui/
 
-| Patient | Try asking |
-|---|---|
-| Rosario Ortiz | How has my LDL cholesterol changed? |
-| Corie Greenholt | What are my active conditions? |
-| Antonia Garibay | Do I have any cholesterol results? |
-| Herschel Greenfelder | Summarize my health. |
-| Karina Runolfsson | What is emphysema, and how is mine being treated? |
+| Patient | Patient ID | Try asking |
+|---|---|---|
+| Rosario Ortiz | `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a` | How has my LDL cholesterol changed? |
+| Corie Greenholt | `ba419d35-0dfe-8af7-347c-eebf02485a56` | What are my active conditions? |
+| Antonia Garibay | `aee7bbe1-0c45-c028-1e62-1f4cdb30c273` | Do I have any cholesterol results? |
+| Herschel Greenfelder | `c86c400e-ff88-a1e3-2e23-caa4d8311f47` | Summarize my health. |
+| Karina Runolfsson | `35b353dd-402b-571a-d67a-af0a104d0854` | What is emphysema, and how is mine being treated? |
 
 [DEMO.md](DEMO.md) lists the answers to expect.
 
 ![The chat answers with citations](docs/images/chat-ui.png)
 
 **One retrieval, step by step.** The chat's answers come from a search over the patient's records.
-To see that search on its own, without the LLM, open Swagger, choose `POST /api/v1/rag/query`,
-click **Try it out**, and send:
+To see that search on its own, without the LLM, use Swagger. The search accepts any patient, so it
+needs an admin session:
+
+1. Choose `POST /api/v1/auth/login`, click **Try it out**, and send
+   `{"role": "admin", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}`. Copy the `token`.
+2. Click **Authorize** at the top of the page and paste the token.
+3. Choose `POST /api/v1/rag/query`, click **Try it out**, and send:
 
 ```json
 {"prompt": "What conditions does the patient have?", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a", "top_k": 3}
@@ -110,6 +117,31 @@ Each one names the FHIR record it comes from (`source_reference`, e.g. `Conditio
 which opens in HAPI at `http://localhost:8080/fhir/<source_reference>`.
 
 ![One retrieval in Swagger](docs/images/retrieval-swagger.png)
+
+### 5. Call the API
+
+Every call after login sends the session token in the `X-MAP-Session` header.
+The patient comes from the token, so the patient endpoints take no patient ID.
+
+| Endpoint | Session | What it does |
+|---|---|---|
+| `GET /api/v1/auth/patients` | none | Every patient in HAPI, for the admin's list |
+| `POST /api/v1/auth/login` | none | `{"role", "patient_id"}` returns a session token, valid for 8 hours |
+| `GET /api/v1/me/records` | patient or admin | The record types one can browse |
+| `GET /api/v1/me/records/{type}?offset=0` | patient or admin | 50 records of one type, newest first |
+| `POST /api/v1/me/ask` | patient or admin | Ask the assistant; the body is `{"messages": [...]}`, the whole chat |
+| `POST /api/v1/rag/query`, `POST /api/v1/rag/search` | admin | Search the index for any patient, without the LLM |
+| `GET /health` | none | 200 while the app runs |
+
+Log in, then browse and ask (needs `jq`):
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8000/api/v1/auth/login -H 'content-type: application/json' \
+  -d '{"role": "patient", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}' | jq -r .token)
+curl -s -H "X-MAP-Session: $TOKEN" localhost:8000/api/v1/me/records/Condition
+curl -s -X POST localhost:8000/api/v1/me/ask -H "X-MAP-Session: $TOKEN" -H 'content-type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "What was my last LDL result?"}]}'
+```
 
 ---
 
@@ -238,6 +270,7 @@ Each teammate has their own key for the same service account.
 
 The other settings are in `backend/.env.local-docker`.
 None of them has a default in the code, so the app and the ingestion job stop at start-up and name any variable that is missing.
+One of them, `SESSION_SECRET`, is the key that signs session tokens; the value in that file is for local use only.
 
 ---
 
@@ -245,7 +278,10 @@ None of them has a default in the code, so the app and the ingestion job stop at
 
 * The search uses text only. It does not read images (DICOM) or genomic data.
 * The search answer copies sentences from the evidence. It is not a diagnosis or treatment advice.
-* There is no login and no access control. Any caller can query any `patient_id`.
+* The login has no password. Anyone can log in as admin and open any patient, and
+  `GET /api/v1/auth/patients` lists every patient. That is acceptable only because every record is synthetic.
+* A session can't be ended early. Logging out forgets the token in the frontend,
+  but the token stays valid until it expires, 8 hours after login.
 * Two datasets with the same FHIR IDs overwrite each other in `chunks`.
 
 ---

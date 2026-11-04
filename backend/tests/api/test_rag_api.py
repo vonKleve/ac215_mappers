@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.dependencies import get_rag_engine
+from application import sessions
 from main import app
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
 from domains.retrieval.context import ContextBuilder
@@ -87,15 +88,44 @@ def engine_with(evidence: list[EvidenceItem]) -> RAGEngine:
 
 
 @pytest.fixture(autouse=True)
-def clear_dependency_overrides() -> Iterator[None]:
+def clear_dependency_overrides(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("SESSION_SECRET", "test-session-secret-of-at-least-32-chars")   # signs session_header()
     app.dependency_overrides.clear()
     yield
     app.dependency_overrides.clear()
 
 
+def session_header(role: str = "admin") -> dict[str, str]:
+    token, _ = sessions.issue(role, "patient-a")
+    return {"X-MAP-Session": token}
+
+
 def client_with_engine(engine: object) -> TestClient:
+    """Signed in as an admin: the RAG routes serve admins only."""
     app.dependency_overrides[get_rag_engine] = lambda: engine
-    return TestClient(app)
+    return TestClient(app, headers=session_header())
+
+
+@pytest.mark.parametrize("path", ["/api/v1/rag/query", "/api/v1/rag/search"])
+def test_rag_routes_need_a_token(path: str) -> None:
+    app.dependency_overrides[get_rag_engine] = lambda: engine_with([observation()])
+
+    response = TestClient(app).post(path, json={"prompt": "Question", "patient_id": "patient-a"})
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Not signed in, or the session expired."}
+
+
+@pytest.mark.parametrize("path", ["/api/v1/rag/query", "/api/v1/rag/search"])
+def test_rag_routes_refuse_a_patient_session(path: str) -> None:
+    # Even for that patient's own records: the request names the patient, so it is an admin tool
+    app.dependency_overrides[get_rag_engine] = lambda: engine_with([observation()])
+
+    response = TestClient(app, headers=session_header("patient")).post(
+        path, json={"prompt": "Question", "patient_id": "patient-a"})
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Admins only."}
 
 
 def test_answered_response_includes_structured_evidence_and_metadata() -> None:
@@ -166,7 +196,7 @@ def test_invalid_engine_configuration_returns_sanitized_503(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("RAG_TOP_K", "private-invalid-top-k")
-    client = TestClient(app, raise_server_exceptions=False)
+    client = TestClient(app, raise_server_exceptions=False, headers=session_header())
 
     response = client.post(
         "/api/v1/rag/query",

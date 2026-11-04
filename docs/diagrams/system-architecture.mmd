@@ -1,7 +1,7 @@
 %% System architecture: what runs today (compose.yaml, master 7b0cfb9)
 %%{init: {"flowchart": {"nodeSpacing": 40, "rankSpacing": 60, "padding": 12, "wrappingWidth": 260}}}%%
 flowchart LR
-  USER(["Patient<br/>browser, no login"])
+  USER(["Patient or admin<br/>browser, login without password"])
 
   subgraph RUN["Runtime · docker compose up -d"]
     direction LR

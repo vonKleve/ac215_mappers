@@ -1297,6 +1297,7 @@ api = [
     { name = "fastapi", extra = ["standard"] },
     { name = "google-genai" },
     { name = "pydantic-ai" },
+    { name = "pyjwt" },
 ]
 dev = [
     { name = "httpx2" },
@@ -1322,6 +1323,7 @@ api = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.110.0" },
     { name = "google-genai", specifier = ">=2.30.1" },
     { name = "pydantic-ai", specifier = ">=2.55.0" },
+    { name = "pyjwt", specifier = ">=2.10" },
 ]
 dev = [
     { name = "httpx2", specifier = ">=0.1" },

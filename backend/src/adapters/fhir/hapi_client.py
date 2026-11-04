@@ -1,4 +1,6 @@
 import time
+from collections.abc import Mapping
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
@@ -8,10 +10,12 @@ FHIR_JSON = "application/fhir+json"
 
 
 class HapiFhirClient(FhirClient):
-    def __init__(self, base_url: str, timeout_s: float = 600):
-        # Long timeout: a large patient bundle can take a minute or more to commit.
+    def __init__(self, base_url: str, timeout_s: float = 600,
+                 transport: httpx.BaseTransport | None = None):
+        # Long default timeout: a large patient bundle can take a minute or more to commit.
+        # `transport` lets tests answer requests without a server (httpx.MockTransport).
         self.base_url = base_url.rstrip("/")
-        self._http = httpx.Client(timeout=timeout_s,
+        self._http = httpx.Client(timeout=timeout_s, transport=transport,
                                   headers={"Accept": FHIR_JSON, "Content-Type": FHIR_JSON})
 
     def wait_until_ready(self, timeout_s: float = 300) -> None:
@@ -36,18 +40,54 @@ class HapiFhirClient(FhirClient):
         return self.read(resource_type, resource_id) is not None
 
     def read(self, resource_type: str, resource_id: str) -> dict | None:
-        resp = self._http.get(f"{self.base_url}/{resource_type}/{resource_id}")
+        resp = self._get(f"{self.base_url}/{resource_type}/{resource_id}")
         if resp.status_code in (404, 410):     # 410 = deleted
             return None
         if resp.status_code >= 400:
             raise FhirError(f"HTTP {resp.status_code}: {_diagnostics(resp)}")
-        return resp.json()
+        return _json(resp)
 
     def count(self, resource_type: str) -> int:
         resp = self._http.get(f"{self.base_url}/{resource_type}", params={"_summary": "count"})
         if resp.status_code >= 400:
             raise FhirError(f"HTTP {resp.status_code}: {_diagnostics(resp)}")
         return int(resp.json().get("total", 0))
+
+    def search(self, resource_type: str, params: Mapping[str, str | int]) -> dict:
+        """The first page of a search, as a searchset Bundle. next_page() fetches the others."""
+        return self._get_bundle(f"{self.base_url}/{resource_type}", params)
+
+    def next_page(self, bundle: dict) -> dict | None:
+        """The page after `bundle` (a search result), or None when `bundle` is the last page."""
+        url = next((link.get("url") for link in bundle.get("link", [])
+                    if link.get("relation") == "next"), None)
+        return self._get_bundle(self._on_base_host(url)) if url else None
+
+    def _get_bundle(self, url: str, params: Mapping[str, str | int] | None = None) -> dict:
+        resp = self._get(url, params)
+        if resp.status_code != 200:
+            raise FhirError(f"HTTP {resp.status_code}: {_diagnostics(resp)}")
+        return _json(resp)
+
+    def _get(self, url: str, params: Mapping[str, str | int] | None = None) -> httpx.Response:
+        """A GET that reports an unreachable server as a FhirError, as it does an error status."""
+        try:
+            return self._http.get(url, params=params)
+        except httpx.HTTPError as error:
+            raise FhirError(f"cannot reach the FHIR server at {self.base_url}: {error!r}") from error
+
+    def _on_base_host(self, url: str) -> str:
+        # HAPI writes paging links with the scheme and host it thinks it has, which behind a
+        # proxy may not be the address we reach it at. Keep only their path and query.
+        base = urlsplit(self.base_url)
+        return urlunsplit(urlsplit(url)._replace(scheme=base.scheme, netloc=base.netloc))
+
+
+def _json(resp: httpx.Response) -> dict:
+    try:
+        return resp.json()
+    except ValueError as error:   # e.g. a proxy's HTML error page
+        raise FhirError(f"HTTP {resp.status_code}, not a FHIR response: {resp.text[:200]}") from error
 
 
 def _diagnostics(resp: httpx.Response, max_len: int = 500) -> str:
