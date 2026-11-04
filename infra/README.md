@@ -12,9 +12,22 @@ The stack is `dev`. Its state is in `gs://ac215-map-pulumi`, and its secrets are
 the KMS key `pulumi/state`. [`../docs/CLOUD.md`](../docs/CLOUD.md) describes the deployed
 architecture, the request flow and the security model.
 
+## Layout
+
+```
+infra/
+├── Pulumi.yaml        the project; main: src/
+├── Pulumi.dev.yaml    the team's stack: project, region, KMS key
+├── pyproject.toml     the program's dependencies (uv.lock)
+├── DEPLOY.md          how to deploy
+├── env/               the Cloud Run environment (app.yaml, ingestion.yaml)
+├── hapi/              the HAPI image's Dockerfile
+└── src/               the program: __main__.py and the modules below
+```
+
 ## The modules
 
-Each module creates its part when `__main__.py` imports it:
+Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part when `__main__.py` imports it:
 
 | Module | What it creates |
 | --- | --- |
@@ -35,6 +48,8 @@ Each module creates its part when `__main__.py` imports it:
 
 - **An image is rebuilt only when its build context changes.** The context is the repo, minus `.dockerignore`.
 - **Cloud Run runs each image by digest.** So a new revision starts only when the image changes.
+- **`pulumi preview` doesn't build the images.** An image whose build context changed shows as
+  an update, and the service and job show `image: [unknown]` until `pulumi up` builds it.
 - **`pulumi stack history` shows which commit each update deployed.**
 
 ## Settings

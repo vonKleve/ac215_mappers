@@ -1,5 +1,6 @@
 name: map-infra
 description: Medical Assistant Project - Dev
+main: src/ # the program; Pulumi runs it from this folder
 runtime:
   name: python
   options:

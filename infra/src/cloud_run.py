@@ -1,6 +1,6 @@
 """The two Cloud Run workloads: the app service (MAP's API) and the ingestion job.
 
-Both run images from images.py with their environment from env/*.yaml, read their secrets from
+Both run images from images.py with their environment from infra/env/*.yaml, read their secrets from
 Secret Manager, and reach HAPI and Cloud SQL through the subnet (Direct VPC egress).
 """
 import re
@@ -19,7 +19,7 @@ from secret_store import GEMINI_KEY_ID, database_url, session_secret
 from service_accounts import app_sa, bucket_access, ingestion_sa, secret_access
 from storage import data_bucket
 
-ENV_DIR = Path(__file__).parent / "env"
+ENV_DIR = Path(__file__).parent.parent / "env"
 
 def env_vars(name: str, secrets: dict[str, pulumi.Input[str]]) -> list[dict]:
     """A container's environment: env/<name>.yaml, HAPI's URL, and each secret's latest version."""

@@ -67,7 +67,7 @@ each workload can read only its own secrets.
 | Who may call | `app` is IAM only. The caller needs `roles/run.invoker`, granted through the stack setting `appInvokers`, and a Google identity token in `Authorization`. Cloud Run's front end checks both before the container sees the request. |
 | Which patient | A session JWT in `X-MAP-Session`. It is signed with HS256 using `session-secret`, and its claims are `sub` (the patient), `role`, `iat` and `exp`. `app` accepts only HS256, requires every claim, and takes the patient from the token. It also replaces any patient filter the model writes. |
 | Secrets | Pulumi generates the database passwords (32 characters) and the session key (64) into Secret Manager. Cloud Run reads them when a container starts, so they are neither in the images nor in [`infra/env/`](../infra/env/). |
-| Service accounts | One per workload, each with only its own secrets and buckets ([`infra/service_accounts.py`](../infra/service_accounts.py)) |
+| Service accounts | One per workload, each with only its own secrets and buckets ([`infra/src/service_accounts.py`](../infra/src/service_accounts.py)) |
 | Network | HAPI and Cloud SQL have no public IP. Port 8080 is open only to the subnet, and SSH only through IAP (Identity-Aware Proxy). |
 
 These gaps are known, and acceptable for synthetic Synthea data:
@@ -95,10 +95,11 @@ These gaps are known, and acceptable for synthetic Synthea data:
 `pulumi up` in `infra/` deploys everything: the infrastructure, the three images, and both Cloud
 Run workloads.
 
-1. **Preview.** `pulumi preview` builds the `app`, `ingestion` and `hapi` images for amd64, and
-   lists the changes. It pushes nothing.
-2. **Apply.** `pulumi up` pushes the images and applies the changes. Cloud Run runs each image by
-   digest, so `app` gets a new revision only when its image changes.
+1. **Preview.** `pulumi preview` lists the changes. It doesn't build the images, so an image that
+   may have changed shows its digest as unknown.
+2. **Apply.** `pulumi up` builds the `app`, `ingestion` and `hapi` images for amd64, pushes them,
+   and applies the changes. A failed build stops it before Cloud Run changes. Cloud Run runs each
+   image by digest, so `app` gets a new revision only when its image changes.
 3. **Load the data (by hand).** Upload the bundles to the bundles bucket, then run
    `gcloud run jobs execute ingestion --region us-east1 --wait`.
 

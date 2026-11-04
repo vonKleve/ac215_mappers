@@ -76,9 +76,11 @@ pulumi config set hapiMachineType e2-standard-2  # the default is e2-medium
 ## 4. Deploy
 
 ```bash
-pulumi preview      # builds the three images and lists the changes; pushes nothing
+pulumi preview      # lists the changes; builds and pushes nothing
 pulumi up
 ```
+
+`pulumi up` builds the three images for amd64 and pushes them, then updates the rest. A failed build stops it before Cloud Run changes.
 
 To redeploy, commit your change, then run `pulumi up` again. An image is rebuilt only when its code changes. `app` gets a new revision only when its image changes.
 
@@ -124,6 +126,8 @@ Run the second command from the repo root, while the proxy runs.
 | The image build fails with `no space left on device` | Free Docker's disk, or give its VM a larger disk. |
 | `curl` gets a 403 | Your account can't call `app`. Add it to `appInvokers`, then run `pulumi up`. |
 | `/api/v1/auth/patients` is empty, or a question finds no records | The data isn't loaded yet (step 5). |
+| `gcloud run services proxy` fails with `cloud-run-proxy binary not installed`, right after installing it | Run it again. On its first run, gcloud looks for the new binary on `PATH` only. |
+| `pulumi preview` shows `app` or `ingestion` changing, with `image: [unknown]` | Expected when an image may have changed: the preview doesn't build images. `pulumi up` builds them; if the digest is unchanged, Cloud Run isn't updated. |
 
 ## Cost and tear down
 
@@ -131,5 +135,5 @@ The HAPI VM and Cloud SQL bill all the time, even when nobody calls the API. Clo
 
 To remove a whole deployment, the simplest way is to delete its project: `gcloud projects delete PROJECT`. `pulumi destroy` alone stops at two things:
 
-- **Cloud SQL's deletion protection.** It is set at two levels in `database.py`, so turn both off first.
+- **Cloud SQL's deletion protection.** It is set at two levels in `src/database.py`, so turn both off first.
 - **Non-empty buckets.** Empty them first.
