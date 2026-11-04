@@ -65,7 +65,7 @@ gcloud run deploy app "${COMMON[@]}" \
   --image "$registry/app:$TAG" \
   --port 8000 \
   --service-account "$app_service_account" \
-  --set-secrets DATABASE_URL=database-url:latest,GEMINI_API_KEY=gemini-api-key:latest \
+  --set-secrets DATABASE_URL=database-url:latest,GEMINI_API_KEY=gemini-api-key:latest,SESSION_SECRET=session-secret:latest \
   --env-vars-file "$TMP/app.env.yaml" \
   --no-allow-unauthenticated \
   --max-instances 2 \

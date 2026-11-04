@@ -26,7 +26,8 @@ def load(name: str) -> dict[str, str]:
 
 
 def test_app_settings_pass_the_start_up_check() -> None:
-    env = {**load("app"), **ADDED_BY_DEPLOY, "GEMINI_API_KEY": "key"}
+    # The infra stack generates a 64-character session secret
+    env = {**load("app"), **ADDED_BY_DEPLOY, "GEMINI_API_KEY": "key", "SESSION_SECRET": "s" * 64}
     check_api_env(env)
     RAGSettings.from_env(env)
 

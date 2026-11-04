@@ -12,7 +12,7 @@ here: [`../deploy.sh`](../deploy.sh) deploys them, using this stack's outputs.
     8080 to HAPI from the subnet, and SSH from IAP.
   - **Cloud SQL:** PostgreSQL 18 with a private IP only, holding `hapi_db` and `ehr_db`.
   - **Secrets:** the database passwords, in Secret Manager as `hapi-db-password` and
-    `database-url`.
+    `database-url`, and the key that signs login tokens, as `session-secret`.
   - **Storage:** the Artifact Registry repository `map`, and the buckets
     `ac215-map-data-bundles` and `ac215-map-pipeline-artifacts`.
   - **Access:** one service account each for the app, the ingestion job, the pipeline and the

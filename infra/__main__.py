@@ -108,6 +108,10 @@ database_url = get_create_secret(
         "postgresql://ehr_app:", ehr_password.result, "@", database.private_ip_address, ":5432/ehr_db"
     )
 )
+# signs the login tokens (backend/src/application/sessions.py); HS256 needs at least 32 characters
+session_secret = get_create_secret(
+    "session-secret", random.RandomPassword("session-secret", length=64, special=False).result
+)
 GEMINI_KEY = f"projects/{project}/secrets/gemini-api-key" # in the project, manually created
 
 # ------- registry and buckets -------
@@ -149,6 +153,7 @@ hapi_sa = get_create_service_account("map-hapi-vm", "MAP HAPI VM")
 for name, secret_id, account in [
     ("app-reads-database-url", database_url.id, app_sa),
     ("app-reads-gemini-key", GEMINI_KEY, app_sa),
+    ("app-reads-session-secret", session_secret.id, app_sa),
     ("ingestion-reads-database-url", database_url.id, ingestion_sa),
     ("hapi-reads-db-password", hapi_db_password.id, hapi_sa)
 ]:
