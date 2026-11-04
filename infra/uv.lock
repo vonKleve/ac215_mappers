@@ -77,15 +77,19 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "pulumi" },
+    { name = "pulumi-docker-build" },
     { name = "pulumi-gcp" },
     { name = "pulumi-random" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "pulumi", specifier = ">=3.0.0,<4.0.0" },
+    { name = "pulumi-docker-build", specifier = ">=0.0.23" },
     { name = "pulumi-gcp", specifier = ">=10.0.0,<11.0.0" },
     { name = "pulumi-random", specifier = ">=4.21.4,<5.0.0" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 
 [[package]]
@@ -256,6 +260,20 @@ dependencies = [
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/87/82/9c905fe6ee2d946f1323c3de829462947da4a9dd946d686d5e47a994d940/pulumi-3.273.0-py3-none-any.whl", hash = "sha256:9519e452064975d30509779c241377780e128d9b2ffb1a95882d9f7e83eb82c9", size = 445722, upload-time = "2026-10-28T19:52:43.954Z" },
+]
+
+[[package]]
+name = "pulumi-docker-build"
+version = "0.0.23"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "packaging" },
+    { name = "pulumi" },
+    { name = "semver" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/77/82/9fd7a0b17b5ff3db294e25259abf2b79de2fec65a267086295a7ddce76db/pulumi_docker_build-0.0.23.tar.gz", hash = "sha256:03c498aef9220bbb9cb930f7ee567ce2f88636a00e08456e6f466351c4ad0a3b", size = 38749, upload-time = "2026-10-29T15:58:24.146Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/cc/68/e11b40a8f2f976d9aa972fcd1721e08df96852c8097c1a0551aafe907a83/pulumi_docker_build-0.0.23-py3-none-any.whl", hash = "sha256:1287edf219790ae76ceeccafce6a89148a0c25706cfd0aa4d17ca70c42d218be", size = 43308, upload-time = "2026-10-29T15:58:22.628Z" },
 ]
 
 [[package]]

@@ -1,0 +1,115 @@
+"""The two Cloud Run workloads: the app service (MAP's API) and the ingestion job.
+
+Both run images from images.py with their environment from env/*.yaml, read their secrets from
+Secret Manager, and reach HAPI and Cloud SQL through the subnet (Direct VPC egress).
+"""
+import re
+from pathlib import Path
+
+import pulumi
+import pulumi_gcp as gcp
+import yaml
+
+from apis import apis
+from config import app_invokers, region
+from hapi_vm import fhir_server_url
+from images import app_image, ingestion_image
+from network import network, subnet
+from secret_store import GEMINI_KEY_ID, database_url, session_secret
+from service_accounts import app_sa, bucket_access, ingestion_sa, secret_access
+from storage import data_bucket
+
+ENV_DIR = Path(__file__).parent / "env"
+
+def env_vars(name: str, secrets: dict[str, pulumi.Input[str]]) -> list[dict]:
+    """A container's environment: env/<name>.yaml, HAPI's URL, and each secret's latest version."""
+    values = {**yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text()), "FHIR_SERVER_URL": fhir_server_url}
+    return ([{"name": key, "value": value} for key, value in values.items()]
+            + [{"name": key, "value_source": {"secret_key_ref": {"secret": secret_id, "version": "latest"}}}
+               for key, secret_id in secrets.items()])
+
+# Direct VPC egress: HAPI and Cloud SQL are reached over private IPs, the rest (Gemini) as usual
+vpc_access = {
+    "network_interfaces": [{"network": network.name, "subnetwork": subnet.name}],
+    "egress": "PRIVATE_RANGES_ONLY",
+}
+
+# ------- the app service -------
+
+app_service = gcp.cloudrunv2.Service(
+    "app",
+    name="app",
+    location=region,
+    deletion_protection=False, # pulumi destroy may delete it; it holds no data
+    template={
+        "service_account": app_sa.email,
+        "scaling": {"max_instance_count": 2},
+        "vpc_access": vpc_access,
+        "containers": [{
+            "image": app_image.ref, # by digest
+            "ports": {"container_port": 8000},
+            "resources": {"limits": {"cpu": "1", "memory": "1Gi"}},
+            "envs": env_vars("app", {
+                "DATABASE_URL": database_url.secret_id,
+                "GEMINI_API_KEY": GEMINI_KEY_ID,
+                "SESSION_SECRET": session_secret.secret_id,
+            }),
+            # /health answers as soon as the app runs; 12 tries, 5 s apart, cover a cold start
+            "startup_probe": {
+                "http_get": {"path": "/health", "port": 8000},
+                "period_seconds": 5,
+                "failure_threshold": 12,
+            },
+        }],
+    },
+    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access]),
+)
+
+# IAM only: there is no allUsers member, so Cloud Run refuses a caller without the invoker role
+for member in app_invokers:
+    gcp.cloudrunv2.ServiceIamMember(
+        f"app-invoker-{re.sub(r'[^a-z0-9]+', '-', member.lower())}",
+        name=app_service.name, location=region, role="roles/run.invoker", member=member
+    )
+
+# ------- the ingestion job -------
+
+# The demo load, as the ingestion service in compose.yaml (keep the two in sync): 5 of the
+# 20 patients of synthea-boston-v2, as dataset synthea-boston-v2-demo (RAG_DATASET_ID of app)
+INGEST_ARGS = [
+    "-m", "cli.ingest", "all",
+    "--fhir-dir", "data/raw/synthea-boston-v2/fhir",
+    "--dataset", "synthea-boston-v2-demo",
+    "--patients",
+    "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a",  # Rosario Ortiz: lab trends (LDL, HbA1c), hypertension
+    "ba419d35-0dfe-8af7-347c-eebf02485a56",  # Corie Greenholt: several chronic conditions
+    "aee7bbe1-0c45-c028-1e62-1f4cdb30c273",  # Antonia Garibay: a child, no cholesterol results
+    "c86c400e-ff88-a1e3-2e23-caa4d8311f47",  # Herschel Greenfelder: the thinnest record
+    "35b353dd-402b-571a-d67a-af0a104d0854",  # Karina Runolfsson: emphysema, inhalers
+]
+
+# pulumi up only defines the job; it runs when started by hand (see README.md). The bundles
+# bucket is mounted read-only at data/raw; the job writes data/processed in memory, which
+# counts against the memory limit. A failed run is rerun by hand: it skips what is done
+ingestion_job = gcp.cloudrunv2.Job(
+    "ingestion",
+    name="ingestion",
+    location=region,
+    deletion_protection=False, # pulumi destroy may delete it; it holds no data
+    template={"template": {
+        "service_account": ingestion_sa.email,
+        "max_retries": 0,
+        "timeout": "3600s",
+        "vpc_access": vpc_access,
+        "volumes": [{"name": "bundles", "gcs": {"bucket": data_bucket.name, "read_only": True}}],
+        "containers": [{
+            "image": ingestion_image.ref, # by digest
+            "commands": ["python"],
+            "args": INGEST_ARGS,
+            "resources": {"limits": {"cpu": "2", "memory": "2Gi"}},
+            "envs": env_vars("ingestion", {"DATABASE_URL": database_url.secret_id}),
+            "volume_mounts": [{"name": "bundles", "mount_path": "/app/data/raw"}],
+        }],
+    }},
+    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, *bucket_access]),
+)

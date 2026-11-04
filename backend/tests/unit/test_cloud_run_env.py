@@ -1,7 +1,7 @@
-"""deploy/*.env.yaml must pass the same start-up checks as the deployed containers.
+"""infra/env/*.yaml must pass the same start-up checks as the containers on Cloud Run.
 
 A missing or invalid setting there stops app or the ingestion job on Cloud Run, so these
-tests catch it before a deploy.
+tests catch it before `pulumi up`.
 """
 from pathlib import Path
 
@@ -10,30 +10,30 @@ import yaml
 from application.rag_config import RAGSettings
 from application.settings import INGESTION_ENV, check_api_env, require_env
 
-DEPLOY_DIR = Path(__file__).resolve().parents[3] / "deploy"
+ENV_DIR = Path(__file__).resolve().parents[3] / "infra" / "env"
 
-# What deploy.sh adds to the files: FHIR_SERVER_URL from the infra stack, secrets from Secret Manager
-ADDED_BY_DEPLOY = {
+# What infra/cloud_run.py adds to the files: HAPI's URL, and the secrets from Secret Manager
+ADDED_BY_CLOUD_RUN = {
     "FHIR_SERVER_URL": "http://10.10.0.2:8080/fhir",
     "DATABASE_URL": "postgresql://ehr_app:password@10.20.0.3:5432/ehr_db",
 }
 
 
 def load(name: str) -> dict[str, str]:
-    values = yaml.safe_load((DEPLOY_DIR / f"{name}.env.yaml").read_text())
-    assert all(isinstance(value, str) for value in values.values()), "gcloud needs quoted values"
+    values = yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text())
+    assert all(isinstance(value, str) for value in values.values()), "Cloud Run needs quoted values"
     return values
 
 
 def test_app_settings_pass_the_start_up_check() -> None:
     # The infra stack generates a 64-character session secret
-    env = {**load("app"), **ADDED_BY_DEPLOY, "GEMINI_API_KEY": "key", "SESSION_SECRET": "s" * 64}
+    env = {**load("app"), **ADDED_BY_CLOUD_RUN, "GEMINI_API_KEY": "key", "SESSION_SECRET": "s" * 64}
     check_api_env(env)
     RAGSettings.from_env(env)
 
 
 def test_ingestion_settings_pass_the_start_up_check() -> None:
-    require_env(INGESTION_ENV, {**load("ingestion"), **ADDED_BY_DEPLOY})
+    require_env(INGESTION_ENV, {**load("ingestion"), **ADDED_BY_CLOUD_RUN})
 
 
 def test_app_and_ingestion_use_the_model_in_the_image() -> None:

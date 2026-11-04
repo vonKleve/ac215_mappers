@@ -1,57 +1,100 @@
 # Infrastructure
 
-A Pulumi program (Python, run with uv) for MAP's long-lived GCP resources in project
-`ac215-map`, region `us-east1`. The stack is `dev`, its state is in `gs://ac215-map-pulumi`, and
-its secrets are encrypted with the KMS key `pulumi/state`. The Cloud Run service and job are not
-here: [`../deploy.sh`](../deploy.sh) deploys them, using this stack's outputs.
+A Pulumi program (Python, run with uv) for all of MAP on Google Cloud, in project `ac215-map`,
+region `us-east1`. `pulumi up` creates or updates everything:
 
-## What it creates
+- the network, Cloud SQL and the HAPI VM
+- the secrets
+- the images, which it builds and pushes
+- the `app` service and the `ingestion` job on Cloud Run
 
-- `__main__.py`:
-  - **Network:** the VPC `map-vpc` and its subnet `10.10.0.0/24`. Firewall rules allow port
-    8080 to HAPI from the subnet, and SSH from IAP.
-  - **Cloud SQL:** PostgreSQL 18 with a private IP only, holding `hapi_db` and `ehr_db`.
-  - **Secrets:** the database passwords, in Secret Manager as `hapi-db-password` and
-    `database-url`, and the key that signs login tokens, as `session-secret`.
-  - **Storage:** the Artifact Registry repository `map`, and the buckets
-    `ac215-map-data-bundles` and `ac215-map-pipeline-artifacts`.
-  - **Access:** one service account each for the app, the ingestion job, the pipeline and the
-    HAPI VM, with only the access each one needs.
-- `hapi_vm.py`: the VM `hapi` (e2-medium, no public IP). It runs the HAPI container with the same
-  settings as `compose.yaml`.
+The stack is `dev`. Its state is in `gs://ac215-map-pulumi`, and its secrets are encrypted with
+the KMS key `pulumi/state`.
 
-`pulumi stack output` lists what `deploy.sh` reads: the registry, network, subnet, service
-accounts, the bundles bucket and `fhir_server_url`.
+## The modules
+
+Each module creates its part when `__main__.py` imports it:
+
+| Module | What it creates |
+| --- | --- |
+| `config.py` | Nothing: it reads the stack's settings (`Pulumi.dev.yaml`) |
+| `apis.py` | The Google APIs to enable |
+| `network.py` | The VPC `map-vpc`, the subnet `10.10.0.0/24`, the peering for Cloud SQL, and two firewall rules: 8080 to HAPI from the subnet, and SSH from IAP |
+| `database.py` | Cloud SQL (PostgreSQL 18, private IP only) with `hapi_db` and `ehr_db`, and their users |
+| `secret_store.py` | The secrets `hapi-db-password`, `database-url` and `session-secret`, all generated |
+| `storage.py` | The Artifact Registry repository `map`, and the buckets `ac215-map-data-bundles` and `ac215-map-pipeline-artifacts` |
+| `service_accounts.py` | One service account each for app, the ingestion job, the pipeline and the HAPI VM, and everything each one may read |
+| `images.py` | The `app`, `ingestion` and `hapi` images, built for amd64 and pushed |
+| `hapi_vm.py` | The VM `hapi` (e2-medium, no public IP), which runs HAPI with the same settings as `compose.yaml` |
+| `cloud_run.py` | The `app` service (IAM only) and the `ingestion` job, with their environment from `env/*.yaml` |
 
 ## Made by hand, once
 
-- The project, billing, the state bucket, the KMS key, and the `gemini-api-key` secret.
-- The HAPI image in the registry. The VM can't reach Docker Hub, so copy it before the first
-  `pulumi up`:
-
-  ```bash
-  gcloud auth configure-docker us-east1-docker.pkg.dev
-  docker buildx imagetools create --tag us-east1-docker.pkg.dev/ac215-map/map/hapi:v8.12.0-1 \
-    docker.io/hapiproject/hapi:v8.12.0-1
-  ```
+- the project and its billing
+- the state bucket and the KMS key
+- the `gemini-api-key` secret
 
 ## Set up a laptop
 
+You need gcloud, Pulumi, uv, and a running Docker with a few GB free, because Pulumi builds the
+images locally.
+
 ```bash
-gcloud auth application-default login
+gcloud auth login
+gcloud auth application-default login                 # Pulumi uses these credentials
 gcloud auth application-default set-quota-project ac215-map
 cd infra
 pulumi login gs://ac215-map-pulumi
-pulumi install                # creates infra/.venv
+pulumi install                                        # creates infra/.venv
 pulumi stack select dev
-pulumi preview                # should show no changes
 ```
 
-## Change the infrastructure
+## Deploy
 
-Edit the code, run `pulumi preview`, read it, then run `pulumi up`. Two settings are optional:
-`pulumi config set hapiMachineType <type>` (default `e2-medium`) and `pulumi config set zone <zone>`
-(default `us-east1-b`).
+```bash
+pulumi preview      # builds the images (pushes nothing) and lists the changes
+pulumi up
+```
+
+How redeploys behave:
+
+- **An image is rebuilt only when its build context changes.** The context is the repo, minus `.dockerignore`.
+- **Cloud Run runs each image by digest.** So a new revision starts only when the image changes.
+- **`pulumi stack history` shows which commit each update deployed.**
+
+## Load the data
+
+`pulumi up` defines the ingestion job but doesn't run it:
+
+```bash
+gcloud storage rsync -r ../data/raw/synthea-boston-v2 gs://ac215-map-data-bundles/synthea-boston-v2
+gcloud run jobs execute ingestion --region us-east1 --wait
+```
+
+## Call the API
+
+`app` is IAM only: a caller needs the `roles/run.invoker` role and a Google identity token.
+Project Owners have it. To grant it to others:
+
+```bash
+pulumi config set --path 'appInvokers[0]' user:someone@example.edu
+pulumi up
+```
+
+Then call it:
+
+```bash
+URL=$(pulumi stack output app_url)
+curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/health
+```
+
+## Settings
+
+| Setting | Default | What it changes |
+| --- | --- | --- |
+| `appInvokers` | none | The members who may call `app`, besides project Owners |
+| `hapiMachineType` | `e2-medium` | The HAPI VM's machine type |
+| `zone` | `us-east1-b` | The HAPI VM's zone |
 
 To check that HAPI answers, open a shell on the VM through IAP, then run curl on the VM:
 
@@ -63,8 +106,11 @@ curl -s localhost:8080/fhir/metadata | head -c 200     # on the VM
 ## Watch out
 
 - **Cloud SQL has deletion protection at two levels:** `deletion_protection` (Pulumi) and
-  `deletion_protection_enabled` (GCP). `pulumi destroy` fails until both are off.
-- **The startup script runs only at boot.** If you change it, `pulumi up` updates the VM in place,
-  so reboot the VM to apply it.
+  `deletion_protection_enabled` (GCP). `pulumi destroy` fails until both are off. The Cloud Run
+  service and job have no protection, because they hold no data.
+- **The startup script runs only at boot.** If you change it, `pulumi up` updates the VM in
+  place, so reboot the VM to apply it.
 - **The boot disk is ignored for changes.** A newer Container-Optimized OS image doesn't rebuild
   the VM.
+- **The VM pulls HAPI's image only at boot,** from the copy in Artifact Registry
+  (`hapi/Dockerfile`), because it can't reach Docker Hub.

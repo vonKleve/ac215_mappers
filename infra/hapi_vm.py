@@ -1,10 +1,13 @@
-"""The HAPI FHIR server: a VM with no public IP that runs the same image as Compose.
-
-__main__.py calls create_hapi_vm() with the subnet, the database IP, the password secret and
-the service account it creates.
-"""
+"""The HAPI FHIR server: a VM with no public IP that runs the same image as Compose."""
 import pulumi
 import pulumi_gcp as gcp
+
+from config import hapi_machine_type, zone
+from database import database
+from images import hapi_image, hapi_image_name
+from network import HAPI_TAG, subnet
+from secret_store import hapi_db_password
+from service_accounts import hapi_sa
 
 # Runs at every boot. Container-Optimized OS has no gcloud, so the script calls the Google
 # APIs with the VM's own token from the metadata server. It retries, because new IAM grants
@@ -45,34 +48,28 @@ rm -f /run/hapi.env
 """
 
 
-def get_create_hapi_vm(*, project: str, region: str, network_tag: str, subnet_id: pulumi.Input[str],
-                   service_account_email: pulumi.Input[str], db_ip: pulumi.Input[str],
-                   db_password_secret: pulumi.Input[str]) -> gcp.compute.Instance:
-    config = pulumi.Config()
-    # e2-medium (4 GB): loading the largest patient bundle needs more than e2-small's 2 GB
-    machine_type = config.get("hapiMachineType") or "e2-medium"
-    zone = config.get("zone") or f"{region}-b"
-    image = f"{region}-docker.pkg.dev/{project}/map/hapi:v8.12.0-1"   # copied from Docker Hub by hand
+hapi_vm = gcp.compute.Instance(
+    "hapi",
+    name="hapi",
+    machine_type=hapi_machine_type,
+    zone=zone,
+    tags=[HAPI_TAG],
+    boot_disk=gcp.compute.InstanceBootDiskArgs(
+        initialize_params=gcp.compute.InstanceBootDiskInitializeParamsArgs(image="cos-cloud/cos-stable")),
+    # No access_configs: the VM gets no public IP
+    network_interfaces=[gcp.compute.InstanceNetworkInterfaceArgs(subnetwork=subnet.id)],
+    service_account=gcp.compute.InstanceServiceAccountArgs(email=hapi_sa.email, scopes=["cloud-platform"]),
+    metadata={
+        "startup-script": STARTUP_SCRIPT,       # changing it updates the VM in place; reboot to rerun
+        "google-logging-enabled": "true",       # container output goes to Cloud Logging
+        "db-ip": database.private_ip_address,
+        "hapi-image": hapi_image_name,          # pulled at boot, so pushed first
+        "db-password-secret": hapi_db_password.id,
+    },
+    allow_stopping_for_update=True,   # lets Pulumi stop the VM to change its machine type
+    # cos-stable is an image family: a newer image must not make Pulumi rebuild the VM
+    opts=pulumi.ResourceOptions(ignore_changes=["bootDisk"], depends_on=[hapi_image]),
+)
 
-    return gcp.compute.Instance(
-        "hapi",
-        name="hapi",
-        machine_type=machine_type,
-        zone=zone,
-        tags=[network_tag],
-        boot_disk=gcp.compute.InstanceBootDiskArgs(
-            initialize_params=gcp.compute.InstanceBootDiskInitializeParamsArgs(image="cos-cloud/cos-stable")),
-        # No access_configs: the VM gets no public IP
-        network_interfaces=[gcp.compute.InstanceNetworkInterfaceArgs(subnetwork=subnet_id)],
-        service_account=gcp.compute.InstanceServiceAccountArgs(email=service_account_email, scopes=["cloud-platform"]),
-        metadata={
-            "startup-script": STARTUP_SCRIPT,       # changing it updates the VM in place; reboot to rerun
-            "google-logging-enabled": "true",       # container output goes to Cloud Logging
-            "db-ip": db_ip,
-            "hapi-image": image,
-            "db-password-secret": db_password_secret,
-        },
-        allow_stopping_for_update=True,   # lets Pulumi stop the VM to change its machine type
-        # cos-stable is an image family: a newer image must not make Pulumi rebuild the VM
-        opts=pulumi.ResourceOptions(ignore_changes=["bootDisk"]),
-    )
+# What app and the ingestion job call: HAPI on the VM's private IP
+fhir_server_url = hapi_vm.network_interfaces.apply(lambda nics: f"http://{nics[0].network_ip}:8080/fhir")
