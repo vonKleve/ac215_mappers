@@ -1303,6 +1303,7 @@ dev = [
     { name = "httpx2" },
     { name = "import-linter" },
     { name = "pytest" },
+    { name = "pyyaml" },
 ]
 ingestion = [
     { name = "boto3" },
@@ -1329,6 +1330,7 @@ dev = [
     { name = "httpx2", specifier = ">=0.1" },
     { name = "import-linter", specifier = ">=2.15" },
     { name = "pytest", specifier = ">=8.3" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
 ]
 ingestion = [{ name = "boto3", specifier = ">=1.35" }]
 

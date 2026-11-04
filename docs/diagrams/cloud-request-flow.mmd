@@ -1,0 +1,30 @@
+%% Cloud request flow: log in, then one question, on Cloud Run (cloud-deployment)
+%%{init: {"sequence": {"mirrorActors": false}}}%%
+sequenceDiagram
+  participant C as Caller<br/>(laptop)
+  participant FE as Cloud Run<br/>front end
+  participant APP as app<br/>(Cloud Run)
+  participant G as Gemini API
+  participant SQL as Cloud SQL<br/>ehr_db
+  participant H as HAPI VM
+
+  Note over C,H: Log in, once
+  C->>FE: POST /api/v1/auth/login (identity token)
+  FE->>APP: invoker role OK
+  APP->>H: GET Patient by ID
+  H-->>APP: Patient, or 404
+  APP-->>C: session JWT, valid 8 h
+
+  Note over C,H: Ask a question, every message
+  C->>FE: POST /api/v1/me/ask (identity token + X-MAP-Session)
+  FE->>APP: invoker role OK
+  APP->>APP: check the JWT, patient = sub
+  APP->>G: question + history
+  G-->>APP: tool calls
+  APP->>SQL: vector search, this patient only
+  SQL-->>APP: top chunks
+  APP->>H: FHIR search, patient set by app
+  H-->>APP: FHIR Bundle
+  APP->>G: tool results
+  G-->>APP: answer with citations
+  APP-->>C: the answer

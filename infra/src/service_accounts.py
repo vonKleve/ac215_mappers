@@ -1,0 +1,55 @@
+"""One service account per workload, and everything each one may read or do. Nothing else is
+granted, so this file is the whole access list."""
+import pulumi_gcp as gcp
+
+from apis import after_apis
+from config import project, region
+from secret_store import GEMINI_KEY, database_url, hapi_db_password, session_secret
+from storage import data_bucket, image_registry, pipeline_bucket
+
+def get_create_service_account(account_id: str, description: str) -> gcp.serviceaccount.Account:
+    return gcp.serviceaccount.Account(
+        resource_name=account_id,
+        account_id=account_id,
+        display_name=description,
+        opts=after_apis
+    )
+
+app_sa = get_create_service_account("map-app", "MAP API on Cloud Run")
+ingestion_sa = get_create_service_account("map-ingestion", "MAP ingestion job")
+pipeline_sa = get_create_service_account("map-pipeline", "MAP Vertex AI pipeline")
+hapi_sa = get_create_service_account("map-hapi-vm", "MAP HAPI VM")
+
+# grant secret access right in IAM; Cloud Run reads the secrets as it starts a container, so
+# app and the job wait for these grants
+secret_access = [
+    gcp.secretmanager.SecretIamMember(
+        name, secret_id=secret_id, role="roles/secretmanager.secretAccessor", member=account.member
+    )
+    for name, secret_id, account in [
+        ("app-reads-database-url", database_url.id, app_sa),
+        ("app-reads-gemini-key", GEMINI_KEY, app_sa),
+        ("app-reads-session-secret", session_secret.id, app_sa),
+        ("ingestion-reads-database-url", database_url.id, ingestion_sa),
+        ("hapi-reads-db-password", hapi_db_password.id, hapi_sa)
+    ]
+]
+
+# grant access to bucket
+bucket_access = [
+    gcp.storage.BucketIAMMember(name, bucket=target.name, role=role, member=account.member)
+    for name, target, role, account in [
+        ("ingestion-reads-bundles", data_bucket, "roles/storage.objectViewer", ingestion_sa),
+        ("pipeline-reads-bundles", data_bucket, "roles/storage.objectViewer", pipeline_sa),
+        ("pipeline-wrties-artifacts", pipeline_bucket, "roles/storage.objectAdmin", pipeline_sa)
+    ]
+]
+
+# hapi writes logs and pulls the image
+gcp.projects.IAMMember("hapi-writes-logs", project=project, role="roles/logging.logWriter", member=hapi_sa.member)
+gcp.artifactregistry.RepositoryIamMember(
+    "hapi-pulls-images", repository=image_registry.name, location=region,
+    role="roles/artifactregistry.reader", member=hapi_sa.member
+)
+
+gcp.projects.IAMMember("pipeline-runs-vertex", project=project, role="roles/aiplatform.user", member=pipeline_sa.member)
