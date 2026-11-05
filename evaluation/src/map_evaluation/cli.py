@@ -29,6 +29,7 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(f"no {args.split} questions in {args.questions}")
 
     client = SearchClient(args.base_url, id_token=os.environ.get("EVAL_ID_TOKEN"))
+    client.login(questions[0].patient_id)
     # The first search loads the embedding model, which would distort the timings
     warm_up = client.search(questions[0].question, questions[0].patient_id, args.k)
     results = evaluate(questions, search=client.search, k=args.k)

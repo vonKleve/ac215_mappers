@@ -43,7 +43,9 @@ any tuning or training.
 
 ## Run
 
-With the backend up (its `/api/v1/rag/search`). Dev questions by default; `--split test` is for the end.
+With the backend and HAPI up. `/api/v1/rag/search` serves admins only, so the CLI first logs in as an admin
+(`POST /api/v1/auth/login`, no password) with the first question's patient. Dev questions by default;
+`--split test` is for the end.
 
 ```bash
 uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --out results.json

@@ -162,6 +162,33 @@ def test_client_sends_the_id_token_only_when_given_one() -> None:
     assert seen == ["Bearer token", None]
 
 
+def test_client_logs_in_as_admin_and_sends_the_session_on_each_search() -> None:
+    calls: list[tuple[str, object, str | None]] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append((request.url.path, json.loads(request.content), request.headers.get("X-MAP-Session")))
+        if request.url.path == "/api/v1/auth/login":
+            return httpx.Response(200, json={"token": "session-token"})
+        return httpx.Response(200, json=response([]).model_dump())
+
+    client = SearchClient("http://backend", transport=httpx.MockTransport(handle))
+    client.login("patient-a")
+    client.search("LDL?", "patient-b", 8)
+
+    assert calls == [
+        ("/api/v1/auth/login", {"role": "admin", "patient_id": "patient-a"}, None),
+        ("/api/v1/rag/search", {"prompt": "LDL?", "patient_id": "patient-b", "top_k": 8}, "session-token"),
+    ]
+
+
+def test_client_raises_when_the_login_fails() -> None:
+    def handle(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"detail": "No such patient."})
+
+    with pytest.raises(httpx.HTTPStatusError):
+        SearchClient("http://backend", transport=httpx.MockTransport(handle)).login("nobody")
+
+
 def test_client_raises_when_the_backend_fails() -> None:
     transport, _ = backend_transport(status_code=503)
 

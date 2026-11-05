@@ -1,4 +1,8 @@
-"""The backend's POST /api/v1/rag/search, over HTTP. Only the response fields evaluation reads."""
+"""The backend's POST /api/v1/rag/search, over HTTP. Only the response fields evaluation reads.
+
+/rag/search serves admin sessions only, so the client logs in as an admin first. An admin
+session names one patient, but the search takes the patient from each request.
+"""
 import httpx
 from pydantic import BaseModel, Field
 
@@ -29,6 +33,12 @@ class SearchClient:
         # Cloud Run rejects unauthenticated calls; a local backend needs no token
         headers = {"Authorization": f"Bearer {id_token}"} if id_token else None
         self._http = httpx.Client(base_url=base_url, headers=headers, timeout=60.0, transport=transport)
+
+    def login(self, patient_id: str) -> None:
+        """Sign in as an admin (no password; the patient must exist in HAPI). The token lasts 8 hours."""
+        response = self._http.post("/api/v1/auth/login", json={"role": "admin", "patient_id": patient_id})
+        response.raise_for_status()
+        self._http.headers["X-MAP-Session"] = response.json()["token"]
 
     def search(self, question: str, patient_id: str, k: int) -> SearchResponse:
         response = self._http.post("/api/v1/rag/search",
