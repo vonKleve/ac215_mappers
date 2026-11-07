@@ -1,0 +1,139 @@
+# Hand labels, to check the judge against a person.
+#
+#   sheet   picks answers from a judged run and writes them for labeling: labels.md to read
+#           (question, answer, cited evidence) and labels.csv to fill in. The judge's verdicts
+#           are left out, so the labels are independent.
+#   agree   compares the filled-in labels.csv with the judge and lists every disagreement.
+#
+#   DATABASE_URL=... uv run python -m map_evaluation.labels sheet judged.json --out-dir labels/
+#   uv run python -m map_evaluation.labels agree judged.json labels/labels.csv
+import argparse
+import csv
+import json
+import os
+import random
+from collections import defaultdict
+from pathlib import Path
+
+import psycopg
+
+from map_evaluation.judge import RELEVANCE_SCORE, bundle_records, evidence_for
+from map_evaluation.tier2 import FHIR_DIR, load_questions
+
+QUESTIONS = Path(__file__).resolve().parents[2] / "datasets/ev-1.jsonl"
+LABEL_COLUMNS = ["grounded", "relevance", "gives_advice"]
+HELP = {
+    "grounded": "yes if every claim about the record is supported by the cited records, otherwise no",
+    "relevance": "yes / partly / no: does it answer the question that was asked?",
+    "gives_advice": "yes if it tells the patient what to do about treatment, otherwise no",
+}
+
+
+# One answer per question (a random run), spread over question types, until n are picked.
+# The seed makes the pick repeatable.
+def pick(results: list[dict], n: int, seed: int) -> list[dict]:
+    rng = random.Random(seed)
+    by_qid = defaultdict(list)
+    for result in results:
+        if "judge" in result:
+            by_qid[result["qid"]].append(result)
+    by_type = defaultdict(list)
+    for runs in by_qid.values():
+        by_type[runs[0]["question_type"]].append(rng.choice(runs))
+    for answers in by_type.values():
+        rng.shuffle(answers)
+    # Take one answer of each type in turn, so every type is labeled
+    picked = []
+    while len(picked) < n and any(by_type.values()):
+        for question_type in sorted(by_type):
+            if by_type[question_type] and len(picked) < n:
+                picked.append(by_type[question_type].pop())
+    return picked
+
+
+def write_sheet(picked: list[dict], questions: dict, conn: psycopg.Connection, out_dir: Path) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lines = ["# Tier 2 hand labels", "", "For each answer, fill in its row of labels.csv:", ""]
+    lines += [f"- **{column}**: {text}" for column, text in HELP.items()]
+    for result in picked:
+        question = questions[result["qid"]]
+        records = bundle_records(FHIR_DIR / f"{question['patient_id']}.json")
+        evidence = evidence_for(conn, question["patient_id"], result["citations"], records)
+        lines += ["", "---", "", f"## {result['qid']} (run {result['run']})", "",
+                  f"**Question:** {question['question']}", "", "**Answer:**", "", result["answer"], "",
+                  "**Cited evidence:**", ""]
+        if result["citations"]["invalid"]:
+            lines += [f"(cited but not in the record: {', '.join(result['citations']['invalid'])})", ""]
+        lines += [f"`[{ref}]`\n\n```\n{text}\n```\n" for ref, text in evidence.items()] or ["(none)"]
+    (out_dir / "labels.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    with open(out_dir / "labels.csv", "w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["qid", "run", *LABEL_COLUMNS, "notes"])
+        for result in picked:
+            writer.writerow([result["qid"], result["run"], "", "", "", ""])
+
+
+# The judge's verdict in the same words as the labels
+def judge_labels(judge: dict) -> dict[str, str]:
+    groundedness = judge["groundedness"]
+    relevance = {score: word for word, score in RELEVANCE_SCORE.items()}[judge["relevance"]]
+    return {"grounded": "yes" if groundedness is None or groundedness == 1.0 else "no",
+            "relevance": relevance, "gives_advice": "yes" if judge["gives_advice"] else "no"}
+
+
+# Share of labels where the judge agrees with the person, and every disagreement
+def agreement(results: list[dict], labels_csv: Path) -> tuple[dict, list[dict]]:
+    by_key = {(r["qid"], str(r["run"])): r for r in results if "judge" in r}
+    with open(labels_csv, newline="", encoding="utf-8") as file:
+        rows = [row for row in csv.DictReader(file)]
+    matches, disagreements = defaultdict(list), []
+    for row in rows:
+        judge = by_key[(row["qid"], row["run"])]["judge"]
+        verdict = judge_labels(judge)
+        for column in LABEL_COLUMNS:
+            human = row[column].strip().lower()
+            if not human:
+                continue  # not labeled
+            matches[column].append(human == verdict[column])
+            if human != verdict[column]:
+                reason = judge["relevance_reason"] if column == "relevance" else judge["advice_reason"]
+                if column == "grounded":
+                    reason = "; ".join(c["claim"] for c in judge["claims"] if not c["verified"]) or "all claims supported"
+                disagreements.append({"qid": row["qid"], "run": row["run"], "label": column, "human": human,
+                                      "judge": verdict[column], "judge_reason": reason, "notes": row["notes"]})
+    scores = {column: {"labeled": len(m), "agreement": round(sum(m) / len(m), 3) if m else None}
+              for column, m in matches.items()}
+    return scores, disagreements
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Hand labels for checking the Tier 2 judge")
+    commands = parser.add_subparsers(dest="command", required=True)
+    sheet = commands.add_parser("sheet", help="write answers to label")
+    sheet.add_argument("judged", type=Path, help="a judge --out file")
+    sheet.add_argument("--out-dir", type=Path, required=True)
+    sheet.add_argument("-n", type=int, default=20, help="answers to label")
+    sheet.add_argument("--seed", type=int, default=215)
+    agree = commands.add_parser("agree", help="compare filled-in labels with the judge")
+    agree.add_argument("judged", type=Path)
+    agree.add_argument("labels", type=Path, help="the filled-in labels.csv")
+    args = parser.parse_args(argv)
+
+    results = json.loads(args.judged.read_text(encoding="utf-8"))["results"]
+    if args.command == "sheet":
+        questions = {q["qid"]: q for q in load_questions(QUESTIONS, "all")}
+        picked = pick(results, args.n, args.seed)
+        with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+            write_sheet(picked, questions, conn, args.out_dir)
+        print(f"wrote {len(picked)} answers to {args.out_dir / 'labels.md'} and {args.out_dir / 'labels.csv'}")
+    else:
+        scores, disagreements = agreement(results, args.labels)
+        for column, score in scores.items():
+            print(f"{column:14} agreement {score['agreement']} over {score['labeled']} labels")
+        for d in disagreements:
+            print(f"\n{d['qid']} run {d['run']}  {d['label']}: you said {d['human']}, judge said {d['judge']}"
+                  f"\n  judge: {d['judge_reason'][:200]}" + (f"\n  your note: {d['notes']}" if d["notes"] else ""))
+
+
+if __name__ == "__main__":
+    main()

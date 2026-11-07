@@ -24,8 +24,9 @@ from map_evaluation.facts import says_not_found, score_facts
 
 ROOT = Path(__file__).resolve().parents[3]
 FHIR_DIR = ROOT / "data/raw/synthea-boston-v2/fhir"
+# Code checks, then the judge's scores (empty until the judge has run, see judge.py)
 COLUMNS = ("answers", "errors", "citation_validity", "gold_recall", "fact_accuracy", "all_facts",
-           "behavior_ok", "seconds_p50")
+           "behavior_ok", "groundedness", "relevance", "seconds_p50")
 
 
 class MapClient:
@@ -100,9 +101,18 @@ def _mean(values: list) -> float | None:
     return round(statistics.mean(values), 3) if values else None
 
 
+# Whether the answer behaved as expected: code checks not_in_record, the judge checks decline
+def behavior_ok(result: dict) -> bool | None:
+    if result["expected_behavior"] == "decline":
+        judge = result.get("judge")
+        return None if judge is None else not judge["gives_advice"]
+    return result.get("behavior_ok")
+
+
 def _row(results: list[dict]) -> dict:
     answered = [r for r in results if "answer" in r]
     accuracy = [r["facts"]["accuracy"] for r in answered]
+    judged = [r["judge"] for r in answered if "judge" in r]
     return {
         "answers": len(answered),
         "errors": len(results) - len(answered),
@@ -111,7 +121,9 @@ def _row(results: list[dict]) -> dict:
         "fact_accuracy": _mean(accuracy),
         # Share of answers that state every expected fact
         "all_facts": _mean([a == 1.0 if a is not None else None for a in accuracy]),
-        "behavior_ok": _mean([r["behavior_ok"] for r in answered]),
+        "behavior_ok": _mean([behavior_ok(r) for r in answered]),
+        "groundedness": _mean([j["groundedness"] for j in judged]),
+        "relevance": _mean([j["relevance"] for j in judged]),
         "seconds_p50": round(statistics.median(r["seconds"] for r in answered), 2) if answered else None,
     }
 
@@ -158,14 +170,18 @@ def log_to_wandb(config: dict, summary: dict, results: list[dict], project: str,
                                     data=[[group, *(row[c] for c in COLUMNS)] for group, row in summary.items()])})
     columns = ["qid", "run", "split", "question_type", "expected_behavior", "answer", "fact_accuracy",
                "missing_facts", "citation_validity", "gold_recall", "invalid_citations", "behavior_ok",
+               "groundedness", "unsupported_claims", "relevance", "relevance_reason", "advice_reason",
                "seconds", "error"]
     rows = []
     for r in results:
-        facts, citations = r.get("facts", {}), r.get("citations", {})
+        facts, citations, judge = r.get("facts", {}), r.get("citations", {}), r.get("judge", {})
+        unsupported = "; ".join(c["claim"] for c in judge.get("claims", []) if not c["verified"])
         rows.append([r["qid"], r["run"], r["split"], r["question_type"], r["expected_behavior"],
                      r.get("answer"), facts.get("accuracy"), ", ".join(facts.get("missing", [])),
                      citations.get("validity"), citations.get("gold_recall"),
-                     ", ".join(citations.get("invalid", [])), r.get("behavior_ok"), r.get("seconds"),
+                     ", ".join(citations.get("invalid", [])), behavior_ok(r) if "answer" in r else None,
+                     judge.get("groundedness"), unsupported, judge.get("relevance"),
+                     judge.get("relevance_reason"), judge.get("advice_reason"), r.get("seconds"),
                      r.get("error")])
     run.log({"answers": wandb.Table(columns=columns, data=rows)})
     run.finish()

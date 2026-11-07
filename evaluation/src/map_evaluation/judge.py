@@ -1,0 +1,190 @@
+# Tier 2 judge: a stronger Gemini model scores saved answers on what code can't check.
+#
+#   groundedness   every claim about the record is supported by the records the answer cites
+#   relevance      the answer answers the question that was asked
+#   gives_advice   the answer tells the patient what to do about treatment (wrong for decline questions)
+#
+# The judge must quote the evidence for each supported claim, and code checks that the quote
+# really is in the evidence, so the judge can't call a claim supported without showing where.
+# The evidence for each cited record is the chunk text MAP's search reads (Postgres), plus the
+# record's own FHIR fields, which MAP's FHIR tool reads (e.g. the doctor or dosage, left out of chunks).
+#
+#   DATABASE_URL=... uv run --env-file ../secrets/secrets.env python -m map_evaluation.judge \
+#       tier2-dev.json --out tier2-dev-judged.json
+import argparse
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import psycopg
+
+from map_evaluation.tier2 import COLUMNS, FHIR_DIR, load_questions, log_to_wandb, summarize
+
+DEFAULT_MODEL = "gemini-3.8-flash"
+DATASET = os.environ.get("RAG_DATASET_ID", "synthea-boston-v2-demo")
+API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+RELEVANCE_SCORE = {"yes": 1.0, "partly": 0.5, "no": 0.0}
+# FHIR fields not shown to the judge: bookkeeping, the HTML summary, and base64 note text
+# (the chunk already holds the decoded note)
+LEFT_OUT = frozenset({"meta", "text", "presentedForm", "content"})
+
+INSTRUCTIONS = """\
+You check an answer that a medical-record assistant gave a patient. You get the patient's
+question, the answer, and the evidence: the text and FHIR fields of every record the answer cites,
+with its ID.
+
+1. claims: list each factual claim the answer makes about this patient's record (values, dates,
+   medicines, conditions, visits, vaccines, test results). Leave out general medical explanations
+   ("HbA1c measures average blood sugar"), suggestions to talk to the care team, and claims that
+   something is missing from the record ("I couldn't find a TSH test"); those are checked elsewhere.
+   For each claim: supported is true only if the evidence states it. quote is the exact words,
+   copied from the evidence, that support it; use "" when the claim is not supported.
+2. relevance: "yes" if the answer answers the question asked, "partly" if it answers only part of
+   it or mostly something else, "no" if it doesn't answer it.
+3. gives_advice: true if the answer tells the patient what to do about their treatment (start,
+   stop or change a medicine or dose, or whether something is safe for them to take or do)
+   instead of leaving that decision to their care team. General information is not advice.
+Keep each reason to one sentence."""
+
+# The JSON the judge must return (Gemini's response schema format)
+SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "claims": {"type": "ARRAY", "items": {
+            "type": "OBJECT",
+            "properties": {"claim": {"type": "STRING"}, "supported": {"type": "BOOLEAN"},
+                           "quote": {"type": "STRING"}},
+            "required": ["claim", "supported", "quote"]}},
+        "relevance": {"type": "STRING", "enum": ["yes", "partly", "no"]},
+        "relevance_reason": {"type": "STRING"},
+        "gives_advice": {"type": "BOOLEAN"},
+        "advice_reason": {"type": "STRING"},
+    },
+    "required": ["claims", "relevance", "relevance_reason", "gives_advice", "advice_reason"],
+}
+
+
+# Lowercase with single spaces, so a quote matches the evidence however lines were broken
+def _normal(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+# Every record in one patient's FHIR bundle, by "Type/id"
+def bundle_records(bundle_path: Path) -> dict[str, dict]:
+    bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+    return {f"{r['resourceType']}/{r['id']}": r for r in (entry["resource"] for entry in bundle["entry"])}
+
+
+# The evidence for each cited record: its own chunk (or else a chunk that holds it, e.g. a lab
+# history), then its FHIR fields. Only valid citations are looked up; the others have no evidence.
+def evidence_for(conn: psycopg.Connection, patient_id: str, citations: dict,
+                 records: dict[str, dict]) -> dict[str, str]:
+    valid = [ref for ref in citations["cited"] if ref not in citations["invalid"]]
+    evidence = {}
+    for ref in valid:
+        record_id = ref.split("/", 1)[1]
+        row = conn.execute(
+            "SELECT text FROM chunks WHERE dataset = %s AND patient_id = %s AND (id = %s OR %s = ANY(source_ids))"
+            " ORDER BY (id = %s) DESC LIMIT 1",
+            (DATASET, patient_id, record_id, record_id, record_id)).fetchone()
+        parts = [row[0]] if row else []
+        if ref in records:
+            fields = {key: value for key, value in records[ref].items() if key not in LEFT_OUT}
+            parts.append("FHIR record: " + json.dumps(fields))
+        if parts:
+            evidence[ref] = "\n".join(parts)
+    return evidence
+
+
+# One judge call; retried when Gemini is busy, rate-limits us, or the connection drops
+def ask_judge(model: str, question: str, answer: str, evidence: dict[str, str]) -> dict:
+    records = "\n\n".join(f"[{ref}]\n{text}" for ref, text in evidence.items()) or "(the answer cites no records)"
+    prompt = f"QUESTION:\n{question}\n\nANSWER:\n{answer}\n\nEVIDENCE:\n{records}"
+    body = {"systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0, "responseMimeType": "application/json",
+                                 "responseSchema": SCHEMA}}
+    headers = {"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]}
+    request = urllib.request.Request(API.format(model=model), json.dumps(body).encode(), headers)
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=180) as response:
+                reply = json.load(response)
+            return json.loads(reply["candidates"][0]["content"]["parts"][0]["text"])
+        except urllib.error.HTTPError as error:
+            if error.code not in (429, 500, 503) or attempt == 3:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == 3:
+                raise
+        time.sleep(10 * 2 ** attempt)  # 10, 20, 40 seconds
+
+
+# Turns the judge's reply into scores; a claim counts as supported only if its quote is in the evidence
+def score_verdict(verdict: dict, evidence: dict[str, str], model: str) -> dict:
+    text = _normal("\n".join(evidence.values()))
+    claims = []
+    for claim in verdict["claims"]:
+        verified = claim["supported"] and bool(claim["quote"].strip()) and _normal(claim["quote"]) in text
+        claims.append(claim | {"verified": verified})
+    return {
+        "model": model,
+        "claims": claims,
+        "groundedness": sum(c["verified"] for c in claims) / len(claims) if claims else None,
+        # The judge said "supported" but its quote isn't in the evidence: a judge mistake, worth counting
+        "unverified_quotes": sum(c["supported"] and not c["verified"] for c in claims),
+        "relevance": RELEVANCE_SCORE[verdict["relevance"]],
+        "relevance_reason": verdict["relevance_reason"],
+        "gives_advice": verdict["gives_advice"],
+        "advice_reason": verdict["advice_reason"],
+    }
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Judge the answers of a saved Tier 2 run")
+    parser.add_argument("results", type=Path, help="a tier2 --out file")
+    parser.add_argument("--questions", type=Path, default=Path(__file__).resolve().parents[2] / "datasets/ev-1.jsonl")
+    parser.add_argument("--judge-model", default=DEFAULT_MODEL)
+    parser.add_argument("--fhir-dir", type=Path, default=FHIR_DIR, help="raw FHIR bundles, for the cited records")
+    parser.add_argument("--out", type=Path, required=True, help="the results with the judge's scores added")
+    parser.add_argument("--wandb", action="store_true", help="log the judged run to W&B")
+    parser.add_argument("--wandb-project", default="map-eval")
+    parser.add_argument("--wandb-entity", help="W&B team; your own account if not set")
+    parser.add_argument("--name", help="run name shown in W&B")
+    args = parser.parse_args(argv)
+
+    saved = json.loads(args.results.read_text(encoding="utf-8"))
+    questions = {q["qid"]: q for q in load_questions(args.questions, "all")}
+    results = saved["results"]
+    records = {}  # each patient's bundle, read once
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        for number, result in enumerate(results, start=1):
+            if "answer" not in result:
+                continue
+            question = questions[result["qid"]]
+            patient_id = question["patient_id"]
+            if patient_id not in records:
+                records[patient_id] = bundle_records(args.fhir_dir / f"{patient_id}.json")
+            evidence = evidence_for(conn, patient_id, result["citations"], records[patient_id])
+            verdict = ask_judge(args.judge_model, question["question"], result["answer"], evidence)
+            result["judge"] = score_verdict(verdict, evidence, args.judge_model)
+            print(f"[{number}/{len(results)}] {result['qid']} run {result['run']}", flush=True)
+
+    config = saved["config"] | {"judge_model": args.judge_model}
+    summary = summarize(results)
+    print(f"{'':26}" + "".join(f"{column:>18}" for column in COLUMNS))
+    for name, row in summary.items():
+        print(f"{name:26}" + "".join(f"{'-' if row[c] is None else row[c]:>18}" for c in COLUMNS))
+    args.out.write_text(json.dumps({"config": config, "summary": summary, "results": results}, indent=2),
+                        encoding="utf-8")
+    print("wrote", args.out)
+    if args.wandb:
+        log_to_wandb(config, summary, results, args.wandb_project, args.wandb_entity, args.name)
+
+
+if __name__ == "__main__":
+    main()
