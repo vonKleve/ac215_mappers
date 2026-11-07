@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -40,3 +42,34 @@ class QuestionScores(BaseModel):
     average_precision: float     # averaged over questions, this is MAP@K
     hit: float
     best_possible_recall: float
+
+
+class EvalQuestion(BaseModel):
+    """One Tier 1 question, as read from the question file (provisional shape until the EV-1 format is agreed).
+
+    question_type  latest_value, trend, current_medicines, current_conditions or event
+    split          dev patients are for tuning; test patients are run once, at the end
+    """
+    model_config = ConfigDict(frozen=True)
+
+    qid: str
+    question: str = Field(min_length=1)
+    question_type: str
+    patient_id: str
+    split: Literal["dev", "test"]
+    gold: RetrievalGold
+
+
+class QuestionResult(BaseModel):
+    """Scores for one question, at the search ("found") and after the context builder ("delivered")."""
+    model_config = ConfigDict(frozen=True)
+
+    qid: str
+    question_type: str
+    split: Literal["dev", "test"]
+    found: QuestionScores
+    delivered: QuestionScores
+    found_chunk_ids: list[str]
+    delivered_chunk_ids: list[str]
+    out_of_scope_chunks: int     # other patient or other dataset; must be 0
+    search_seconds: float

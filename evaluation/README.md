@@ -13,7 +13,11 @@ gold FHIR IDs. Code only, no LLM.
 evaluation/
 ├── src/map_evaluation/
 │   ├── models.py     # RankedChunk (a search result), RetrievalGold (a question's gold IDs), QuestionScores
-│   └── metrics.py    # Recall@K, Precision@K, MRR@K, MAP@K, Hit@K, best possible Recall@K
+│   ├── metrics.py    # Recall@K, Precision@K, MRR@K, MAP@K, Hit@K, best possible Recall@K
+│   ├── client.py     # POST /api/v1/rag/search over HTTP
+│   ├── runner.py     # score each question, found and delivered; summarize
+│   └── cli.py        # run a question file against a running backend
+├── smoke/            # 5 hand-picked questions for one demo patient, not the EV-1 dataset
 └── tests/
 ```
 
@@ -22,6 +26,41 @@ evaluation/
 Recall@K counts gold IDs, so one history chunk can cover a whole trend. The other metrics
 count chunks: a chunk is a hit when it holds at least one gold ID. MAP@K divides by
 min(chunks that hold a gold ID, K).
+
+## Question file
+
+JSONL, one question per line (see `smoke/smoke-demo.v0.jsonl`). Provisional until EV-1 is agreed.
+
+```json
+{"qid": "rosario-latest_value", "question": "What was my last HbA1c?", "question_type": "latest_value",
+ "patient_id": "<FHIR patient ID>", "split": "dev",
+ "gold": {"gold_ids": ["<FHIR ID>"], "gold_chunks": {"<chunk ID>": ["<FHIR ID>"]}}}
+```
+
+`gold_ids` come from a FHIR query, never from chunks. `gold_chunks` lists every chunk of the
+patient that holds a gold ID, from the search index. Split by patient: test patients stay out of
+any tuning or training.
+
+## Run
+
+With the backend and HAPI up. `/api/v1/rag/search` serves admins only, so the CLI first logs in as an admin
+(`POST /api/v1/auth/login`, no password) with the first question's patient. Dev questions by default;
+`--split test` is for the end.
+
+```bash
+uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --out results.json
+```
+
+For the backend on Cloud Run, pass its URL and an identity token (your account needs permission
+to invoke the service):
+
+```bash
+EVAL_ID_TOKEN=$(gcloud auth print-identity-token) uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --base-url <service URL>
+```
+
+The questions are sent to the search as written. In the app, the agent writes its own search text,
+so these numbers measure the search, not the agent's choice of query. Measure against the deployed
+settings: the backend reports its character budget and embedding model, and the run records them.
 
 ## Run the tests
 
