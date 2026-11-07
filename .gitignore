@@ -228,3 +228,6 @@ __marimo__/
 /data/?*/
 
 .DS_STORE
+
+# W&B writes its local run files wherever it is run
+wandb/

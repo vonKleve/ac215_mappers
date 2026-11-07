@@ -2,7 +2,7 @@
 import json
 import urllib.error
 
-from map_evaluation.tier2 import evaluate, summarize
+from map_evaluation.tier2 import evaluate, rescore, summarize
 
 PATIENT = "patient-1"
 QUESTIONS = [
@@ -58,6 +58,14 @@ def test_scores_answers_in_code(tmp_path):
     # Behavior is only checked in code for not_in_record questions
     assert summary["behavior:answer"]["behavior_ok"] is None
     assert summary["type:latest_value"]["answers"] == 1
+
+
+def test_rescore_uses_saved_answers(tmp_path):
+    write_bundle(tmp_path)
+    results = evaluate(QUESTIONS, FakeClient(), runs=1, fhir_dir=tmp_path)
+    # Pretend an older check scored the answer wrong; rescoring fixes it without asking again
+    results[0]["facts"] = {"checked": {"value": False}, "accuracy": 0.0, "missing": ["value"]}
+    assert rescore(results, QUESTIONS, tmp_path)[0]["facts"]["accuracy"] == 1.0
 
 
 def test_a_failed_call_is_kept_and_the_run_goes_on(tmp_path):

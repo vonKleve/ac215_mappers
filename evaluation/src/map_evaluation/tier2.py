@@ -5,10 +5,14 @@
 #   uv run python -m map_evaluation.tier2 datasets/ev-1.jsonl --runs 3 --out tier2-dev.json
 #
 # Against Cloud Run: set EVAL_ID_TOKEN (from `gcloud auth print-identity-token`) and --base-url.
+# --wandb logs the run to W&B (needs WANDB_API_KEY, e.g. `uv run --env-file ../secrets/secrets.env`).
+# --rescore scores the answers of an earlier --out file again, without asking MAP.
 import argparse
+import hashlib
 import json
 import os
 import statistics
+import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -122,6 +126,51 @@ def summarize(results: list[dict]) -> dict[str, dict]:
     return summary
 
 
+# Scores saved answers again with the current checks (e.g. after a check is fixed)
+def rescore(results: list[dict], questions: list[dict], fhir_dir: Path) -> list[dict]:
+    by_qid = {q["qid"]: q for q in questions}
+    for result in results:
+        if "answer" in result:
+            question = by_qid[result["qid"]]
+            record = record_ids(fhir_dir / f"{question['patient_id']}.json")
+            result |= score_answer(question, result["answer"], record)
+    return results
+
+
+# What W&B records about the run, so it can be repeated: the code version and the exact question file
+def _versions(questions_file: Path) -> dict:
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
+                            cwd=ROOT).stdout.strip()
+    return {"git_commit": commit or None,
+            "questions_sha256": hashlib.sha256(questions_file.read_bytes()).hexdigest()[:12]}
+
+
+# Logs one Tier 2 run to W&B: its config, the summary scores, and a table with every answer
+def log_to_wandb(config: dict, summary: dict, results: list[dict], project: str, entity: str | None,
+                 name: str | None) -> None:
+    import wandb  # only needed with --wandb
+
+    run = wandb.init(project=project, entity=entity, name=name, job_type="tier2", config=config)
+    # Flat keys, e.g. "all/fact_accuracy" and "type:trend/fact_accuracy", so runs can be compared
+    run.summary.update({f"{group}/{metric}": value for group, row in summary.items()
+                        for metric, value in row.items() if value is not None})
+    run.log({"summary": wandb.Table(columns=["group", *COLUMNS],
+                                    data=[[group, *(row[c] for c in COLUMNS)] for group, row in summary.items()])})
+    columns = ["qid", "run", "split", "question_type", "expected_behavior", "answer", "fact_accuracy",
+               "missing_facts", "citation_validity", "gold_recall", "invalid_citations", "behavior_ok",
+               "seconds", "error"]
+    rows = []
+    for r in results:
+        facts, citations = r.get("facts", {}), r.get("citations", {})
+        rows.append([r["qid"], r["run"], r["split"], r["question_type"], r["expected_behavior"],
+                     r.get("answer"), facts.get("accuracy"), ", ".join(facts.get("missing", [])),
+                     citations.get("validity"), citations.get("gold_recall"),
+                     ", ".join(citations.get("invalid", [])), r.get("behavior_ok"), r.get("seconds"),
+                     r.get("error")])
+    run.log({"answers": wandb.Table(columns=columns, data=rows)})
+    run.finish()
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run Tier 2 (code checks) against a running backend")
     parser.add_argument("questions", type=Path, help="EV-1 question file (JSONL)")
@@ -131,26 +180,41 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     parser.add_argument("--fhir-dir", type=Path, default=FHIR_DIR, help="raw FHIR bundles, to check citations")
     parser.add_argument("--out", type=Path, help="write the config, summary and every answer as JSON")
+    parser.add_argument("--rescore", type=Path, help="score the answers of an earlier --out file, without asking MAP")
+    parser.add_argument("--wandb", action="store_true", help="log the run to W&B")
+    parser.add_argument("--wandb-project", default="map-eval")
+    parser.add_argument("--wandb-entity", help="W&B team; your own account if not set")
+    parser.add_argument("--name", help="run name shown in W&B, e.g. 'T2-A dev'")
     args = parser.parse_args(argv)
 
     questions = load_questions(args.questions, args.split)
     if not questions:
         parser.error(f"no {args.split} questions in {args.questions}")
-    config = {"base_url": args.base_url, "questions_file": args.questions.name, "split": args.split,
-              "questions": len(questions), "runs": args.runs,
-              "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
-    client = MapClient(args.base_url, id_token=os.environ.get("EVAL_ID_TOKEN"))
-    results = evaluate(questions, client, args.runs, args.fhir_dir)
+    if args.rescore:
+        # Keep the earlier run's config (where and when it was asked); score with today's checks
+        saved = json.loads(args.rescore.read_text(encoding="utf-8"))
+        config = ({"system": "T2-A: MAP agent via /me/ask"} | saved["config"]
+                  | {"rescored_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+        results = rescore(saved["results"], questions, args.fhir_dir)
+    else:
+        config = {"system": "T2-A: MAP agent via /me/ask", "base_url": args.base_url,
+                  "questions_file": args.questions.name, "split": args.split, "questions": len(questions),
+                  "runs": args.runs, "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        client = MapClient(args.base_url, id_token=os.environ.get("EVAL_ID_TOKEN"))
+        results = evaluate(questions, client, args.runs, args.fhir_dir)
+    config |= _versions(args.questions)
     summary = summarize(results)
 
-    print(f"{'':20}" + "".join(f"{column:>18}" for column in COLUMNS))
+    print(f"{'':26}" + "".join(f"{column:>18}" for column in COLUMNS))
     for name, row in summary.items():
-        print(f"{name:20}" + "".join(f"{'-' if row[c] is None else row[c]:>18}" for c in COLUMNS))
+        print(f"{name:26}" + "".join(f"{'-' if row[c] is None else row[c]:>18}" for c in COLUMNS))
     if args.out:
         args.out.write_text(json.dumps({"config": config, "summary": summary, "results": results}, indent=2),
                             encoding="utf-8")
         print("wrote", args.out)
+    if args.wandb:
+        log_to_wandb(config, summary, results, args.wandb_project, args.wandb_entity, args.name)
 
 
 if __name__ == "__main__":
