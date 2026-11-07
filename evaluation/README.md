@@ -17,6 +17,7 @@ evaluation/
 │   ├── client.py     # POST /api/v1/rag/search over HTTP
 │   ├── runner.py     # score each question, found and delivered; summarize
 │   └── cli.py        # run a question file against a running backend
+├── datasets/         # the EV-1 question set (tier1.v1.jsonl) and the script that builds it
 ├── smoke/            # 5 hand-picked questions for one demo patient, not the EV-1 dataset
 └── tests/
 ```
@@ -40,6 +41,21 @@ JSONL, one question per line (see `smoke/smoke-demo.v0.jsonl`). Provisional unti
 `gold_ids` come from a FHIR query, never from chunks. `gold_chunks` lists every chunk of the
 patient that holds a gold ID, from the search index. Split by patient: test patients stay out of
 any tuning or training.
+
+## Question set (EV-1)
+
+`datasets/tier1.v1.jsonl`: 266 questions for the 20 patients of `synthea-boston-v2`, from templates
+(latest value, trend, current medicines, current conditions, events). 14 patients are `dev`, for
+tuning; 6 are `test`, for the final run only, and stay out of any tuning or training (including
+fine-tuning data). `datasets/not-in-record.v1.jsonl` holds 36 questions whose answer is that the
+record has none: Tier 1 has nothing to score there, so they are for Tier 2.
+
+Social history and admin Conditions (education, employment, "medication review due", ...) are not
+gold for "what conditions do I have" (decision 7); the codes are listed in `build_questions.py`.
+
+To evaluate against it, the backend must serve all 20 patients: index them as `synthea-boston-v2`
+(see the builder's docstring) and set `RAG_DATASET_ID=synthea-boston-v2` for `app`. To rebuild the
+file after a data or chunker change, run the builder with `DATABASE_URL` set, and bump the version.
 
 ## Run
 
