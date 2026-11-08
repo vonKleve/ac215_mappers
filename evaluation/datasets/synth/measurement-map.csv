@@ -1,0 +1,570 @@
+condition_code,condition,course,loinc,measurement,role,priority,source
+274531002,Abnormal findings diagnostic imaging heart+coronary circulat (finding),chronic,10230-1,Left ventricular Ejection fraction,diagnose,1,llm
+274531002,Abnormal findings diagnostic imaging heart+coronary circulat (finding),chronic,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,2,llm
+274531002,Abnormal findings diagnostic imaging heart+coronary circulat (finding),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+1172608001,Accretion on tooth,acute,,,,,llm
+241929008,Acute allergic reaction (disorder),acute,8867-4,Heart rate,monitor,2,llm
+241929008,Acute allergic reaction (disorder),acute,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+241929008,Acute allergic reaction (disorder),acute,6095-4,American house dust mite IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6833-8,Cat dander IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6075-6,Cladosporium herbarum IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6082-2,Codfish IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6085-5,Common Ragweed IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,7258-7,Cow milk IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6106-9,Egg white IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6844-5,Honey bee IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6158-0,Latex IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6206-7,Peanut IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6246-3,Shrimp IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6248-9,Soybean IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6273-7,Walnut IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6276-0,Wheat IgE Ab [Units/volume] in Serum,diagnose,2,llm
+241929008,Acute allergic reaction (disorder),acute,6189-5,White oak IgE Ab [Units/volume] in Serum,diagnose,2,llm
+K04.4,Acute apical periodontitis of pulpal origin,acute,,,,,llm
+75498004,Acute bacterial sinusitis (disorder),acute,8310-5,Body temperature,diagnose,2,llm
+10509002,Acute bronchitis (disorder),acute,8310-5,Body temperature,diagnose,2,llm
+10509002,Acute bronchitis (disorder),acute,9279-1,Respiratory rate,diagnose,2,llm
+10509002,Acute bronchitis (disorder),acute,2708-6,Oxygen saturation in Arterial blood,diagnose,2,llm
+31642005,Acute gingivitis,acute,,,,,llm
+307426000,Acute infective cystitis (disorder),acute,630-4,Bacteria identified in Urine by Culture,diagnose,1,llm
+307426000,Acute infective cystitis (disorder),acute,5799-2,Leukocyte esterase [Presence] in Urine by Test strip,diagnose,1,llm
+307426000,Acute infective cystitis (disorder),acute,5802-4,Nitrite [Presence] in Urine by Test strip,diagnose,1,llm
+307426000,Acute infective cystitis (disorder),acute,5821-4,Leukocytes [#/area] in Urine sediment by Microscopy high power field,diagnose,1,llm
+307426000,Acute infective cystitis (disorder),acute,5769-5,Bacteria [#/area] in Urine sediment by Microscopy high power field,diagnose,2,llm
+307426000,Acute infective cystitis (disorder),acute,13945-1,Erythrocytes [#/area] in Urine sediment by Microscopy high power field,diagnose,2,llm
+307426000,Acute infective cystitis (disorder),acute,5794-3,Hemoglobin [Presence] in Urine by Test strip,diagnose,2,llm
+307426000,Acute infective cystitis (disorder),acute,2106-3,Choriogonadotropin [Presence] in Urine,safety,2,llm
+307426000,Acute infective cystitis (disorder),acute,8310-5,Body temperature,diagnose,2,llm
+401314000,Acute non-ST segment elevation myocardial infarction (disorder),acute,89579-7,Troponin I.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method,diagnose,1,llm
+401314000,Acute non-ST segment elevation myocardial infarction (disorder),acute,10230-1,Left ventricular Ejection fraction,diagnose,1,llm
+401314000,Acute non-ST segment elevation myocardial infarction (disorder),acute,33762-6,Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Serum or Plasma,diagnose,2,llm
+401314000,Acute non-ST segment elevation myocardial infarction (disorder),acute,71425-3,Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Blood by Immunoassay,diagnose,2,llm
+401314000,Acute non-ST segment elevation myocardial infarction (disorder),acute,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,2,llm
+401303003,Acute ST segment elevation myocardial infarction (disorder),acute,89579-7,Troponin I.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method,diagnose,1,llm
+401303003,Acute ST segment elevation myocardial infarction (disorder),acute,10230-1,Left ventricular Ejection fraction,diagnose,1,llm
+401303003,Acute ST segment elevation myocardial infarction (disorder),acute,33762-6,Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Serum or Plasma,diagnose,2,llm
+401303003,Acute ST segment elevation myocardial infarction (disorder),acute,71425-3,Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Blood by Immunoassay,diagnose,2,llm
+401303003,Acute ST segment elevation myocardial infarction (disorder),acute,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,2,llm
+195662009,Acute viral pharyngitis (disorder),acute,8310-5,Body temperature,diagnose,1,llm
+203646004,Adolescent idiopathic scoliosis (disorder),chronic,285285000,Cobb angle (observable entity),monitor,1,llm
+203646004,Adolescent idiopathic scoliosis (disorder),chronic,870537001,Risser sign (finding),monitor,1,llm
+203646004,Adolescent idiopathic scoliosis (disorder),chronic,271605009,Position of body and posture (observable entity),monitor,2,llm
+26929004,Alzheimer's disease (disorder),chronic,72106-8,Total score [MMSE],monitor,1,llm
+26929004,Alzheimer's disease (disorder),chronic,59460-6,Fall risk total [Morse Fall Scale],monitor,2,llm
+26929004,Alzheimer's disease (disorder),chronic,59461-4,Fall risk level [Morse Fall Scale],monitor,2,llm
+271737000,Anemia (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,monitor,1,llm
+271737000,Anemia (disorder),chronic,4544-3,Hematocrit [Volume Fraction] of Blood by Automated count,monitor,1,llm
+271737000,Anemia (disorder),chronic,20570-8,Hematocrit [Volume Fraction] of Blood by calculation,monitor,1,llm
+271737000,Anemia (disorder),chronic,787-2,MCV [Entitic mean volume] in Red Blood Cells by Automated count,diagnose,2,llm
+271737000,Anemia (disorder),chronic,789-8,Erythrocytes [#/volume] in Blood by Automated count,monitor,2,llm
+271737000,Anemia (disorder),chronic,788-0,Erythrocyte [DistWidth] in Blood by Automated count,diagnose,2,llm
+271737000,Anemia (disorder),chronic,2276-4,Ferritin [Mass/volume] in Serum or Plasma,diagnose,2,llm
+271737000,Anemia (disorder),chronic,2498-4,Iron [Mass/volume] in Serum or Plasma,diagnose,2,llm
+271737000,Anemia (disorder),chronic,2500-7,Iron binding capacity [Mass/volume] in Serum or Plasma,diagnose,2,llm
+271737000,Anemia (disorder),chronic,2502-3,Iron saturation [Mass Fraction] in Serum or Plasma,diagnose,2,llm
+271737000,Anemia (disorder),chronic,785-6,MCH [Entitic mass] by Automated count,diagnose,2,llm
+271737000,Anemia (disorder),chronic,786-4,MCHC [Entitic Mass/volume] in Red Blood Cells by Automated count,diagnose,2,llm
+718052004,Asymptomatic periapical periodontitis,acute,,,,,llm
+24079001,Atopic dermatitis (disorder),chronic,6095-4,American house dust mite IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6833-8,Cat dander IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6075-6,Cladosporium herbarum IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6082-2,Codfish IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6085-5,Common Ragweed IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,7258-7,Cow milk IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6106-9,Egg white IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6844-5,Honey bee IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6158-0,Latex IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6206-7,Peanut IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6246-3,Shrimp IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6248-9,Soybean IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6273-7,Walnut IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6276-0,Wheat IgE Ab [Units/volume] in Serum,diagnose,2,llm
+24079001,Atopic dermatitis (disorder),chronic,6189-5,White oak IgE Ab [Units/volume] in Serum,diagnose,2,llm
+49436004,Atrial fibrillation (disorder),chronic,8867-4,Heart rate,monitor,1,llm
+49436004,Atrial fibrillation (disorder),chronic,6301-6,INR in Platelet poor plasma by Coagulation assay,safety,1,llm
+49436004,Atrial fibrillation (disorder),chronic,5902-2,Prothrombin time (PT),safety,2,llm
+49436004,Atrial fibrillation (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+698306007,Awaiting transplantation of kidney (situation),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,1,llm
+698306007,Awaiting transplantation of kidney (situation),chronic,38483-4,Creatinine [Mass/volume] in Blood,monitor,1,llm
+698306007,Awaiting transplantation of kidney (situation),chronic,74006-8,Weight difference [Mass difference] --pre dialysis - post dialysis,monitor,2,llm
+698306007,Awaiting transplantation of kidney (situation),chronic,6298-4,Potassium [Moles/volume] in Blood,safety,2,llm
+D16.5,Benign neoplasm of lower jaw bone,chronic,,,,,llm
+D10.1,Benign neoplasm of tongue,chronic,,,,,llm
+6072007,Bleeding from anus (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,monitor,1,llm
+6072007,Bleeding from anus (disorder),chronic,57905-2,Hemoglobin.gastrointestinal.lower [Presence] in Stool by Immunoassay --1st specimen,diagnose,1,llm
+6072007,Bleeding from anus (disorder),chronic,4544-3,Hematocrit [Volume Fraction] of Blood by Automated count,monitor,2,llm
+35999006,Blighted ovum (disorder),acute,2106-3,Choriogonadotropin [Presence] in Urine,diagnose,1,llm
+35999006,Blighted ovum (disorder),acute,82810-3,Pregnancy status,diagnose,2,llm
+35999006,Blighted ovum (disorder),acute,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+162864005,Body mass index 30+ - obesity (finding),chronic,39156-5,Body mass index (BMI) [Ratio],monitor,1,llm
+162864005,Body mass index 30+ - obesity (finding),chronic,29463-7,Body Weight,monitor,1,llm
+162864005,Body mass index 30+ - obesity (finding),chronic,59576-9,Body mass index (BMI) [Percentile] Per age and sex,monitor,2,llm
+162864005,Body mass index 30+ - obesity (finding),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+408512008,Body mass index 40+ - severely obese (finding),chronic,39156-5,Body mass index (BMI) [Ratio],monitor,1,llm
+408512008,Body mass index 40+ - severely obese (finding),chronic,29463-7,Body Weight,monitor,1,llm
+408512008,Body mass index 40+ - severely obese (finding),chronic,59576-9,Body mass index (BMI) [Percentile] Per age and sex,monitor,2,llm
+408512008,Body mass index 40+ - severely obese (finding),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+262574004,Bullet wound (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+262574004,Bullet wound (disorder),acute,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+262574004,Bullet wound (disorder),acute,8867-4,Heart rate,monitor,2,llm
+262574004,Bullet wound (disorder),acute,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+48333001,Burn injury (morphologic abnormality),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+K12.2,Cellulitis and abscess of mouth,acute,,,,,llm
+192127007,Child attention deficit disorder (disorder),chronic,85354-9,Blood pressure panel with all children optional,safety,2,llm
+192127007,Child attention deficit disorder (disorder),chronic,8867-4,Heart rate,safety,2,llm
+233678006,Childhood asthma (disorder),chronic,19926-5,FEV1/FVC,monitor,1,llm
+233678006,Childhood asthma (disorder),chronic,2708-6,Oxygen saturation in Arterial blood,monitor,2,llm
+233678006,Childhood asthma (disorder),chronic,9279-1,Respiratory rate,monitor,2,llm
+88805009,Chronic congestive heart failure (disorder),chronic,33762-6,Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Serum or Plasma,monitor,1,llm
+88805009,Chronic congestive heart failure (disorder),chronic,71425-3,Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Blood by Immunoassay,monitor,1,llm
+88805009,Chronic congestive heart failure (disorder),chronic,10230-1,Left ventricular Ejection fraction,monitor,1,llm
+88805009,Chronic congestive heart failure (disorder),chronic,88020-3,Functional capacity NYHA,monitor,1,llm
+88805009,Chronic congestive heart failure (disorder),chronic,88021-1,Objective assessment of cardiovascular disease NYHA,monitor,1,llm
+88805009,Chronic congestive heart failure (disorder),chronic,29463-7,Body Weight,monitor,1,llm
+88805009,Chronic congestive heart failure (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+88805009,Chronic congestive heart failure (disorder),chronic,6298-4,Potassium [Moles/volume] in Blood,safety,2,llm
+88805009,Chronic congestive heart failure (disorder),chronic,2823-3,Potassium [Moles/volume] in Serum or Plasma,safety,2,llm
+88805009,Chronic congestive heart failure (disorder),chronic,2947-0,Sodium [Moles/volume] in Blood,monitor,2,llm
+88805009,Chronic congestive heart failure (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,safety,2,llm
+88805009,Chronic congestive heart failure (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,safety,2,llm
+K05.10,"Chronic gingivitis, plaque induced",chronic,,,,,llm
+124171000119105,Chronic intractable migraine without aura (disorder),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,1,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,monitor,1,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,2160-0,Creatinine [Mass/volume] in Serum or Plasma,monitor,1,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,14959-1,Microalbumin/Creatinine [Mass Ratio] in Urine,monitor,1,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,6299-2,Urea nitrogen [Mass/volume] in Blood,monitor,2,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,3094-0,Urea nitrogen [Mass/volume] in Serum or Plasma,monitor,2,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,6298-4,Potassium [Moles/volume] in Blood,safety,2,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,2823-3,Potassium [Moles/volume] in Serum or Plasma,safety,2,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,2777-1,Phosphate [Mass/volume] in Serum or Plasma,monitor,2,llm
+431855005,Chronic kidney disease stage 1 (disorder),chronic,17861-6,Calcium [Mass/volume] in Serum or Plasma,monitor,2,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,1,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,monitor,1,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,2160-0,Creatinine [Mass/volume] in Serum or Plasma,monitor,1,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,14959-1,Microalbumin/Creatinine [Mass Ratio] in Urine,monitor,1,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,6299-2,Urea nitrogen [Mass/volume] in Blood,monitor,2,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,3094-0,Urea nitrogen [Mass/volume] in Serum or Plasma,monitor,2,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,6298-4,Potassium [Moles/volume] in Blood,safety,2,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,2823-3,Potassium [Moles/volume] in Serum or Plasma,safety,2,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,2777-1,Phosphate [Mass/volume] in Serum or Plasma,monitor,2,llm
+431856006,Chronic kidney disease stage 2 (disorder),chronic,17861-6,Calcium [Mass/volume] in Serum or Plasma,monitor,2,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,1,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,monitor,1,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,2160-0,Creatinine [Mass/volume] in Serum or Plasma,monitor,1,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,14959-1,Microalbumin/Creatinine [Mass Ratio] in Urine,monitor,1,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,6299-2,Urea nitrogen [Mass/volume] in Blood,monitor,2,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,3094-0,Urea nitrogen [Mass/volume] in Serum or Plasma,monitor,2,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,6298-4,Potassium [Moles/volume] in Blood,safety,2,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,2823-3,Potassium [Moles/volume] in Serum or Plasma,safety,2,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,2777-1,Phosphate [Mass/volume] in Serum or Plasma,monitor,2,llm
+433144002,Chronic kidney disease stage 3 (disorder),chronic,17861-6,Calcium [Mass/volume] in Serum or Plasma,monitor,2,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,74006-8,Weight difference [Mass difference] --pre dialysis - post dialysis,monitor,1,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,1,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,monitor,1,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,2160-0,Creatinine [Mass/volume] in Serum or Plasma,monitor,1,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,14959-1,Microalbumin/Creatinine [Mass Ratio] in Urine,monitor,1,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,6299-2,Urea nitrogen [Mass/volume] in Blood,monitor,2,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,3094-0,Urea nitrogen [Mass/volume] in Serum or Plasma,monitor,2,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,6298-4,Potassium [Moles/volume] in Blood,safety,2,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,2823-3,Potassium [Moles/volume] in Serum or Plasma,safety,2,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,2777-1,Phosphate [Mass/volume] in Serum or Plasma,monitor,2,llm
+431857002,Chronic kidney disease stage 4 (disorder),chronic,17861-6,Calcium [Mass/volume] in Serum or Plasma,monitor,2,llm
+278860009,Chronic low back pain (finding),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,1,llm
+278860009,Chronic low back pain (finding),chronic,91148-7,"Pain intensity, Enjoyment of life, General activity scale [PEG]",monitor,2,llm
+278860009,Chronic low back pain (finding),chronic,38208-5,Pain severity - Reported,monitor,2,llm
+1121000119107,Chronic neck pain (finding),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,1,llm
+1121000119107,Chronic neck pain (finding),chronic,91148-7,"Pain intensity, Enjoyment of life, General activity scale [PEG]",monitor,2,llm
+1121000119107,Chronic neck pain (finding),chronic,38208-5,Pain severity - Reported,monitor,2,llm
+185086009,Chronic obstructive bronchitis (disorder),chronic,19926-5,FEV1/FVC,monitor,1,llm
+185086009,Chronic obstructive bronchitis (disorder),chronic,2708-6,Oxygen saturation in Arterial blood,monitor,1,llm
+185086009,Chronic obstructive bronchitis (disorder),chronic,72166-2,Tobacco smoking status,monitor,1,llm
+185086009,Chronic obstructive bronchitis (disorder),chronic,9279-1,Respiratory rate,monitor,2,llm
+82423001,Chronic pain (finding),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,1,llm
+82423001,Chronic pain (finding),chronic,91148-7,"Pain intensity, Enjoyment of life, General activity scale [PEG]",monitor,1,llm
+82423001,Chronic pain (finding),chronic,38208-5,Pain severity - Reported,monitor,1,llm
+82423001,Chronic pain (finding),chronic,65750-2,Drugs of abuse 5 panel - Urine by Screen method,safety,2,llm
+5689008,Chronic periodontitis,chronic,,,,,llm
+K05.322,"Chronic periodontitis, generalized, moderate",chronic,,,,,llm
+K05.312,"Chronic periodontitis, localized, moderate",chronic,,,,,llm
+40055000,Chronic sinusitis (disorder),chronic,,,,,llm
+359817006,Closed fracture of hip (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+359817006,Closed fracture of hip (disorder),acute,38265-5,DXA Radius and Ulna [T-score] Bone density,diagnose,2,llm
+359817006,Closed fracture of hip (disorder),acute,59460-6,Fall risk total [Morse Fall Scale],monitor,2,llm
+359817006,Closed fracture of hip (disorder),acute,59461-4,Fall risk level [Morse Fall Scale],monitor,2,llm
+K08.132,"Complete loss of teeth due to caries, class II",acute,,,,,llm
+156073000,Complete miscarriage (disorder),acute,2106-3,Choriogonadotropin [Presence] in Urine,diagnose,1,llm
+156073000,Complete miscarriage (disorder),acute,82810-3,Pregnancy status,diagnose,2,llm
+156073000,Complete miscarriage (disorder),acute,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+110030002,Concussion injury of brain (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+62106007,Concussion with no loss of consciousness (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+49727002,Cough (finding),acute,8310-5,Body temperature,diagnose,2,llm
+49727002,Cough (finding),acute,9279-1,Respiratory rate,diagnose,2,llm
+49727002,Cough (finding),acute,2708-6,Oxygen saturation in Arterial blood,diagnose,2,llm
+109747007,Cracked tooth,acute,,,,,llm
+K03.81,Cracked tooth,acute,,,,,llm
+C84.A0,"Cutaneous T-cell lymphoma, unspecified, unspecified site",chronic,6690-2,Leukocytes [#/volume] in Blood by Automated count,safety,2,llm
+C84.A0,"Cutaneous T-cell lymphoma, unspecified, unspecified site",chronic,718-7,Hemoglobin [Mass/volume] in Blood,safety,2,llm
+C84.A0,"Cutaneous T-cell lymphoma, unspecified, unspecified site",chronic,777-3,Platelets [#/volume] in Blood by Automated count,safety,2,llm
+80967001,Dental caries,acute,,,,,llm
+1085951000119102,Dental caries on pit and fissure surface limited to enamel,acute,,,,,llm
+1085961000119100,Dental caries on pit and fissure surface penetrating into dentin,acute,,,,,llm
+1085971000119106,Dental caries on pit and fissure surface penetrating into pulp,acute,,,,,llm
+1085991000119107,Dental caries on smooth surface penetrating into dentin,acute,,,,,llm
+K02.63,Dental caries on smooth surface penetrating into pulp,acute,,,,,llm
+1086001000119108,Dental caries on smooth surface penetrating into pulp,acute,,,,,llm
+K02.9,"Dental caries, unspecified",acute,,,,,llm
+K02.7,Dental root caries,acute,,,,,llm
+K03.6,Deposits [accretions] on teeth,acute,,,,,llm
+K09.0,Developmental odontogenic cysts,acute,,,,,llm
+44054006,Diabetes mellitus type 2 (disorder),chronic,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,monitor,1,CMS122
+44054006,Diabetes mellitus type 2 (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,1,CMS951
+44054006,Diabetes mellitus type 2 (disorder),chronic,14959-1,Microalbumin/Creatinine [Mass Ratio] in Urine,monitor,1,CMS951
+44054006,Diabetes mellitus type 2 (disorder),chronic,2339-0,Glucose [Mass/volume] in Blood,monitor,2,llm
+44054006,Diabetes mellitus type 2 (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,monitor,2,llm
+44054006,Diabetes mellitus type 2 (disorder),chronic,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,2,llm
+44054006,Diabetes mellitus type 2 (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+44054006,Diabetes mellitus type 2 (disorder),chronic,71490-7,Left eye Diabetic retinopathy severity level by Ophthalmoscopy,monitor,2,llm
+44054006,Diabetes mellitus type 2 (disorder),chronic,71491-5,Right eye Diabetic retinopathy severity level by Ophthalmoscopy,monitor,2,llm
+44054006,Diabetes mellitus type 2 (disorder),chronic,39156-5,Body mass index (BMI) [Ratio],monitor,2,llm
+840539006,Disease caused by severe acute respiratory syndrome coronavirus 2 (disorder),acute,94531-1,SARS-CoV-2 (COVID-19) RNA panel - Respiratory system specimen by NAA with probe detection,diagnose,1,llm
+840539006,Disease caused by severe acute respiratory syndrome coronavirus 2 (disorder),acute,8310-5,Body temperature,diagnose,1,llm
+840539006,Disease caused by severe acute respiratory syndrome coronavirus 2 (disorder),acute,2708-6,Oxygen saturation in Arterial blood,monitor,1,llm
+840539006,Disease caused by severe acute respiratory syndrome coronavirus 2 (disorder),acute,9279-1,Respiratory rate,monitor,2,llm
+840539006,Disease caused by severe acute respiratory syndrome coronavirus 2 (disorder),acute,8867-4,Heart rate,monitor,2,llm
+127013003,Disorder of kidney due to diabetes mellitus (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,1,llm
+127013003,Disorder of kidney due to diabetes mellitus (disorder),chronic,14959-1,Microalbumin/Creatinine [Mass Ratio] in Urine,monitor,1,llm
+127013003,Disorder of kidney due to diabetes mellitus (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,monitor,1,llm
+127013003,Disorder of kidney due to diabetes mellitus (disorder),chronic,5804-0,Protein [Mass/volume] in Urine by Test strip,monitor,2,llm
+127013003,Disorder of kidney due to diabetes mellitus (disorder),chronic,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,monitor,2,llm
+127013003,Disorder of kidney due to diabetes mellitus (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+127013003,Disorder of kidney due to diabetes mellitus (disorder),chronic,6299-2,Urea nitrogen [Mass/volume] in Blood,monitor,2,llm
+105995000,Disorder of teeth AND/OR supporting structures,acute,,,,,llm
+K00.6,Disturbances in tooth eruption,acute,,,,,llm
+198992004,Eclampsia in pregnancy (disorder),acute,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+198992004,Eclampsia in pregnancy (disorder),acute,5804-0,Protein [Mass/volume] in Urine by Test strip,diagnose,1,llm
+198992004,Eclampsia in pregnancy (disorder),acute,20454-5,Protein [Presence] in Urine by Test strip,diagnose,1,llm
+198992004,Eclampsia in pregnancy (disorder),acute,777-3,Platelets [#/volume] in Blood by Automated count,monitor,2,llm
+198992004,Eclampsia in pregnancy (disorder),acute,1742-6,Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+198992004,Eclampsia in pregnancy (disorder),acute,1920-8,Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+198992004,Eclampsia in pregnancy (disorder),acute,2160-0,Creatinine [Mass/volume] in Serum or Plasma,monitor,2,llm
+198992004,Eclampsia in pregnancy (disorder),acute,19123-9,Magnesium [Mass/volume] in Serum or Plasma,safety,2,llm
+360431007,Embedded tooth,acute,,,,,llm
+Z51.0,Encounter for antineoplastic radiation therapy,acute,6690-2,Leukocytes [#/volume] in Blood by Automated count,safety,2,llm
+Z51.0,Encounter for antineoplastic radiation therapy,acute,777-3,Platelets [#/volume] in Blood by Automated count,safety,2,llm
+403190006,Epidermal burn of skin (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+84757009,Epilepsy (disorder),chronic,,,,,llm
+59621000,Essential hypertension (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+59621000,Essential hypertension (disorder),chronic,6298-4,Potassium [Moles/volume] in Blood,safety,2,llm
+59621000,Essential hypertension (disorder),chronic,2823-3,Potassium [Moles/volume] in Serum or Plasma,safety,2,llm
+59621000,Essential hypertension (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,safety,2,llm
+59621000,Essential hypertension (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,safety,2,llm
+59621000,Essential hypertension (disorder),chronic,2947-0,Sodium [Moles/volume] in Blood,safety,2,llm
+53963006,Excessive attrition of teeth,acute,,,,,llm
+K08.0,Exfoliation of teeth due to systemic causes,acute,,,,,llm
+370247008,Facial laceration (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+84229001,Fatigue (finding),acute,718-7,Hemoglobin [Mass/volume] in Blood,diagnose,2,llm
+84229001,Fatigue (finding),acute,3016-3,Thyrotropin [Units/volume] in Serum or Plasma,diagnose,2,llm
+386661006,Fever (finding),acute,8310-5,Body temperature,diagnose,1,llm
+203082005,Fibromyalgia (disorder),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,1,llm
+203082005,Fibromyalgia (disorder),chronic,91148-7,"Pain intensity, Enjoyment of life, General activity scale [PEG]",monitor,2,llm
+203082005,Fibromyalgia (disorder),chronic,44261-6,Patient Health Questionnaire 9 item (PHQ-9) total score [Reported],monitor,2,llm
+16114001,Fracture of ankle (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+16114001,Fracture of ankle (disorder),acute,38265-5,DXA Radius and Ulna [T-score] Bone density,diagnose,2,llm
+125605004,Fracture of bone (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+125605004,Fracture of bone (disorder),acute,38265-5,DXA Radius and Ulna [T-score] Bone density,diagnose,2,llm
+58150001,Fracture of clavicle (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+58150001,Fracture of clavicle (disorder),acute,38265-5,DXA Radius and Ulna [T-score] Bone density,diagnose,2,llm
+65966004,Fracture of forearm (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+65966004,Fracture of forearm (disorder),acute,38265-5,DXA Radius and Ulna [T-score] Bone density,diagnose,2,llm
+33737001,Fracture of rib (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+33737001,Fracture of rib (disorder),acute,38265-5,DXA Radius and Ulna [T-score] Bone density,diagnose,2,llm
+S02.5XXA,"Fracture of tooth (traumatic), initial encounter for closed fracture",acute,,,,,llm
+263102004,Fracture subluxation of wrist (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+263102004,Fracture subluxation of wrist (disorder),acute,38265-5,DXA Radius and Ulna [T-score] Bone density,diagnose,2,llm
+1086891000119105,Fractured dental restorative material with loss of material,acute,,,,,llm
+707251008,Generalised chronic periodontitis,chronic,,,,,llm
+718062006,Generalised moderate chronic periodontitis,chronic,,,,,llm
+54711002,Gingival enlargement,acute,,,,,llm
+66383009,Gingivitis (disorder),acute,,,,,llm
+90560007,Gout,chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,safety,2,llm
+90560007,Gout,chronic,38483-4,Creatinine [Mass/volume] in Blood,safety,2,llm
+283545005,Gunshot wound (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+283545005,Gunshot wound (disorder),acute,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+283545005,Gunshot wound (disorder),acute,8867-4,Heart rate,monitor,2,llm
+283545005,Gunshot wound (disorder),acute,85354-9,Blood pressure panel with all children optional,monitor,2,llm
+428251008,History of appendectomy (situation),chronic,,,,,llm
+399261000,History of coronary artery bypass grafting (situation),chronic,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,1,llm
+399261000,History of coronary artery bypass grafting (situation),chronic,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+399261000,History of coronary artery bypass grafting (situation),chronic,10230-1,Left ventricular Ejection fraction,monitor,2,llm
+399211009,History of myocardial infarction (situation),chronic,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,1,llm
+399211009,History of myocardial infarction (situation),chronic,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+399211009,History of myocardial infarction (situation),chronic,10230-1,Left ventricular Ejection fraction,monitor,2,llm
+1290882004,History of seizure (situation),chronic,,,,,llm
+267020005,History of tubal ligation (situation),chronic,,,,,llm
+80394007,Hyperglycemia (disorder),chronic,2339-0,Glucose [Mass/volume] in Blood,monitor,1,llm
+80394007,Hyperglycemia (disorder),chronic,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,monitor,1,llm
+80394007,Hyperglycemia (disorder),chronic,2345-7,Glucose [Mass/volume] in Serum or Plasma,monitor,2,llm
+80394007,Hyperglycemia (disorder),chronic,5792-7,Glucose [Mass/volume] in Urine by Test strip,monitor,2,llm
+55822004,Hyperlipidemia (disorder),chronic,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,1,llm
+55822004,Hyperlipidemia (disorder),chronic,2093-3,Cholesterol [Mass/volume] in Serum or Plasma,monitor,1,llm
+55822004,Hyperlipidemia (disorder),chronic,2085-9,Cholesterol in HDL [Mass/volume] in Serum or Plasma,monitor,1,llm
+55822004,Hyperlipidemia (disorder),chronic,2571-8,Triglyceride [Mass/volume] in Serum or Plasma,monitor,1,llm
+55822004,Hyperlipidemia (disorder),chronic,1742-6,Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma,safety,2,llm
+55822004,Hyperlipidemia (disorder),chronic,1920-8,Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma,safety,2,llm
+302870006,Hypertriglyceridemia (disorder),chronic,2571-8,Triglyceride [Mass/volume] in Serum or Plasma,monitor,1,llm
+302870006,Hypertriglyceridemia (disorder),chronic,2093-3,Cholesterol [Mass/volume] in Serum or Plasma,monitor,2,llm
+302870006,Hypertriglyceridemia (disorder),chronic,2085-9,Cholesterol in HDL [Mass/volume] in Serum or Plasma,monitor,2,llm
+302870006,Hypertriglyceridemia (disorder),chronic,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,2,llm
+83664006,Idiopathic atrophic hypothyroidism (disorder),chronic,3016-3,Thyrotropin [Units/volume] in Serum or Plasma,monitor,1,llm
+196416002,Impacted molars (disorder),acute,,,,,llm
+K01.1,Impacted teeth,acute,,,,,llm
+235104008,Impacted tooth,acute,,,,,llm
+90460009,Injury of neck (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+307731004,Injury of tendon of the rotator cuff of shoulder (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+414545008,Ischemic heart disease (disorder),chronic,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,1,llm
+414545008,Ischemic heart disease (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+414545008,Ischemic heart disease (disorder),chronic,2085-9,Cholesterol in HDL [Mass/volume] in Serum or Plasma,monitor,2,llm
+414545008,Ischemic heart disease (disorder),chronic,2093-3,Cholesterol [Mass/volume] in Serum or Plasma,monitor,2,llm
+414545008,Ischemic heart disease (disorder),chronic,2571-8,Triglyceride [Mass/volume] in Serum or Plasma,monitor,2,llm
+414545008,Ischemic heart disease (disorder),chronic,10230-1,Left ventricular Ejection fraction,monitor,2,llm
+312608009,Laceration - injury (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+284551006,Laceration of foot (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+283371005,Laceration of forearm (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+284549007,Laceration of hand (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+283385000,Laceration of thigh (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+K13.21,"Leukoplakia of oral mucosa, including tongue",acute,,,,,llm
+707252001,Localised chronic periodontitis,chronic,,,,,llm
+59898000,Localised gingival recession,acute,,,,,llm
+201834006,"Localized, primary osteoarthritis of the hand (disorder)",chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+36955009,Loss of taste (finding),acute,94531-1,SARS-CoV-2 (COVID-19) RNA panel - Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+C43.0,Malignant melanoma of lip,chronic,,,,,llm
+C01,Malignant neoplasm of base of tongue,chronic,,,,,llm
+C02.1,Malignant neoplasm of border of tongue,chronic,,,,,llm
+254837009,Malignant neoplasm of breast (disorder),chronic,6690-2,Leukocytes [#/volume] in Blood by Automated count,safety,2,llm
+254837009,Malignant neoplasm of breast (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,safety,2,llm
+254837009,Malignant neoplasm of breast (disorder),chronic,777-3,Platelets [#/volume] in Blood by Automated count,safety,2,llm
+363406005,Malignant neoplasm of colon (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+363406005,Malignant neoplasm of colon (disorder),chronic,1742-6,Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+363406005,Malignant neoplasm of colon (disorder),chronic,1920-8,Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+363406005,Malignant neoplasm of colon (disorder),chronic,6768-6,Alkaline phosphatase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+363406005,Malignant neoplasm of colon (disorder),chronic,1751-7,Albumin [Mass/volume] in Serum or Plasma,monitor,2,llm
+363406005,Malignant neoplasm of colon (disorder),chronic,57905-2,Hemoglobin.gastrointestinal.lower [Presence] in Stool by Immunoassay --1st specimen,diagnose,2,llm
+363406005,Malignant neoplasm of colon (disorder),chronic,33756-8,Polyp size greatest dimension,diagnose,2,llm
+C49.5,Malignant neoplasm of connective and soft tissue of pelvis,chronic,,,,,llm
+C41.1,Malignant neoplasm of mandible,chronic,,,,,llm
+C06.9,"Malignant neoplasm of mouth, unspecified",chronic,,,,,llm
+C05.9,"Malignant neoplasm of palate, unspecified",chronic,,,,,llm
+C07,Malignant neoplasm of parotid gland,chronic,,,,,llm
+C06.2,Malignant neoplasm of retromolar area,chronic,,,,,llm
+C02.9,"Malignant neoplasm of tongue, unspecified",chronic,,,,,llm
+C09.9,"Malignant neoplasm of tonsil, unspecified",chronic,,,,,llm
+C02.2,Malignant neoplasm of ventral surface of tongue,chronic,,,,,llm
+M26.04,Mandibular hypoplasia,acute,,,,,llm
+237602007,Metabolic syndrome X (disorder),chronic,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+237602007,Metabolic syndrome X (disorder),chronic,2339-0,Glucose [Mass/volume] in Blood,monitor,1,llm
+237602007,Metabolic syndrome X (disorder),chronic,2571-8,Triglyceride [Mass/volume] in Serum or Plasma,monitor,1,llm
+237602007,Metabolic syndrome X (disorder),chronic,2085-9,Cholesterol in HDL [Mass/volume] in Serum or Plasma,monitor,1,llm
+237602007,Metabolic syndrome X (disorder),chronic,39156-5,Body mass index (BMI) [Ratio],monitor,1,llm
+237602007,Metabolic syndrome X (disorder),chronic,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,monitor,2,llm
+237602007,Metabolic syndrome X (disorder),chronic,29463-7,Body Weight,monitor,2,llm
+90781000119102,Microalbuminuria due to type 2 diabetes mellitus (disorder),chronic,14959-1,Microalbumin/Creatinine [Mass Ratio] in Urine,monitor,1,llm
+90781000119102,Microalbuminuria due to type 2 diabetes mellitus (disorder),chronic,5804-0,Protein [Mass/volume] in Urine by Test strip,monitor,2,llm
+90781000119102,Microalbuminuria due to type 2 diabetes mellitus (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,2,llm
+90781000119102,Microalbuminuria due to type 2 diabetes mellitus (disorder),chronic,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,monitor,2,llm
+K13.22,Minimal keratinized residual ridge mucosa,acute,,,,,llm
+19169002,Miscarriage in first trimester (disorder),acute,2106-3,Choriogonadotropin [Presence] in Urine,diagnose,1,llm
+19169002,Miscarriage in first trimester (disorder),acute,82810-3,Pregnancy status,diagnose,2,llm
+19169002,Miscarriage in first trimester (disorder),acute,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+22298006,Myocardial infarction (disorder),acute,89579-7,Troponin I.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method,diagnose,1,llm
+22298006,Myocardial infarction (disorder),acute,10230-1,Left ventricular Ejection fraction,diagnose,1,llm
+22298006,Myocardial infarction (disorder),acute,33762-6,Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Serum or Plasma,diagnose,2,llm
+22298006,Myocardial infarction (disorder),acute,71425-3,Natriuretic peptide.B prohormone N-Terminal [Mass/volume] in Blood by Immunoassay,diagnose,2,llm
+22298006,Myocardial infarction (disorder),acute,18262-6,Cholesterol in LDL [Mass/volume] in Serum or Plasma by Direct assay,monitor,2,llm
+68235000,Nasal congestion (finding),acute,,,,,llm
+D37.0,"Neoplasm of uncertain behavior of lip, oral cavity and pharynx",chronic,,,,,llm
+424132000,"Non-small cell carcinoma of lung, TNM stage 1 (disorder)",chronic,72166-2,Tobacco smoking status,monitor,1,llm
+424132000,"Non-small cell carcinoma of lung, TNM stage 1 (disorder)",chronic,1742-6,Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+424132000,"Non-small cell carcinoma of lung, TNM stage 1 (disorder)",chronic,1920-8,Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+424132000,"Non-small cell carcinoma of lung, TNM stage 1 (disorder)",chronic,6768-6,Alkaline phosphatase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+424132000,"Non-small cell carcinoma of lung, TNM stage 1 (disorder)",chronic,2708-6,Oxygen saturation in Arterial blood,monitor,2,llm
+424132000,"Non-small cell carcinoma of lung, TNM stage 1 (disorder)",chronic,6690-2,Leukocytes [#/volume] in Blood by Automated count,safety,2,llm
+424132000,"Non-small cell carcinoma of lung, TNM stage 1 (disorder)",chronic,718-7,Hemoglobin [Mass/volume] in Blood,safety,2,llm
+424132000,"Non-small cell carcinoma of lung, TNM stage 1 (disorder)",chronic,777-3,Platelets [#/volume] in Blood by Automated count,safety,2,llm
+254637007,Non-small cell lung cancer (disorder),chronic,72166-2,Tobacco smoking status,monitor,1,llm
+254637007,Non-small cell lung cancer (disorder),chronic,1742-6,Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+254637007,Non-small cell lung cancer (disorder),chronic,1920-8,Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+254637007,Non-small cell lung cancer (disorder),chronic,6768-6,Alkaline phosphatase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+254637007,Non-small cell lung cancer (disorder),chronic,2708-6,Oxygen saturation in Arterial blood,monitor,2,llm
+254637007,Non-small cell lung cancer (disorder),chronic,6690-2,Leukocytes [#/volume] in Blood by Automated count,safety,2,llm
+254637007,Non-small cell lung cancer (disorder),chronic,718-7,Hemoglobin [Mass/volume] in Blood,safety,2,llm
+254637007,Non-small cell lung cancer (disorder),chronic,777-3,Platelets [#/volume] in Blood by Automated count,safety,2,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,71490-7,Left eye Diabetic retinopathy severity level by Ophthalmoscopy,monitor,1,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,71491-5,Right eye Diabetic retinopathy severity level by Ophthalmoscopy,monitor,1,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,413077008,LogMAR visual acuity left eye (observable entity),monitor,2,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,413078003,LogMAR visual acuity right eye (observable entity),monitor,2,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,79893-4,Left eye Intraocular pressure,monitor,2,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,79892-6,Right eye Intraocular pressure,monitor,2,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,79819-9,Study observation Left retina by OCT,monitor,2,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,79818-1,Study observation Right retina by OCT,monitor,2,llm
+1551000119108,Nonproliferative diabetic retinopathy due to type II diabetes mellitus,chronic,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,monitor,2,llm
+72892002,Normal pregnancy (finding),acute,2106-3,Choriogonadotropin [Presence] in Urine,diagnose,1,llm
+72892002,Normal pregnancy (finding),acute,82810-3,Pregnancy status,diagnose,1,llm
+72892002,Normal pregnancy (finding),acute,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+72892002,Normal pregnancy (finding),acute,29463-7,Body Weight,monitor,2,llm
+72892002,Normal pregnancy (finding),acute,718-7,Hemoglobin [Mass/volume] in Blood,monitor,2,llm
+72892002,Normal pregnancy (finding),acute,5804-0,Protein [Mass/volume] in Urine by Test strip,monitor,2,llm
+72892002,Normal pregnancy (finding),acute,5792-7,Glucose [Mass/volume] in Urine by Test strip,monitor,2,llm
+239872002,Osteoarthritis of hip (disorder),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+239873007,Osteoarthritis of knee (disorder),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+64859006,Osteoporosis (disorder),chronic,38265-5,DXA Radius and Ulna [T-score] Bone density,monitor,1,llm
+64859006,Osteoporosis (disorder),chronic,59460-6,Fall risk total [Morse Fall Scale],monitor,2,llm
+64859006,Osteoporosis (disorder),chronic,59461-4,Fall risk level [Morse Fall Scale],monitor,2,llm
+64859006,Osteoporosis (disorder),chronic,17861-6,Calcium [Mass/volume] in Serum or Plasma,monitor,2,llm
+443165006,Osteoporotic fracture of bone (disorder),acute,38265-5,DXA Radius and Ulna [T-score] Bone density,diagnose,1,llm
+443165006,Osteoporotic fracture of bone (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+443165006,Osteoporotic fracture of bone (disorder),acute,59460-6,Fall risk total [Morse Fall Scale],monitor,2,llm
+443165006,Osteoporotic fracture of bone (disorder),acute,59461-4,Fall risk level [Morse Fall Scale],monitor,2,llm
+M27.49,Other cysts of jaw,acute,,,,,llm
+65363002,Otitis media (disorder),acute,8310-5,Body temperature,diagnose,2,llm
+1149222004,Overdose (disorder),acute,65750-2,Drugs of abuse 5 panel - Urine by Screen method,diagnose,1,llm
+1149222004,Overdose (disorder),acute,9279-1,Respiratory rate,monitor,1,llm
+1149222004,Overdose (disorder),acute,82667-7,Total score [DAST-10],diagnose,2,llm
+1149222004,Overdose (disorder),acute,2708-6,Oxygen saturation in Arterial blood,monitor,2,llm
+K08.499,"Partial loss of teeth due to other specified cause, unspecified class",acute,,,,,llm
+K08.409,"Partial loss of teeth, unspecified cause, unspecified class",acute,,,,,llm
+403191005,Partial thickness burn (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+161744009,Past pregnancy history of miscarriage (situation),chronic,,,,,llm
+K03.3,Pathological resorption of teeth,acute,,,,,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6095-4,American house dust mite IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6833-8,Cat dander IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6075-6,Cladosporium herbarum IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6082-2,Codfish IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6085-5,Common Ragweed IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,7258-7,Cow milk IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6106-9,Egg white IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6844-5,Honey bee IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6158-0,Latex IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6206-7,Peanut IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6246-3,Shrimp IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6248-9,Soybean IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6273-7,Walnut IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6276-0,Wheat IgE Ab [Units/volume] in Serum,diagnose,2,llm
+446096008,Perennial allergic rhinitis (disorder),chronic,6189-5,White oak IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6095-4,American house dust mite IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6833-8,Cat dander IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6075-6,Cladosporium herbarum IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6082-2,Codfish IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6085-5,Common Ragweed IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,7258-7,Cow milk IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6106-9,Egg white IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6844-5,Honey bee IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6158-0,Latex IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6206-7,Peanut IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6246-3,Shrimp IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6248-9,Soybean IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6273-7,Walnut IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6276-0,Wheat IgE Ab [Units/volume] in Serum,diagnose,2,llm
+232353008,Perennial allergic rhinitis with seasonal variation (disorder),chronic,6189-5,White oak IgE Ab [Units/volume] in Serum,diagnose,2,llm
+M27.51,Perforation of root canal space due to endodontic treatment,acute,,,,,llm
+K04.7,Periapical abscess without sinus,acute,,,,,llm
+2556008,Periodontal disease,chronic,,,,,llm
+K05.6,"Periodontal disease, unspecified",chronic,,,,,llm
+68496003,Polyp of colon (disorder),chronic,33756-8,Polyp size greatest dimension,diagnose,1,llm
+68496003,Polyp of colon (disorder),chronic,57905-2,Hemoglobin.gastrointestinal.lower [Presence] in Stool by Immunoassay --1st specimen,diagnose,2,llm
+M27.62,Post-osseointegration biological failure of dental implant,acute,,,,,llm
+398254007,Pre-eclampsia (disorder),acute,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+398254007,Pre-eclampsia (disorder),acute,5804-0,Protein [Mass/volume] in Urine by Test strip,diagnose,1,llm
+398254007,Pre-eclampsia (disorder),acute,20454-5,Protein [Presence] in Urine by Test strip,diagnose,1,llm
+398254007,Pre-eclampsia (disorder),acute,777-3,Platelets [#/volume] in Blood by Automated count,monitor,2,llm
+398254007,Pre-eclampsia (disorder),acute,1742-6,Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+398254007,Pre-eclampsia (disorder),acute,1920-8,Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+398254007,Pre-eclampsia (disorder),acute,2160-0,Creatinine [Mass/volume] in Serum or Plasma,monitor,2,llm
+714628002,Prediabetes (finding),chronic,4548-4,Hemoglobin A1c/Hemoglobin.total in Blood,monitor,1,llm
+714628002,Prediabetes (finding),chronic,2339-0,Glucose [Mass/volume] in Blood,monitor,1,llm
+714628002,Prediabetes (finding),chronic,2345-7,Glucose [Mass/volume] in Serum or Plasma,monitor,2,llm
+714628002,Prediabetes (finding),chronic,39156-5,Body mass index (BMI) [Ratio],monitor,2,llm
+95417003,Primary fibromyalgia syndrome (disorder),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,1,llm
+95417003,Primary fibromyalgia syndrome (disorder),chronic,91148-7,"Pain intensity, Enjoyment of life, General activity scale [PEG]",monitor,2,llm
+95417003,Primary fibromyalgia syndrome (disorder),chronic,44261-6,Patient Health Questionnaire 9 item (PHQ-9) total score [Reported],monitor,2,llm
+157141000119108,Proteinuria due to type 2 diabetes mellitus (disorder),chronic,5804-0,Protein [Mass/volume] in Urine by Test strip,monitor,1,llm
+157141000119108,Proteinuria due to type 2 diabetes mellitus (disorder),chronic,20454-5,Protein [Presence] in Urine by Test strip,monitor,1,llm
+157141000119108,Proteinuria due to type 2 diabetes mellitus (disorder),chronic,14959-1,Microalbumin/Creatinine [Mass Ratio] in Urine,monitor,1,llm
+157141000119108,Proteinuria due to type 2 diabetes mellitus (disorder),chronic,33914-3,Glomerular filtration rate [Volume Rate/Area] in Serum or Plasma by Creatinine-based formula (MDRD)/1.73 sq M,monitor,2,llm
+157141000119108,Proteinuria due to type 2 diabetes mellitus (disorder),chronic,38483-4,Creatinine [Mass/volume] in Blood,monitor,2,llm
+236077008,Protracted diarrhea (finding),chronic,6298-4,Potassium [Moles/volume] in Blood,monitor,2,llm
+236077008,Protracted diarrhea (finding),chronic,2947-0,Sodium [Moles/volume] in Blood,monitor,2,llm
+87433001,Pulmonary emphysema (disorder),chronic,19926-5,FEV1/FVC,monitor,1,llm
+87433001,Pulmonary emphysema (disorder),chronic,2708-6,Oxygen saturation in Arterial blood,monitor,1,llm
+87433001,Pulmonary emphysema (disorder),chronic,72166-2,Tobacco smoking status,monitor,1,llm
+87433001,Pulmonary emphysema (disorder),chronic,9279-1,Respiratory rate,monitor,2,llm
+713197008,Recurrent rectal polyp (disorder),chronic,33756-8,Polyp size greatest dimension,diagnose,1,llm
+713197008,Recurrent rectal polyp (disorder),chronic,57905-2,Hemoglobin.gastrointestinal.lower [Presence] in Stool by Immunoassay --1st specimen,diagnose,2,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,630-4,Bacteria identified in Urine by Culture,diagnose,1,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,5799-2,Leukocyte esterase [Presence] in Urine by Test strip,diagnose,1,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,5802-4,Nitrite [Presence] in Urine by Test strip,diagnose,1,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,5821-4,Leukocytes [#/area] in Urine sediment by Microscopy high power field,diagnose,1,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,5769-5,Bacteria [#/area] in Urine sediment by Microscopy high power field,diagnose,2,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,13945-1,Erythrocytes [#/area] in Urine sediment by Microscopy high power field,diagnose,2,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,5794-3,Hemoglobin [Presence] in Urine by Test strip,diagnose,2,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,2106-3,Choriogonadotropin [Presence] in Urine,safety,2,llm
+197927001,Recurrent urinary tract infection (disorder),chronic,8310-5,Body temperature,diagnose,2,llm
+K08.3,Retained dental root,acute,,,,,llm
+66569006,Retained dental root,acute,,,,,llm
+128613002,Seizure disorder (disorder),chronic,,,,,llm
+91302008,Sepsis (disorder),acute,8310-5,Body temperature,diagnose,1,llm
+91302008,Sepsis (disorder),acute,8867-4,Heart rate,diagnose,1,llm
+91302008,Sepsis (disorder),acute,9279-1,Respiratory rate,diagnose,1,llm
+91302008,Sepsis (disorder),acute,85354-9,Blood pressure panel with all children optional,monitor,1,llm
+91302008,Sepsis (disorder),acute,6690-2,Leukocytes [#/volume] in Blood by Automated count,diagnose,1,llm
+91302008,Sepsis (disorder),acute,2708-6,Oxygen saturation in Arterial blood,monitor,2,llm
+91302008,Sepsis (disorder),acute,2744-1,pH of Arterial blood,monitor,2,llm
+91302008,Sepsis (disorder),acute,2160-0,Creatinine [Mass/volume] in Serum or Plasma,monitor,2,llm
+91302008,Sepsis (disorder),acute,777-3,Platelets [#/volume] in Blood by Automated count,monitor,2,llm
+80583007,Severe anxiety (panic) (finding),acute,70274-6,Generalized anxiety disorder 7 item (GAD-7) total score [Reported.PHQ],monitor,1,llm
+80583007,Severe anxiety (panic) (finding),acute,55758-7,Patient Health Questionnaire 2 item (PHQ-2) total score [Reported],monitor,2,llm
+36971009,Sinusitis (disorder),acute,8310-5,Body temperature,diagnose,2,llm
+449868002,Smokes tobacco daily (finding),chronic,72166-2,Tobacco smoking status,monitor,1,llm
+384709000,Sprain (morphologic abnormality),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+44465007,Sprain of ankle (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+70704007,Sprain of wrist (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+183996000,Sterilization requested (situation),acute,2106-3,Choriogonadotropin [Presence] in Urine,safety,2,llm
+43878008,Streptococcal sore throat (disorder),acute,8310-5,Body temperature,diagnose,1,llm
+196273001,Supplemental tooth,acute,,,,,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,94531-1,SARS-CoV-2 (COVID-19) RNA panel - Respiratory system specimen by NAA with probe detection,diagnose,1,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,8310-5,Body temperature,diagnose,1,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,80382-5,Influenza virus A Ag [Presence] in Upper respiratory specimen by Rapid immunoassay,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,80383-3,Influenza virus B Ag [Presence] in Upper respiratory specimen by Rapid immunoassay,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,2708-6,Oxygen saturation in Arterial blood,monitor,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,92142-9,Influenza virus A RNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,92141-1,Influenza virus B RNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,92131-2,Respiratory syncytial virus RNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,92130-4,Rhinovirus RNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,94040-3,Adenovirus A+B+C+D+E DNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,92134-6,Human metapneumovirus RNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,92140-3,Parainfluenza virus 1 RNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,92139-5,Parainfluenza virus 2 RNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+840544004,Suspected disease caused by Severe acute respiratory coronavirus 2 (situation),acute,92138-7,Parainfluenza virus 3 RNA [Presence] in Respiratory system specimen by NAA with probe detection,diagnose,2,llm
+162573006,Suspected lung cancer (situation),chronic,72166-2,Tobacco smoking status,diagnose,1,llm
+315268008,Suspected prostate cancer (situation),acute,2857-1,Prostate specific Ag [Mass/volume] in Serum or Plasma,diagnose,1,llm
+315268008,Suspected prostate cancer (situation),acute,32465-7,Physical findings of Prostate,diagnose,1,llm
+315268008,Suspected prostate cancer (situation),acute,46288-7,US Guidance for biopsy of Prostate,diagnose,1,llm
+8004003,Teething syndrome,acute,,,,,llm
+234949000,Tooth eruption disorder,acute,,,,,llm
+427419006,Transformed migraine (disorder),chronic,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+81629009,Traumatic dislocation of temporomandibular joint (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm
+10939881000119105,Unhealthy alcohol drinking behavior (finding),chronic,75626-2,Total score [AUDIT-C],monitor,1,llm
+10939881000119105,Unhealthy alcohol drinking behavior (finding),chronic,1742-6,Alanine aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+10939881000119105,Unhealthy alcohol drinking behavior (finding),chronic,1920-8,Aspartate aminotransferase [Enzymatic activity/volume] in Serum or Plasma,monitor,2,llm
+K04.90,Unspecified diseases of pulp and periapical tissues,acute,,,,,llm
+K13.70,Unspecified lesions of oral mucosa,acute,,,,,llm
+444814009,Viral sinusitis (disorder),acute,8310-5,Body temperature,diagnose,2,llm
+39848009,Whiplash injury to neck (disorder),acute,72514-3,Pain severity - 0-10 verbal numeric rating [Score] - Reported,monitor,2,llm

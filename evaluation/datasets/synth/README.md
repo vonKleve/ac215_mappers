@@ -1,0 +1,247 @@
+# Synthetic patient Q&A (evaluation set)
+
+LLM-generated patient questions with cited reference answers, for evaluating MAP at scale: which
+embedder (and chunker) finds the right records (Tier 1), and how good MAP's answers are (Tier 2).
+It sits beside the hand-curated sets (EV-1 and the questions added to it), which stay the
+benchmark. Target: 1,000 patients × 2 questions = 2,000 pairs.
+
+Each row is a question a patient would type about their own record, an ideal answer that cites a
+record for every fact, and the gold: the FHIR IDs of the records that answer it (`gold_ids`) and
+every search-index chunk that holds one of them (`gold_chunks`).
+
+**Where the gold comes from.** The LLM writes the question and answer and chooses what to cite; the
+cited records become the gold. Code then checks that every citation is a real record of this
+patient that was in the seed, and that dates and values in the answer appear in a cited record. The
+LLM can't invent a record or a number this way, but it can cite the wrong real one (an older
+reading called "the latest"); the human review measures how often.
+
+## Pipeline
+
+Only step 2 calls an LLM. Steps 1, 3 and 4 give the same result every run.
+
+1. **Seeds** (`build_seeds.py`): picks 2 seeds per patient and gathers their records, as the search
+   index's chunk text. Writes `seeds.jsonl` and a measurement-map gap report.
+2. **Generate** (`generate.py` + `prompt.md`): one Claude call per seed returns one question of the
+   requested type and its cited answer. Resumable: a rerun skips seeds already done.
+3. **Check** (`assemble.py`): rejects or flags answers, writes EV-1-format rows, and lists the seeds
+   to generate once more (`--redo`). Then assemble again.
+4. **Review** (`review.py`): one HTML page to read each pair against its records and mark it OK,
+   Problem or Unsure.
+
+## Setup (once)
+
+1. **API key.** In the Claude Console (platform.claude.com), Settings → API keys → Create key,
+   and add a few dollars of credit. The key is shown once. Add it to `../secrets/secrets.env`
+   (outside the repo, next to `GEMINI_API_KEY`):
+
+   ```
+   ANTHROPIC_API_KEY=sk-ant-...
+   ```
+
+2. **SDK.** Nothing to install: `uv run --with anthropic` adds it for the generate step only.
+
+**Amazon Bedrock instead** (AWS credentials in the environment): add `--provider bedrock` to
+`generate.py` and use `--with "anthropic[bedrock]"`. `claude-haiku-5-5` becomes the US inference
+profile `us.anthropic.claude-haiku-5-5`. Enable the model in the Bedrock console first. Anthropic
+models on Bedrock are billed through AWS Marketplace, so check that your AWS credits cover
+Marketplace charges. If Bedrock rejects the JSON schema, add `--no-schema`.
+
+## Run
+
+From the repo root, in Git Bash:
+
+```bash
+DATASET=synthea-boston-v1             # reads data/raw/$DATASET/fhir and data/processed/$DATASET/chunks.jsonl
+RUN=data/processed/synth-qa/part1     # this run's outputs (gitignored)
+S=evaluation/datasets/synth
+API="uv run --env-file ../secrets/secrets.env --with anthropic"
+
+# 1. Seeds (Part 1: 20 patients; leave out --patients-file for every patient)
+uv run python $S/build_seeds.py --dataset $DATASET --patients-file $S/part1-patients.txt --out $RUN/seeds.jsonl
+
+# 2. Generate: dry run first (prints the first prompt and a cost estimate), then for real
+$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-haiku.jsonl --dry-run
+$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-haiku.jsonl
+
+# 3. Check, one more attempt for rejected or flagged answers, check again
+uv run python $S/assemble.py --seeds $RUN/seeds.jsonl --generations $RUN/gen-haiku.jsonl --out $RUN/qa-haiku.jsonl
+$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-haiku.jsonl --redo $RUN/qa-haiku.redo.txt
+uv run python $S/assemble.py --seeds $RUN/seeds.jsonl --generations $RUN/gen-haiku.jsonl --out $RUN/qa-haiku.jsonl
+
+# 4. Review page (open in a browser; --sample 100 for a large run)
+uv run python $S/review.py --seeds $RUN/seeds.jsonl --qa $RUN/qa-haiku.jsonl --out $RUN/review-haiku.html
+```
+
+For another model, add `--model claude-sonnet-5-5` and name its files `gen-sonnet`, `qa-sonnet`,
+`review-sonnet`. Other `generate.py` options: `--limit N`, `--only <seed IDs>`, `--workers`
+(default 4), `--effort` (default low).
+
+### Outputs (in `$RUN`)
+
+| File | What it holds |
+| --- | --- |
+| `seeds.jsonl` | One seed per line: patient, condition or topic, question type, records with citation tags |
+| `seeds.map-gaps.json` | Measurements the data records at a condition's visits that the map leaves out |
+| `gen-<model>.jsonl` | Raw generations: items, model, prompt hash, tokens, attempt |
+| `qa-<model>.jsonl` | Kept pairs in EV-1's row format, plus `response`, `kind`, `condition`, `seed_id`, `dataset`, `generator`, `flags` |
+| `qa-<model>.rejected.jsonl` | Rejected pairs with their errors |
+| `qa-<model>.redo.txt` | Seeds to generate once more |
+| `review-<model>.html` | The review page |
+
+## Using another dataset (e.g. the 1K set)
+
+The pipeline reads two things per dataset, both named by `--dataset`:
+
+- `data/raw/<name>/fhir/`: Synthea FHIR bundles, one `<patient-id>.json` per patient, as
+  `synthea/generate.sh` writes them.
+- `data/processed/<name>/chunks.jsonl`: the chunker's output for the same files. Seeds only need
+  the chunk step, not HAPI or embedding:
+  `docker compose exec -T app python -m cli.ingest chunk --fhir-dir data/raw/<name>/fhir --dataset <name>`.
+  Evaluating retrieval later also needs the `index` step.
+
+To swap, set `DATASET=<name>` and a new `RUN` folder, and drop `--patients-file`. Later steps read
+the dataset name from the seeds file, so only step 1 names it. `--fhir-dir` and `--chunks` override
+the folders (Coherent's names differ). `build_seeds.py` stops if the FHIR folder and the chunk file
+share no patients.
+
+The gold chunks must match the index being evaluated. If the chunker changes, re-chunk and rerun
+`assemble.py`: `gold_chunks` are recomputed with no new LLM calls.
+
+## Seeds
+
+**Patients:** every living patient, except the 5 EV-1 patients. Part 1 uses the 20 in
+`part1-patients.txt`: the 15 demo-set patients EV-1 doesn't use, plus 5 that add a child, dialysis,
+cancer, pregnancy with diabetes and metabolic syndrome.
+
+**Two seeds per patient.** A *condition seed* is one condition and its linked records. A
+*whole-record seed* is a topic about the record as a whole (all current medicines, all active
+conditions, ER visits or hospital stays, the most recent visit, weight or blood pressure over time)
+with the complete set of records for it. Whole-record seeds replace a patient's second condition
+seed until they make up 20% of questions. A patient only gets topics they have records for; a topic
+with more than 25 records is skipped, because its answer must cover them all.
+
+**Conditions:** every Condition except social history and admin flags (employment, education,
+housing, stress, "Medication review due") and three sensitive findings: intimate partner abuse,
+criminal record, drug misuse or abuse. Ranked active first (most linked records first), then
+resolved; dental last. A condition whose records mostly repeat a higher one's is dropped (Synthea
+codes one event several ways). The first seed is the top-ranked condition; the second is drawn from
+the rest by a hash of the patient ID.
+
+**What a condition seed holds:**
+
+| Record | Linked how | Limit |
+| --- | --- | --- |
+| Condition | the condition itself, every episode | 5 newest |
+| Encounter | diagnosis visit + visits whose reason is this condition | 3 newest + diagnosis visit |
+| MedicationRequest | names it as reason (+ the Medication record when the drug is named by reference) | 6 drugs |
+| Procedure | names it as reason | 5 |
+| MedicationAdministration | names it as reason | 2 |
+| CarePlan | addresses it | 2 |
+| Measurements | from the measurement map, the ones this patient has. Acute: newest 2 readings at the condition's own visits. Chronic: the history chunk (newest 12 readings) | up to 6 kinds, priority 1 first |
+| Clinical note | assessment and plan of the diagnosis visit's note | 1, up to 1,200 characters |
+
+**Measurement map** (`measurement-map.csv`): which measurements matter for each condition, keyed by
+condition code. Written by an LLM (Claude) from clinical knowledge: 199 conditions, 488 links, each
+with a course (acute or chronic), role (monitor, diagnose, safety), priority and source. Only the
+type 2 diabetes rows have a published source (A1c: CMS122; eGFR and urine albumin-creatinine ratio:
+CMS951). Fine to reuse in evaluation code; keep it out of MAP's retrieval, or MAP would be graded
+against its own answer key.
+
+**Gap report:** each run compares the map with what the data records at each condition's visits.
+A measurement counts when it appears at 25% or more of the condition's visits, and at least 3 times
+as often as at visits in general. These thresholds only shape the report.
+
+## Questions
+
+Code assigns each seed a question type before the LLM is called, aiming at these shares and
+limited to types the seed's records can answer:
+
+| Type | Asks | Share |
+| --- | --- | --- |
+| `latest_value` | the newest result of a lab or vital | 12% |
+| `current_medicines` | medicines prescribed for the condition | 12% |
+| `condition_status` | do I have it, is it active, when was it found | 11% |
+| `trend` | how a lab or vital for the condition changed | 10% |
+| `condition_history` | past episodes, when, what was done | 8% |
+| `explanation` | what a result or term in the record means | 8% |
+| `visit` | the last visit for the condition and why | 7% |
+| `event` | when a procedure or treatment happened | 7% |
+| `care_plan` | what the care plan says | 5% |
+| `all_medicines` | every medicine taken now (whole record) | 6% |
+| `all_conditions` | every active health condition (whole record) | 5% |
+| `visit_count` | how many ER visits or hospital stays, and when (whole record) | 4% |
+| `last_visit` | the most recent visit of any kind, and why (whole record) | 3% |
+| `measurement_trend` | how weight or blood pressure changed (whole record) | 2% |
+
+**Why these weights.** Viewing test results is the most common use of patient portals (90% of
+portal users in 2024, then clinical notes at 80%: ASTP/ONC, HINTS 2024). Medicines lead what patients
+write in about: 37% of 323 primary-care portal messages in one study, and 47% of patient requests at
+two VA medical centers were refills or renewals. The sources support putting results and medicines
+first, not the exact percentages, which are our choice. `current_medicines` and `care_plan` run short
+of target because few conditions have a linked active prescription or care plan.
+
+- [ASTP/ONC: patient access, HINTS 2024](https://healthit.gov/blog/health-data/how-digitization-of-patient-access-empowered-patients/)
+- [Portal message content, incl. North et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC5546247)
+- [VA secure messaging, JAMIA 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC7651909)
+
+**Wording rules** (full text in `prompt.md`): first person, or a parent ("my son") for patients under
+13; everyday words; never the record's coded names, IDs or the patient's name; never a run of 3 or
+more words copied from the records. A condition question stays within that condition, so its whole
+answer is in the seed; questions about the whole record come only from whole-record seeds.
+
+## Answers
+
+What MAP should ideally say (full text in `prompt.md`):
+
+- The direct answer first, then details; usually 2 to 5 plain sentences; a short list for 3+ items.
+- A citation tag (`[Observation/<id>]`) right after every fact from the record, copied exactly, and
+  only tags from the seed. Whole-record answers cover and cite every record in the topic.
+- Values and dates exactly as recorded, dates as "June 2, 2026", units as people read them ("mmHg").
+  "Latest" is the newest date; if two readings share it, give both. Odd values are reported as
+  recorded, with a suggestion to ask the care team.
+- One sentence of general background may go uncited. No diagnosis beyond the record, no predictions,
+  no advice to change treatment; point to the care team.
+- Never say the record lacks something (a seed holds only part of the record). Use notes for what was
+  diagnosed, prescribed or planned, never for symptoms, and never bring up social history.
+
+## Checks (`assemble.py`)
+
+| Check | Result |
+| --- | --- |
+| Answer has no citation | Reject |
+| Citation not in the seed | Reject |
+| Whole-record answer leaves out a record (or a trend skips the newest reading) | Reject |
+| Question contains an ID | Reject |
+| Date, or value (10 or more, or with a decimal), not in a cited record | Flag |
+| Question copies 3+ consecutive words from a cited record | Flag |
+| Type differs from the one requested | Flag |
+| Voice doesn't match the patient's age | Flag |
+| Answer talks about records "provided" or "shown" | Flag |
+
+Flagged pairs are kept unless `--strict`. A seed with a rejected or flagged answer gets one more
+attempt (`generate.py --redo`), and the later attempt wins, so the hardest types aren't dropped.
+The report shows target vs. actual share per type, kept, flagged and rejected counts, and the median
+share of question words found in the cited records, against a set limit of 50%.
+
+What the checks can't catch, and review must: a real cited record that is the wrong one; claims with
+no number ("has gone down"); a correct answer that leaves out what matters; tone; and whether the
+question sounds like a real patient.
+
+## Cost
+
+From the dry run, standard rates before prompt caching: Part 1 (40 seeds) about $0.02 with Claude
+Haiku 5.5 or $0.40 with Claude Sonnet 5.5; 2,000 seeds about $1 or $20.
+
+## Limitations
+
+- Questions and answers aren't reproducible run to run (the seeds are). Each row records the model
+  and a hash of the prompt.
+- The measurement map is mostly unvalidated LLM judgment.
+- Not generated yet: questions the record can't answer, and requests for advice MAP should decline
+  (EV-1 has both).
+- Synthea quirks reach the answers as recorded: implausible A1c and mixed-unit eGFR in some kidney
+  patients, two readings of one test on the same day, note chief complaints unrelated to the visit.
+- `split` is `train`/`val` (a hash of the patient ID); `map_evaluation`'s `EvalQuestion` allows only
+  `dev`/`test`.
+- Whole-record questions can have more gold chunks than K. Report Recall@8 (MAP's agent sees 8 chunks
+  per search) with best possible recall, plus @20 and @50; `/rag/search` caps `top_k` at 20 today.
