@@ -16,7 +16,8 @@ evaluation/
 │   ├── metrics.py    # Recall@K, Precision@K, MRR@K, MAP@K, Hit@K, best possible Recall@K
 │   ├── client.py     # POST /api/v1/rag/search over HTTP
 │   ├── runner.py     # score each question, found and delivered; summarize
-│   └── cli.py        # run a question file against a running backend
+│   ├── cli.py        # run a question file against a running backend
+│   └── tracking.py   # log a run to Weights & Biases
 ├── datasets/         # the Tier 1 question set (tier1.v2.jsonl) and the script that builds it
 ├── smoke/            # 5 hand-picked questions for one demo patient, not the EV-1 dataset
 └── tests/
@@ -78,6 +79,23 @@ EVAL_ID_TOKEN=$(gcloud auth print-identity-token) uv run python -m map_evaluatio
 The questions are sent to the search as written. In the app, the agent writes its own search text,
 so these numbers measure the search, not the agent's choice of query. Measure against the deployed
 settings: the backend reports its character budget and embedding model, and the run records them.
+
+## Track runs in Weights & Biases
+
+Add `--wandb` to log each run. Run `wandb login` once first, with your own API key.
+
+```bash
+uv run python -m map_evaluation.cli questions.jsonl --k 5 8 12 --wandb --wandb-entity <team> --group k-sweep
+```
+
+- One W&B run per K, named `tier1-<split>-k<K>`. Runs of one experiment share a `--group`.
+- Config: what the backend reports (K, dataset, embedding model, character budget), plus the split,
+  the question file's SHA-256 and the git commit.
+- Summary: every metric, overall and per question type, found and delivered, e.g. `trend/found.recall`.
+- A `questions` table with one row per question, and two artifacts: the question file as a
+  `dataset` (the run's input) and the results JSON.
+- `--wandb-project` defaults to `$WANDB_PROJECT` or `map-eval`; `--wandb-entity` to `$WANDB_ENTITY`.
+- Without network, set `WANDB_MODE=offline` and upload later with `wandb sync`.
 
 ## Run the tests
 
