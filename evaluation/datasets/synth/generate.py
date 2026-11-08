@@ -48,6 +48,10 @@ def render(seed: dict) -> str:
     else:
         about = [f"Condition: {c['name']}",
                  f"Status: {c['status']}; first recorded {c['first_onset']}; episodes: {c['episodes']}"]
+        if c.get("course") == "acute" and any(r["cite"] and r["cite"][0].startswith("Observation/") for r in seed["records"]):
+            # These readings come only from the condition's own visits; newer ones may exist elsewhere
+            about.append("Readings shown are from this condition's own visits only: a question about a reading asks "
+                         "about that visit (\"my temperature when I had strep\"), not the latest overall.")
     lines = [f"Patient: {p['gender']}, age {p['age']}, voice: {p['voice']}", *about,
              f"Write {seed['questions']} question{'s' if seed['questions'] > 1 else ''}."
              + (f" Question type: {seed['question_type']}." if seed.get("question_type") else "")

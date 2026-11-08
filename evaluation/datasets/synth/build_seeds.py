@@ -86,7 +86,7 @@ def refs_to(resource: dict, field: str) -> set[str]:
 
 
 def split_of(patient_id: str) -> str:
-    return "val" if int(hashlib.sha256(patient_id.encode()).hexdigest(), 16) % 10 == 0 else "train"
+    return "test" if int(hashlib.sha256(patient_id.encode()).hexdigest(), 16) % 10 == 0 else "dev"  # map_evaluation's splits
 
 
 # How the patient words the question (prompt.md describes each), drawn per seed by a hash of its ID
@@ -342,6 +342,7 @@ class Patient:
                 "condition": {"code": code, "name": coding(first)["display"],
                               "status": "active" if active_now else "resolved",
                               "episodes": len(instances), "first_onset": first.get("onsetDateTime", "")[:10],
+                              "course": self.measures.get(code, {}).get("course", ""),
                               "latest_onset": onset[:10]},
                 "records": records,
                 "dental": any(w in coding(first)["display"].lower() for w in DENTAL),
@@ -545,7 +546,7 @@ def main() -> None:
         chars.sort()
         print(f"record text per seed: median {chars[len(chars)//2]} chars, p95 {chars[int(len(chars)*.95)]}, "
               f"max {chars[-1]}, total {sum(chars)}")
-        print("splits:", {s: sum(1 for r in rows if r["split"] == s) for s in ("train", "val")})
+        print("splits:", {s: sum(1 for r in rows if r["split"] == s) for s in ("dev", "test")})
         if args.questions_per_seed == 1:
             n = len(rows)
             print("types (actual / target):", ", ".join(f"{t} {sum(r['question_type'] == t for r in rows)}/{share * n:.0f}"

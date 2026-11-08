@@ -22,6 +22,7 @@ from build_seeds import TYPE_SHARE, chunks_of, reason_of  # noqa: E402
 
 TAG = re.compile(r"\[([A-Za-z]+)/([0-9a-f-]{36})\]")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+SPLIT = {"train": "dev", "val": "test"}  # seeds built before the names matched map_evaluation's
 ANY_TAG = re.compile(r"\[([A-Z][A-Za-z]+)/([^\]\n]*)\]")  # anything shaped like a tag, valid or not
 MONTHS = "January February March April May June July August September October November December".split()
 LONG_DATE = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{1,2}),\s*(\d{4})\b")
@@ -193,7 +194,7 @@ def main() -> None:
                     gold_chunks[chunk_id].append(gid)
             rows.append({
                 "qid": qid, "question": item["question"], "question_type": item["question_type"],
-                "patient_id": seed["patient_id"], "split": seed["split"], "expected_behavior": "answer",
+                "patient_id": seed["patient_id"], "split": SPLIT.get(seed["split"], seed["split"]), "expected_behavior": "answer",
                 "expected_facts": {}, "gold": {"gold_ids": gold_ids,
                                               "gold_chunks": {c: sorted(v) for c, v in sorted(gold_chunks.items())}},
                 "response": item["answer"], "kind": seed.get("kind", "condition"),

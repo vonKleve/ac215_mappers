@@ -3,7 +3,8 @@
 LLM-generated patient questions with cited reference answers, for evaluating MAP at scale: which
 embedder (and chunker) finds the right records (Tier 1), and how good MAP's answers are (Tier 2).
 It sits beside the hand-curated sets (EV-1 and the questions added to it), which stay the
-benchmark. Target: 1,000 patients × 2 questions = 2,000 pairs.
+benchmark. Target: 1,000 patients × 2 questions = 2,000 pairs. Released set: 1,943 pairs over
+`synthea-boston-1k`, plus a 60-patient mini set (see [Getting the data](#getting-the-data)).
 
 Each row is a question a patient would type about their own record, an ideal answer that cites a
 record for every fact, and the gold: the FHIR IDs of the records that answer it (`gold_ids`) and
@@ -25,8 +26,12 @@ Only step 2 calls an LLM. Steps 1, 3 and 4 give the same result every run.
    requested type and its cited answer. Resumable: a rerun skips seeds already done.
 3. **Check** (`assemble.py`): rejects or flags answers, writes EV-1-format rows, and lists the seeds
    to generate once more (`--redo`). Then assemble again.
-4. **Review** (`review.py`): one HTML page to read each pair against its records and mark it OK,
-   Problem or Unsure.
+4. **Verify** (`verify_fhir.py`): checks the kept pairs against each patient's whole raw FHIR
+   record, which the seeds only sample: every citation is a real record of the right type, "latest"
+   and trend answers cite the newest reading, "last visit" answers the newest visit. Real errors go
+   in the run's exclude file (`assemble.py --exclude`).
+5. **Review** (`review.py`, optional): one HTML page to read pairs against their records and mark
+   them OK, Problem or Unsure.
 
 ## Setup (once)
 
@@ -77,7 +82,10 @@ $PY python $S/assemble.py --seeds $RUN/seeds.jsonl --generations $RUN/gen-sonnet
 $API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-sonnet.jsonl --redo $RUN/qa-sonnet.redo.txt
 $PY python $S/assemble.py --seeds $RUN/seeds.jsonl --generations $RUN/gen-sonnet.jsonl --out $RUN/qa-sonnet.jsonl
 
-# 4. Review page (open in a browser; --sample 100 for a large run)
+# 4. Check against the whole record; put real errors in $RUN/qa-sonnet.exclude.txt and assemble again with --exclude
+$PY python $S/verify_fhir.py --seeds $RUN/seeds.jsonl --qa $RUN/qa-sonnet.jsonl
+
+# 5. Review page (open in a browser; --sample 100 for a large run)
 $PY python $S/review.py --seeds $RUN/seeds.jsonl --qa $RUN/qa-sonnet.jsonl --out $RUN/review-sonnet.html
 ```
 
@@ -250,9 +258,16 @@ aren't dropped. Pairs a review finds wrong go in `<run>/qa-sonnet.exclude.txt`, 
 The report shows target vs. actual share per type, kept, flagged and rejected counts, and the median
 share of question words found in the cited records, against a set limit of 50%.
 
-What the checks can't catch, and review must: a real cited record that is the wrong one; claims with
-no number ("has gone down"); a correct answer that leaves out what matters; tone; and whether the
-question sounds like a real patient.
+`verify_fhir.py` then reads each patient's whole record. On the 1K run it confirmed all 7,199
+citations, and its "latest" check found 4 wrong answers among 10 hits (the other 6 asked about one
+past visit). The 4 came from acute conditions, whose seeds show only their own visits' readings;
+seeds built from now on record the condition's course, and for acute ones the request tells the LLM
+to ask about that visit ("my temperature when I had strep").
+
+What the checks can't catch: a real cited record that is the wrong one, when its date and values
+still match; claims with no number ("has gone down"); a correct answer that leaves out what matters;
+tone; and whether the question sounds like a real patient. These are left as the limits of an
+LLM-generated set.
 
 ## Cost
 
@@ -270,7 +285,42 @@ left units unreadable ("37.57 Cel").
   (EV-1 has both).
 - Synthea quirks reach the answers as recorded: implausible A1c and mixed-unit eGFR in some kidney
   patients, two readings of one test on the same day, note chief complaints unrelated to the visit.
-- `split` is `train`/`val` (a hash of the patient ID); `map_evaluation`'s `EvalQuestion` allows only
-  `dev`/`test`.
+- `split` is `dev` (90%) or `test` (10%) by a hash of the patient ID, the names `map_evaluation`
+  uses; nothing tunes on this set yet.
 - Whole-record questions can have more gold chunks than K. Report Recall@8 (MAP's agent sees 8 chunks
   per search) with best possible recall, plus @20 and @50; `/rag/search` caps `top_k` at 20 today.
+
+## Getting the data
+
+Two sets, versioned with DVC (tag `dataset_v5`; DVC setup in `data-versioning/README.md`). Each has
+`qa.jsonl` (the question file `map_evaluation` reads), `seeds.jsonl` (what the LLM saw) and
+`manifest.json` (counts, model, prompt versions, checksums). The full set also keeps the raw
+generations, the rejected pairs and the exclude list.
+
+| Set | Questions | Patients | Patient records |
+| --- | --- | --- | --- |
+| `data/synth-qa/boston-1k/` | 1,943 | 1,000 | `data/raw/synthea-boston-1k/` (3.3 GB, ~950K chunks) |
+| `data/synth-qa/boston-1k-mini/` | 120 | 60 | `data/raw/synthea-boston-1k-mini/` (66 MB, ~18K chunks) |
+
+The mini set is for testing pipelines: 60 patients with small records, picked so every question type
+appears, their FHIR files byte-identical copies from the 1K set.
+
+```bash
+# The pointers, from any branch (puts dataset_v5's data/raw.dvc and data/synth-qa.dvc in your tree)
+git fetch --tags
+git checkout dataset_v5 -- data/raw.dvc data/synth-qa.dvc
+
+# Only what you need: the mini set ...
+docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-1k-mini data/synth-qa/boston-1k-mini
+# ... or the full one
+docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-1k data/synth-qa/boston-1k
+
+# Load the patients (Postgres and HAPI up), point the app at them, run Tier 1
+docker compose --profile seed run --rm --no-deps ingestion python -m cli.ingest all \
+    --fhir-dir data/raw/synthea-boston-1k-mini/fhir --dataset synthea-boston-1k-mini
+#   backend/.env.local-docker: RAG_DATASET_ID=synthea-boston-1k-mini, then: docker compose up -d app
+uv run python -m map_evaluation.cli data/synth-qa/boston-1k-mini/qa.jsonl --split all --out results.json
+```
+
+Load one set at a time: the 60 mini patients are also in the full set, and chunk IDs are the
+search index's primary key, so loading both makes one overwrite the other.
