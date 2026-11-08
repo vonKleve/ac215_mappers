@@ -18,16 +18,17 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from build_seeds import TYPE_SHARE, chunks_of  # noqa: E402
+from build_seeds import TYPE_SHARE, chunks_of, reason_of  # noqa: E402
 
 TAG = re.compile(r"\[([A-Za-z]+)/([0-9a-f-]{36})\]")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-ANY_TAG = re.compile(r"\[([A-Z][A-Za-z]+)/([^\]\s]*)\]")  # anything shaped like a tag, valid or not
+ANY_TAG = re.compile(r"\[([A-Z][A-Za-z]+)/([^\]\n]*)\]")  # anything shaped like a tag, valid or not
 MONTHS = "January February March April May June July August September October November December".split()
 LONG_DATE = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{1,2}),\s*(\d{4})\b")
 MONTH_YEAR = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{4})\b")
 ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w])")
+UNIT = re.compile(r"\d\s*(?:Cel\b|\{[^}]*\}|[^\s\[\]]*\[[A-Za-z_]+\])")  # coded units: Cel, {score}, mm[Hg], /[HPF]
 META = re.compile(r"\b(records? (shown|provided|given)|provided (records?|data)|seed|chunk)\b", re.I)
 WORD = re.compile(r"[a-z0-9]+")
 STOP = set("the a an and or of to in on for my me i is was were be been am are what when how did do does have has had "
@@ -35,7 +36,10 @@ STOP = set("the a an and or of to in on for my me i is was were be been am are w
            "their they them our your you after before since over long many much".split())
 COMPLETE = {"all_medicines": "MedicationRequest", "all_conditions": "Condition", "visit_count": "Encounter",
             "last_visit": "Encounter"}  # whole-record topics: every record of this type in the seed must be cited
-VOICE_PARENT = re.compile(r"\b(my|our) (son|daughter|kid|child|baby|boy|girl|toddler)\b", re.I)
+VOICE_PARENT = re.compile(r"\b(?:(?:my|our) (?:son|daughter|kid|child|baby|boy|girl|toddler)|(?:son|daughter|kid|child|toddler)'?s)\b", re.I)
+VOICE_CHILD = re.compile(r"\b(?:(?:my|our) (?:son|daughter|kid|child|boy|girl|toddler)|(?:son|daughter|kid|child|toddler)'?s)\b", re.I)
+COUNT = re.compile(r"\s+(?:active\s+|current\s+|different\s+)?(?:medicines|medications|meds|prescriptions|conditions|"
+                   r"visits|times|readings|episodes|records|pregnancies)\b", re.I)  # "12 active medicines": a count
 
 
 def check(item: dict, seed: dict) -> tuple[list[str], list[str], list[str]]:
@@ -69,10 +73,10 @@ def check(item: dict, seed: dict) -> tuple[list[str], list[str], list[str]]:
     for m in LONG_DATE.finditer(body):
         iso = f"{m[3]}-{MONTHS.index(m[1]) + 1:02d}-{int(m[2]):02d}"
         if iso not in cited_text:
-            flags.append(f"date not in cited records: {m[0]}")
+            errors.append(f"date not in cited records: {m[0]}")
     for m in ISO_DATE.finditer(body):
         if m[0] not in cited_text:
-            flags.append(f"date not in cited records: {m[0]}")
+            errors.append(f"date not in cited records: {m[0]}")
     rest = ISO_DATE.sub(" ", LONG_DATE.sub(" ", body))
     for m in MONTH_YEAR.finditer(rest):
         if f"{m[2]}-{MONTHS.index(m[1]) + 1:02d}" not in cited_text:
@@ -80,23 +84,31 @@ def check(item: dict, seed: dict) -> tuple[list[str], list[str], list[str]]:
     rest = MONTH_YEAR.sub(" ", rest)
     for m in NUMBER.finditer(rest):
         value = m[0]
-        if "." not in value and int(value) < 10:
-            continue  # small counts and general background ("every 3 months")
+        if "." not in value and (int(value) < 10 or COUNT.match(rest, m.end())):
+            continue  # counts ("12 active medicines") and small general numbers ("every 3 months")
         if not re.search(r"(?<![\d.])" + re.escape(value) + r"(?![\d])", cited_text):
             flags.append(f"number not in cited records: {value}")
-    # A run of 3+ words copied from a cited record into the question
+    # A run of 3+ words copied from a cited record into the question. Patients do use their own
+    # diagnosis's name, so a run made only of the seed condition's words (and stop words) is allowed
     qwords = WORD.findall(question.lower())
     rwords = " " + " ".join(WORD.findall(cited_text.lower())) + " "
+    name = set()
+    if seed.get("kind", "condition") == "condition":
+        name = set(WORD.findall(re.sub(r"\([^)]*\)$", "", seed["condition"]["name"].strip()).lower()))
     for i in range(len(qwords) - 2):
         phrase = " ".join(qwords[i:i + 3])
+        if name and all(w in name or w in STOP for w in qwords[i:i + 3]):
+            continue
         if f" {phrase} " in rwords:
             flags.append(f"copied phrase: '{phrase}'")
             break
     if META.search(answer):
         flags.append("talks about the data instead of 'your record'")
+    flags += [f"coded unit: '{m[0]}'" for m in UNIT.finditer(body)]
     if seed.get("question_type") and item["question_type"] != seed["question_type"]:
         flags.append(f"type {item['question_type']} instead of the requested {seed['question_type']}")
-    if (seed["patient"]["voice"] == "parent") != bool(VOICE_PARENT.search(question)):
+    if seed["patient"]["voice"] == "parent" and not VOICE_PARENT.search(question) or \
+            seed["patient"]["voice"] == "self" and VOICE_CHILD.search(question):
         flags.append("voice does not match the patient's age")
     return tags, errors, flags
 
@@ -115,6 +127,7 @@ def main() -> None:
     ap.add_argument("--chunks", type=Path, help="default: data/processed/<the seeds' dataset>/chunks.jsonl")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--strict", action="store_true", help="reject flagged answers too")
+    ap.add_argument("--exclude", type=Path, help="qids a review found wrong, one per line, '#' and a reason after it")
     args = ap.parse_args()
 
     seeds = {s["seed_id"]: s for s in map(json.loads, args.seeds.read_text(encoding="utf-8").splitlines()) if s}
@@ -128,7 +141,7 @@ def main() -> None:
         for line in path.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 g = json.loads(line)
-                attempts[g["seed_id"]] += 1
+                attempts[g["seed_id"], g.get("prompt_sha")] += 1
                 if "items" in g:
                     generations[g["seed_id"]] = g
     patients = {seeds[s]["patient_id"] for s in generations if s in seeds}
@@ -140,6 +153,12 @@ def main() -> None:
                 for s in c["source_ids"]:
                     holding[c["patient_id"]][s.rsplit("/", 1)[-1]].add(c["id"])
 
+    excluded = {}
+    if args.exclude:
+        for line in args.exclude.read_text(encoding="utf-8").splitlines():
+            qid, _, reason = line.partition("#")
+            if qid.strip():
+                excluded[qid.strip()] = reason.strip() or "excluded by review"  # "qid" or "qid@attempt"
     rows, rejected, stats, redo, overlaps = [], [], Counter(), set(), []
     by_type = defaultdict(Counter)
     for seed_id, g in sorted(generations.items()):
@@ -150,8 +169,12 @@ def main() -> None:
         for k, item in enumerate(g["items"], start=1):
             tags, errors, flags = check(item, seed)
             qid = f"syn-{seed_id}-{k}"
+            hit = excluded.get(qid) or excluded.get(f"{qid}@{g.get('attempt', 1)}")
+            if hit:
+                errors = errors + [f"excluded by review: {hit}"]
+                stats["excluded by review"] += 1
             qtype = seed.get("question_type") or item["question_type"]
-            if (errors or flags) and attempts[seed_id] < 2:
+            if (errors or flags) and attempts[seed_id, g.get("prompt_sha")] < 2:
                 redo.add(seed_id)  # one more attempt
             if errors or (args.strict and flags):
                 rejected.append({"qid": qid, "errors": errors, "flags": flags, **item})
@@ -175,8 +198,10 @@ def main() -> None:
                                               "gold_chunks": {c: sorted(v) for c, v in sorted(gold_chunks.items())}},
                 "response": item["answer"], "kind": seed.get("kind", "condition"),
                 "condition": seed["condition"]["name"], "seed_id": seed_id,
-                "dataset": seed["dataset"], "generator": {"model": g["model"], "prompt_sha": g.get("prompt_sha")},
-                "style": seed.get("style"), "flags": flags,
+                "dataset": seed["dataset"],
+                "style": seed.get("style"), "reason": seed.get("reason") or (reason_of(seed_id) if seed.get("style") == "context" else None),
+                "generator": {"model": g["model"], "prompt_sha": g.get("prompt_sha"), "attempt": g.get("attempt")},
+                "flags": flags,
             })
             stats["kept"] += 1
             stats["kept with flags"] += bool(flags)

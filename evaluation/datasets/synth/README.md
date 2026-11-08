@@ -150,8 +150,11 @@ the rest by a hash of the patient ID.
 | Clinical note | assessment and plan of the diagnosis visit's note | 1, up to 1,200 characters |
 
 **Measurement map** (`measurement-map.csv`): which measurements matter for each condition, keyed by
-condition code. Written by an LLM (Claude) from clinical knowledge: 199 conditions, 488 links, each
-with a course (acute or chronic), role (monitor, diagnose, safety), priority and source. Only the
+condition code. Written by an LLM (Claude) from clinical knowledge: 416 conditions (boston-v1's 199
+plus 217 new in synthea-boston-1k) and 855 links to 152 measurements; 212 conditions have none
+(mostly dental, oral cancers and injuries). Each row has a course (acute or chronic), role (monitor,
+diagnose, safety), priority and source. A new dataset's gap report lists any condition the map lacks:
+extend the map before generating. Only the
 type 2 diabetes rows have a published source (A1c: CMS122; eGFR and urine albumin-creatinine ratio:
 CMS951). Fine to reuse in evaluation code; keep it out of MAP's retrieval, or MAP would be graded
 against its own answer key.
@@ -196,13 +199,15 @@ of target because few conditions have a linked active prescription or care plan.
 **Wording style.** Each seed also gets one of four styles, drawn by a hash of its ID so the set
 mixes them evenly: `short` (a few words, like a search box), `plain` (one complete question),
 `casual` (lowercase, loose punctuation, an abbreviation or one small typo) and `context` (says why
-they ask: an appointment, a form, a relative asked; no new medical facts). Without it, questions of
+they ask, with the reason also drawn by hash from six: a new doctor, travel, a family member asked,
+a form for work, school or insurance, going over a recent visit, keeping their own notes; no new
+medical facts). Left to choose, the LLM gave "I'm seeing a new doctor next week" to 401 of 487. Without it, questions of
 one type read alike ("what was my most recent hemoglobin?" three times in Part 1). The check report
 prints the median question length per style.
 
 **Wording rules** (full text in `prompt.md`): first person, or a parent ("my son") for patients under
 13; everyday words; never the record's coded names, IDs or the patient's name; never a run of 3 or
-more words copied from the records. A condition question stays within that condition, so its whole
+more words copied from the records, except the name of their own condition. A condition question stays within that condition, so its whole
 answer is in the seed; questions about the whole record come only from whole-record seeds.
 
 ## Answers
@@ -230,14 +235,18 @@ What MAP should ideally say (full text in `prompt.md`):
 | Citation not in the seed, or a miscopied ID that isn't a full ID | Reject |
 | Whole-record answer leaves out a record (or a trend skips the newest reading) | Reject |
 | Question contains an ID | Reject |
-| Date, or value (10 or more, or with a decimal), not in a cited record | Flag |
-| Question copies 3+ consecutive words from a cited record | Flag |
+| Date not in a cited record | Reject |
+| Value (10 or more, or with a decimal) not in a cited record; counts like "12 medicines" are fine | Flag |
+| Question copies 3+ consecutive words from a cited record (its own condition's name is allowed) | Flag |
+| Answer has a coded unit ("Cel", "{score}", "mm[Hg]") | Flag |
 | Type differs from the one requested | Flag |
 | Voice doesn't match the patient's age | Flag |
 | Answer talks about records "provided" or "shown" | Flag |
 
 Flagged pairs are kept unless `--strict`. A seed with a rejected or flagged answer gets one more
-attempt (`generate.py --redo`), and the later attempt wins, so the hardest types aren't dropped.
+attempt per prompt version (`generate.py --redo`), and the later attempt wins, so the hardest types
+aren't dropped. Pairs a review finds wrong go in `<run>/qa-sonnet.exclude.txt`, one qid per line
+(`qid@N` for attempt N only, `# reason` after it), passed with `assemble.py --exclude`.
 The report shows target vs. actual share per type, kept, flagged and rejected counts, and the median
 share of question words found in the cited records, against a set limit of 50%.
 

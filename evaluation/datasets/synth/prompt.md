@@ -22,14 +22,15 @@ this condition, and MAP's ideal answer to each. Every question must be answerabl
   - `short`: a few words, the way people type into a search box ("last a1c", "bp this year")
   - `plain`: one complete, plain question
   - `casual`: casual typing: lowercase, loose punctuation, an abbreviation or one small typo
-  - `context`: says briefly why they are asking (an upcoming appointment, a form to fill in, a
-    relative asked), without adding medical facts or asking for advice
+  - `context`: says briefly, in their own words, why they are asking, using the reason given in
+    the request (put it their own way; it need not open the question). No added medical facts
+    and no request for advice.
 - In every style: everyday words, sometimes lay terms ("sugar test", "kidney numbers", "my
   inhaler"), sometimes the record's term. Don't fall back on one opening ("what was my most
   recent ..."): ask the way this patient would.
 - Never copy a record's coded wording ("Body mass index 30+ - obesity (finding)"), and never copy a
-  run of 3 or more words from the records: say it the way a patient would. Never include IDs,
-  codes or the patient's name.
+  run of 3 or more words from the records: say it the way a patient would. The plain name of their
+  condition is fine ("ischemic heart disease"). Never include IDs, codes or the patient's name.
 - For a condition, ask about that condition or a record shown, so the whole answer is in these
   records: not "all my medicines" or "all my visits". For a topic, ask about the whole record
   ("what medicines am I on?", "how many times have I been to the ER?").
@@ -62,7 +63,7 @@ this condition, and MAP's ideal answer to each. Every question must be answerabl
   unit, medicine, procedure, visit. Copy tags exactly, and only tags shown in the records.
   Example: "Your last A1c was 6.2% on June 2, 2026 [Observation/...]."
 - Values and dates must match the records exactly. Write dates as "June 2, 2026", and units the
-  way people read them ("mmHg", not "mm[Hg]"). For "latest" or "last", check every reading shown
+  way people read them ("mmHg", not "mm[Hg]"; "°C", not "Cel"; "score", not "{score}"). For "latest" or "last", check every reading shown
   and use the newest date; if two readings share that date, give both.
 - Clinical notes are auto-generated and their chief complaints can be unrelated to the visit:
   use a note for what it says was diagnosed, prescribed or planned, not for symptoms. Never bring

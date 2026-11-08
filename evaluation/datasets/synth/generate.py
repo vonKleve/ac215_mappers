@@ -15,6 +15,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 PROMPT = Path(__file__).with_name("prompt.md")
+sys.path.insert(0, str(Path(__file__).parent))
+from build_seeds import reason_of  # noqa: E402
+
+
+def reason(seed: dict) -> str:  # seeds built before reasons existed get the same reason by hash
+    return seed.get("reason") or reason_of(seed["seed_id"])
 QUESTION_TYPES = ["latest_value", "trend", "current_medicines", "condition_status", "condition_history",
                   "event", "care_plan", "visit", "explanation",
                   "all_medicines", "all_conditions", "visit_count", "last_visit", "measurement_trend"]
@@ -45,7 +51,8 @@ def render(seed: dict) -> str:
     lines = [f"Patient: {p['gender']}, age {p['age']}, voice: {p['voice']}", *about,
              f"Write {seed['questions']} question{'s' if seed['questions'] > 1 else ''}."
              + (f" Question type: {seed['question_type']}." if seed.get("question_type") else "")
-             + (f" Question style: {seed['style']}." if seed.get("style") else ""),
+             + (f" Question style: {seed['style']}" + (f" (reason: {reason(seed)})" if seed.get("style") == "context" else "")
+                + "." if seed.get("style") else ""),
              "", "Records:"]
     for item in seed["records"]:
         if item["chunk_id"].startswith("series:"):

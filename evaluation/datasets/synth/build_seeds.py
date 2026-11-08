@@ -27,7 +27,8 @@ NOT_HEALTH = {
     "314529007", "73595000", "160903007", "160904001", "422650009", "423315002", "741062008",
     "224299000", "73438004", "424393004", "160968000", "266934004", "713458007", "105531004",
     "473461003", "224295006", "446654005", "1187604002", "32911000", "Z01.20", "Z00.00", "R69",
-    "706893006", "266948004", "361055000", "6525002",  # sensitive: partner abuse, criminal record, drug misuse/abuse
+    "160701002", "876882001", "Z01.21", "Z01.818", "Z41.8", "Z40.8", "Z40.09", "Z13.6", "Z13.0", "Z13.89",
+    "706893006", "266948004", "361055000", "6525002", "5602001",  # sensitive: partner abuse, criminal record, drug misuse/abuse
 }
 DENTAL = ("dental", "tooth", "teeth", "gingiv", "periodont", "caries", "accretion", "pulp", "periapical")
 OVERLAP = 0.6  # a condition whose visits/meds/labs are mostly another picked condition's is the same event
@@ -95,6 +96,16 @@ STYLES = ["short", "plain", "casual", "context"]
 
 def style_of(seed_id: str) -> str:
     return STYLES[int(hashlib.sha256(f"style:{seed_id}".encode()).hexdigest(), 16) % len(STYLES)]
+
+
+# Why a "context" question is being asked, also drawn by hash: left to itself the LLM gave
+# "I'm seeing a new doctor next week" to 401 of 487 such questions
+REASONS = ["seeing a new doctor soon", "travelling soon", "a family member asked about it",
+           "a form for work, school or insurance", "going over a recent visit", "keeping their own health notes"]
+
+
+def reason_of(seed_id: str) -> str:
+    return REASONS[int(hashlib.sha256(f"reason:{seed_id}".encode()).hexdigest(), 16) % len(REASONS)]
 
 
 def load_chunks(path: Path, patients: set[str] | None) -> dict[str, list[dict]]:
@@ -519,7 +530,9 @@ def main() -> None:
         for n, seed in enumerate(seeds, start=1):
             seed.pop("dental", None)
             rows.append({"seed_id": f"{pid[:8]}-{n}", "patient_id": pid, "dataset": dataset,
-                         "split": split_of(pid), "style": style_of(f"{pid[:8]}-{n}"), "patient": header,
+                         "split": split_of(pid), "style": style_of(f"{pid[:8]}-{n}"),
+                         **({"reason": reason_of(f"{pid[:8]}-{n}")} if style_of(f"{pid[:8]}-{n}") == "context" else {}),
+                         "patient": header,
                          "questions": 1 if seed["kind"] == "record" else args.questions_per_seed, **seed})
         total += len(seeds)
     if args.questions_per_seed == 1:
