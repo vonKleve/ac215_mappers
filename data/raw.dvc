@@ -1,6 +1,6 @@
 outs:
-- md5: a800459b73998db43bfb49596f3cb7cc.dir
-  size: 7043074991
-  nfiles: 651
+- md5: 6255c0537d967e3890c343ce63419dc2.dir
+  size: 10556523566
+  nfiles: 1777
   hash: md5
   path: raw
