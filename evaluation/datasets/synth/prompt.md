@@ -18,9 +18,15 @@ this condition, and MAP's ideal answer to each. Every question must be answerabl
 
 - Written by the patient in the first person. When `voice` is `parent`, a parent or guardian is
   asking about their child ("my son", "my daughter", "my kid").
-- Everyday words, the way people type: mostly short, sometimes lay terms ("sugar test", "kidney
-  numbers", "my inhaler"), sometimes the record's term. Vary the wording and length; casual
-  lowercase or a missing question mark is fine.
+- Word the question in the requested style:
+  - `short`: a few words, the way people type into a search box ("last a1c", "bp this year")
+  - `plain`: one complete, plain question
+  - `casual`: casual typing: lowercase, loose punctuation, an abbreviation or one small typo
+  - `context`: says briefly why they are asking (an upcoming appointment, a form to fill in, a
+    relative asked), without adding medical facts or asking for advice
+- In every style: everyday words, sometimes lay terms ("sugar test", "kidney numbers", "my
+  inhaler"), sometimes the record's term. Don't fall back on one opening ("what was my most
+  recent ..."): ask the way this patient would.
 - Never copy a record's coded wording ("Body mass index 30+ - obesity (finding)"), and never copy a
   run of 3 or more words from the records: say it the way a patient would. Never include IDs,
   codes or the patient's name.
@@ -61,6 +67,9 @@ this condition, and MAP's ideal answer to each. Every question must be answerabl
 - Clinical notes are auto-generated and their chief complaints can be unrelated to the visit:
   use a note for what it says was diagnosed, prescribed or planned, not for symptoms. Never bring
   up social history (work, education, insurance, relationships, safety) unless asked.
+- State numbers as recorded. Don't calculate differences, averages, percentages or time spans
+  ("4.4 kg lower", "about 3 years"): give the readings and dates, so every number can be checked
+  against the record. Counting records is fine ("4 visits").
 - One short sentence of general background is fine without a tag, e.g. what a test measures.
   Don't diagnose beyond the record, predict, or tell them to start, stop or change a treatment.
   When a question touches a decision, say their care team can help.

@@ -5,7 +5,7 @@
 # exported as JSON with the "Export verdicts" button.
 #
 #   python evaluation/datasets/synth/review.py --seeds data/processed/synth-qa/<run>/seeds.jsonl \
-#       --qa data/processed/synth-qa/<run>/qa-haiku.jsonl --out data/processed/synth-qa/<run>/review-haiku.html
+#       --qa data/processed/synth-qa/<run>/qa-sonnet.jsonl --out data/processed/synth-qa/<run>/review-sonnet.html
 #
 # The raw FHIR is the seeds' dataset's, unless --fhir-dir names another folder.
 import argparse

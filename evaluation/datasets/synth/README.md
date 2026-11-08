@@ -38,11 +38,18 @@ Only step 2 calls an LLM. Steps 1, 3 and 4 give the same result every run.
    ANTHROPIC_API_KEY=sk-ant-...
    ```
 
-2. **SDK.** Nothing to install: `uv run --with anthropic` adds it for the generate step only.
+2. **uv.** The steps run with [uv](https://docs.astral.sh/uv/), outside the repo's workspace
+   (`--no-project`), so nothing is installed into it and `uv.lock` doesn't change;
+   `--with anthropic` adds the SDK for the generate step only. If Git Bash can't find `uv`:
+
+   ```bash
+   export PATH="$HOME/.local/bin:$PATH"   # where uv's installer puts uv.exe
+   uv --version || { powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex" && uv --version; }
+   ```
 
 **Amazon Bedrock instead** (AWS credentials in the environment): add `--provider bedrock` to
-`generate.py` and use `--with "anthropic[bedrock]"`. `claude-haiku-5-5` becomes the US inference
-profile `us.anthropic.claude-haiku-5-5`. Enable the model in the Bedrock console first. Anthropic
+`generate.py` and use `--with "anthropic[bedrock]"`. `claude-sonnet-5-5` becomes the US inference
+profile `us.anthropic.claude-sonnet-5-5` (the same `us.anthropic.` prefix for any model). Enable the model in the Bedrock console first. Anthropic
 models on Bedrock are billed through AWS Marketplace, so check that your AWS credits cover
 Marketplace charges. If Bedrock rejects the JSON schema, add `--no-schema`.
 
@@ -51,29 +58,31 @@ Marketplace charges. If Bedrock rejects the JSON schema, add `--no-schema`.
 From the repo root, in Git Bash:
 
 ```bash
+export PATH="$HOME/.local/bin:$PATH" PYTHONUTF8=1   # uv; UTF-8 output in Git Bash
 DATASET=synthea-boston-v1             # reads data/raw/$DATASET/fhir and data/processed/$DATASET/chunks.jsonl
 RUN=data/processed/synth-qa/part1     # this run's outputs (gitignored)
 S=evaluation/datasets/synth
-API="uv run --env-file ../secrets/secrets.env --with anthropic"
+PY="uv run --no-project --python 3.14"
+API="$PY --env-file ../secrets/secrets.env --with anthropic"
 
 # 1. Seeds (Part 1: 20 patients; leave out --patients-file for every patient)
-uv run python $S/build_seeds.py --dataset $DATASET --patients-file $S/part1-patients.txt --out $RUN/seeds.jsonl
+$PY python $S/build_seeds.py --dataset $DATASET --patients-file $S/part1-patients.txt --out $RUN/seeds.jsonl
 
-# 2. Generate: dry run first (prints the first prompt and a cost estimate), then for real
-$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-haiku.jsonl --dry-run
-$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-haiku.jsonl
+# 2. Generate (Claude Sonnet 5.5 by default): dry run first (first prompt + cost estimate), then for real
+$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-sonnet.jsonl --dry-run
+$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-sonnet.jsonl
 
 # 3. Check, one more attempt for rejected or flagged answers, check again
-uv run python $S/assemble.py --seeds $RUN/seeds.jsonl --generations $RUN/gen-haiku.jsonl --out $RUN/qa-haiku.jsonl
-$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-haiku.jsonl --redo $RUN/qa-haiku.redo.txt
-uv run python $S/assemble.py --seeds $RUN/seeds.jsonl --generations $RUN/gen-haiku.jsonl --out $RUN/qa-haiku.jsonl
+$PY python $S/assemble.py --seeds $RUN/seeds.jsonl --generations $RUN/gen-sonnet.jsonl --out $RUN/qa-sonnet.jsonl
+$API python $S/generate.py --seeds $RUN/seeds.jsonl --out $RUN/gen-sonnet.jsonl --redo $RUN/qa-sonnet.redo.txt
+$PY python $S/assemble.py --seeds $RUN/seeds.jsonl --generations $RUN/gen-sonnet.jsonl --out $RUN/qa-sonnet.jsonl
 
 # 4. Review page (open in a browser; --sample 100 for a large run)
-uv run python $S/review.py --seeds $RUN/seeds.jsonl --qa $RUN/qa-haiku.jsonl --out $RUN/review-haiku.html
+$PY python $S/review.py --seeds $RUN/seeds.jsonl --qa $RUN/qa-sonnet.jsonl --out $RUN/review-sonnet.html
 ```
 
-For another model, add `--model claude-sonnet-5-5` and name its files `gen-sonnet`, `qa-sonnet`,
-`review-sonnet`. Other `generate.py` options: `--limit N`, `--only <seed IDs>`, `--workers`
+For another model, add `--model claude-haiku-5-5` (for example) and name its files `gen-haiku`,
+`qa-haiku`, `review-haiku`. Other `generate.py` options: `--limit N`, `--only <seed IDs>`, `--workers`
 (default 4), `--effort` (default low).
 
 ### Outputs (in `$RUN`)
@@ -184,6 +193,13 @@ of target because few conditions have a linked active prescription or care plan.
 - [Portal message content, incl. North et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC5546247)
 - [VA secure messaging, JAMIA 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC7651909)
 
+**Wording style.** Each seed also gets one of four styles, drawn by a hash of its ID so the set
+mixes them evenly: `short` (a few words, like a search box), `plain` (one complete question),
+`casual` (lowercase, loose punctuation, an abbreviation or one small typo) and `context` (says why
+they ask: an appointment, a form, a relative asked; no new medical facts). Without it, questions of
+one type read alike ("what was my most recent hemoglobin?" three times in Part 1). The check report
+prints the median question length per style.
+
 **Wording rules** (full text in `prompt.md`): first person, or a parent ("my son") for patients under
 13; everyday words; never the record's coded names, IDs or the patient's name; never a run of 3 or
 more words copied from the records. A condition question stays within that condition, so its whole
@@ -199,6 +215,8 @@ What MAP should ideally say (full text in `prompt.md`):
 - Values and dates exactly as recorded, dates as "June 2, 2026", units as people read them ("mmHg").
   "Latest" is the newest date; if two readings share it, give both. Odd values are reported as
   recorded, with a suggestion to ask the care team.
+- Numbers as recorded: no calculated differences, averages, percentages or time spans ("4.4 kg
+  lower"), so code can check every number. Counting records is fine ("4 visits").
 - One sentence of general background may go uncited. No diagnosis beyond the record, no predictions,
   no advice to change treatment; point to the care team.
 - Never say the record lacks something (a seed holds only part of the record). Use notes for what was
@@ -209,7 +227,7 @@ What MAP should ideally say (full text in `prompt.md`):
 | Check | Result |
 | --- | --- |
 | Answer has no citation | Reject |
-| Citation not in the seed | Reject |
+| Citation not in the seed, or a miscopied ID that isn't a full ID | Reject |
 | Whole-record answer leaves out a record (or a trend skips the newest reading) | Reject |
 | Question contains an ID | Reject |
 | Date, or value (10 or more, or with a decimal), not in a cited record | Flag |
@@ -229,8 +247,10 @@ question sounds like a real patient.
 
 ## Cost
 
-From the dry run, standard rates before prompt caching: Part 1 (40 seeds) about $0.02 with Claude
-Haiku 5.5 or $0.40 with Claude Sonnet 5.5; 2,000 seeds about $1 or $20.
+Part 1 (40 seeds, with prompt caching and the second attempts) cost $0.25 with Claude Sonnet 5.5
+and $0.013 with Claude Haiku 5.5: about $13 or $0.70 for 2,000 seeds. Sonnet is the default: on
+Part 1 it kept 40 of 40 pairs, while Haiku miscopied record IDs in 3 answers (losing one seed) and
+left units unreadable ("37.57 Cel").
 
 ## Limitations
 

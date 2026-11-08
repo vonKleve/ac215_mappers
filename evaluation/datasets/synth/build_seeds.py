@@ -88,6 +88,15 @@ def split_of(patient_id: str) -> str:
     return "val" if int(hashlib.sha256(patient_id.encode()).hexdigest(), 16) % 10 == 0 else "train"
 
 
+# How the patient words the question (prompt.md describes each), drawn per seed by a hash of its ID
+# so the set mixes styles evenly and questions of the same type don't all read alike
+STYLES = ["short", "plain", "casual", "context"]
+
+
+def style_of(seed_id: str) -> str:
+    return STYLES[int(hashlib.sha256(f"style:{seed_id}".encode()).hexdigest(), 16) % len(STYLES)]
+
+
 def load_chunks(path: Path, patients: set[str] | None) -> dict[str, list[dict]]:
     by_patient = defaultdict(list)
     with path.open(encoding="utf-8") as f:
@@ -423,6 +432,7 @@ def assign_types(rows: list[dict]) -> None:
     counts, used = {t: 0 for t in share}, {}
     for n, row in enumerate(r for r in rows if r["kind"] == "condition"):
         options = fits(row) - used.get(row["patient_id"], set()) or fits(row)
+        options = [t for t in share if t in options]  # a fixed order, so ties break the same way every run
         best = max(options, key=lambda t: (share[t] * (n + 1) - counts[t], share[t]))
         row["question_type"] = best
         counts[best] += 1
@@ -509,7 +519,7 @@ def main() -> None:
         for n, seed in enumerate(seeds, start=1):
             seed.pop("dental", None)
             rows.append({"seed_id": f"{pid[:8]}-{n}", "patient_id": pid, "dataset": dataset,
-                         "split": split_of(pid), "patient": header,
+                         "split": split_of(pid), "style": style_of(f"{pid[:8]}-{n}"), "patient": header,
                          "questions": 1 if seed["kind"] == "record" else args.questions_per_seed, **seed})
         total += len(seeds)
     if args.questions_per_seed == 1:

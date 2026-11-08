@@ -1,12 +1,12 @@
 # Check generated Q&A against the seeds and write it in EV-1's row format, plus the answer.
-# Rejects an answer that cites nothing, cites a tag not in its seed, or (whole-record topics)
+# Rejects an answer that cites nothing, cites a tag not in its seed or a malformed one, or (whole-record topics)
 # leaves out part of the complete answer set. Flags (keeps, unless --strict) dates and numbers that
 # don't appear in the records the answer cites, and questions that copy 3+ words from a record.
 # Seeds with a rejected or flagged answer go to <out>.redo.txt for one more attempt
 # (generate.py --redo); the report compares the question types with their targets.
 #
 #   python evaluation/datasets/synth/assemble.py --seeds data/processed/synth-qa/<run>/seeds.jsonl \
-#       --generations data/processed/synth-qa/<run>/gen-haiku.jsonl --out data/processed/synth-qa/<run>/qa-haiku.jsonl
+#       --generations data/processed/synth-qa/<run>/gen-sonnet.jsonl --out data/processed/synth-qa/<run>/qa-sonnet.jsonl
 #
 # The chunk file (for gold_chunks) is the seeds' dataset's, unless --chunks names another.
 import argparse
@@ -22,6 +22,7 @@ from build_seeds import TYPE_SHARE, chunks_of  # noqa: E402
 
 TAG = re.compile(r"\[([A-Za-z]+)/([0-9a-f-]{36})\]")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+ANY_TAG = re.compile(r"\[([A-Z][A-Za-z]+)/([^\]\s]*)\]")  # anything shaped like a tag, valid or not
 MONTHS = "January February March April May June July August September October November December".split()
 LONG_DATE = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{1,2}),\s*(\d{4})\b")
 MONTH_YEAR = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{4})\b")
@@ -46,6 +47,8 @@ def check(item: dict, seed: dict) -> tuple[list[str], list[str], list[str]]:
     if not tags:
         errors.append("no citations")
     errors += [f"tag not in seed: {t}" for t in tags if t not in allowed]
+    # A miscopied ID that is no longer a full UUID would otherwise read as plain text
+    errors += [f"malformed tag: [{t}/{i}]" for t, i in ANY_TAG.findall(answer) if not TAG.fullmatch(f"[{t}/{i}]")]
     if UUID.search(question) or TAG.search(question):
         errors.append("question contains an ID")
     if not question.strip() or not answer.strip():
@@ -173,7 +176,7 @@ def main() -> None:
                 "response": item["answer"], "kind": seed.get("kind", "condition"),
                 "condition": seed["condition"]["name"], "seed_id": seed_id,
                 "dataset": seed["dataset"], "generator": {"model": g["model"], "prompt_sha": g.get("prompt_sha")},
-                "flags": flags,
+                "style": seed.get("style"), "flags": flags,
             })
             stats["kept"] += 1
             stats["kept with flags"] += bool(flags)
@@ -191,6 +194,13 @@ def main() -> None:
               f"{c['flagged']:7} {c['rejected']:8}")
     if overlaps:
         print(f"question words found in cited records: median {statistics.median(overlaps):.0%} (limit 50%)")
+    words = defaultdict(list)  # question length by wording style: a quick check that styles differ
+    for r in rows:
+        if r["style"]:
+            words[r["style"]].append(len(r["question"].split()))
+    if words:
+        print("question words by style (median):",
+              ", ".join(f"{s} {statistics.median(v):g} (n={len(v)})" for s, v in sorted(words.items())))
     print(f"wrote {args.out}, {rejected_path} and {redo_path} ({len(redo)} seeds to generate again)")
 
 

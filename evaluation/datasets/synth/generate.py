@@ -2,10 +2,10 @@
 # Writes one JSON line per seed; rerunning skips seeds already in --out, so a stopped run resumes.
 #
 #   uv run --env-file ../secrets/secrets.env --with anthropic python evaluation/datasets/synth/generate.py \
-#       --seeds data/processed/synth-qa/<run>/seeds.jsonl --out data/processed/synth-qa/<run>/gen-haiku.jsonl
+#       --seeds data/processed/synth-qa/<run>/seeds.jsonl --out data/processed/synth-qa/<run>/gen-sonnet.jsonl
 #   ... --dry-run     print the first prompt and a cost estimate, no API calls
 #   ... --provider bedrock     Amazon Bedrock with AWS credentials (--with "anthropic[bedrock]");
-#                              claude-haiku-5-5 becomes the inference profile us.anthropic.claude-haiku-5-5
+#                              claude-sonnet-5-5 becomes the inference profile us.anthropic.claude-sonnet-5-5
 import argparse
 import hashlib
 import json
@@ -44,7 +44,8 @@ def render(seed: dict) -> str:
                  f"Status: {c['status']}; first recorded {c['first_onset']}; episodes: {c['episodes']}"]
     lines = [f"Patient: {p['gender']}, age {p['age']}, voice: {p['voice']}", *about,
              f"Write {seed['questions']} question{'s' if seed['questions'] > 1 else ''}."
-             + (f" Question type: {seed['question_type']}." if seed.get("question_type") else ""),
+             + (f" Question type: {seed['question_type']}." if seed.get("question_type") else "")
+             + (f" Question style: {seed['style']}." if seed.get("style") else ""),
              "", "Records:"]
     for item in seed["records"]:
         if item["chunk_id"].startswith("series:"):
@@ -89,7 +90,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", type=Path, required=True)
     ap.add_argument("--out", type=Path, default=Path("generations.jsonl"))
-    ap.add_argument("--model", default="claude-haiku-5-5")
+    ap.add_argument("--model", default="claude-sonnet-5-5")
     ap.add_argument("--provider", choices=["anthropic", "bedrock"], default="anthropic")
     ap.add_argument("--effort", choices=["low", "medium", "high"], default="low")
     ap.add_argument("--max-tokens", type=int, default=8000)
