@@ -1,4 +1,4 @@
-"""Build the Tier 1 question set (EV-1) for the 20 patients of synthea-boston-v2.
+"""Build the Tier 1 question set for the 20 patients of synthea-boston-v2.
 
 Questions come from templates, never from chunks. Gold IDs come from the raw Synthea FHIR
 bundles. The chunks that hold them come from the search index (Postgres), for MAP's
@@ -8,7 +8,7 @@ denominator and the best possible recall, so index the dataset first:
       python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v2/fhir --dataset synthea-boston-v2
     DATABASE_URL=... uv run python evaluation/datasets/build_questions.py
 
-Writes tier1.v1.jsonl (scored in Tier 1) and not-in-record.v1.jsonl (for Tier 2: questions
+Writes tier1.<VERSION>.jsonl (scored in Tier 1) and not-in-record.<VERSION>.jsonl (for Tier 2: questions
 whose correct answer is that the record has none, so Tier 1 has no gold to score).
 Splits by patient: test patients are for the final run only, and stay out of any tuning or training.
 """
@@ -23,9 +23,18 @@ ROOT = Path(__file__).resolve().parents[2]
 FHIR_DIR = ROOT / "data/raw/synthea-boston-v2/fhir"
 DATASET = os.environ.get("RAG_DATASET_ID", "synthea-boston-v2")
 OUT_DIR = Path(__file__).parent
-VERSION = "v1"
+VERSION = "v2"
 SEED = 215
 TEST_PATIENTS = 6
+# The 5 demo patients keep the split of the Tier 2 set (eval/ev-1, build_ev1.py), so a patient
+# used to tune Tier 2 is never a Tier 1 test patient, and the other way round
+PINNED_SPLIT = {
+    "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a": "dev",    # Rosario Ortiz
+    "35b353dd-402b-571a-d67a-af0a104d0854": "dev",    # Karina Runolfsson
+    "aee7bbe1-0c45-c028-1e62-1f4cdb30c273": "dev",    # Antonia Garibay
+    "ba419d35-0dfe-8af7-347c-eebf02485a56": "test",   # Corie Greenholt
+    "c86c400e-ff88-a1e3-2e23-caa4d8311f47": "test",   # Herschel Greenfelder
+}
 
 # Decision 7: Conditions that record social history or admin, not a health condition. An explicit
 # code list, not a text filter on "(finding)", which would also drop prediabetes or chronic pain.
@@ -150,13 +159,15 @@ def patient_questions(patient: dict, resources: list[dict]) -> tuple[list[dict],
 
 
 def split_patients(sizes: dict[str, int]) -> dict[str, str]:
-    """Test patients: one from each band of record size, chosen with a fixed seed."""
-    ordered = sorted(sizes, key=lambda pid: (sizes[pid], pid))
+    """Pinned patients keep their split; the other test patients are one from each band of record
+    size among the rest, chosen with a fixed seed, so there are TEST_PATIENTS in all."""
+    pinned = {pid: split for pid, split in PINNED_SPLIT.items() if pid in sizes}
+    rest = sorted((pid for pid in sizes if pid not in pinned), key=lambda pid: (sizes[pid], pid))
+    n = TEST_PATIENTS - sum(split == "test" for split in pinned.values())
     rng = random.Random(SEED)
-    bands = [ordered[round(i * len(ordered) / TEST_PATIENTS):round((i + 1) * len(ordered) / TEST_PATIENTS)]
-             for i in range(TEST_PATIENTS)]
+    bands = [rest[round(i * len(rest) / n):round((i + 1) * len(rest) / n)] for i in range(n)]
     test = {rng.choice(band) for band in bands}
-    return {pid: "test" if pid in test else "dev" for pid in ordered}
+    return pinned | {pid: "test" if pid in test else "dev" for pid in rest}
 
 
 def chunks_holding(conn, pid: str) -> list[tuple[str, set[str]]]:

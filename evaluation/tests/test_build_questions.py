@@ -81,13 +81,25 @@ def test_latest_keeps_every_reading_on_the_last_date() -> None:
     assert build.latest(rows, "d") == ["a", "b"]
 
 
-def test_split_puts_one_patient_per_size_band_in_test_and_is_repeatable() -> None:
+def test_split_keeps_pinned_patients_and_fills_test_by_size_band(monkeypatch) -> None:
+    monkeypatch.setattr(build, "PINNED_SPLIT", {"p00": "dev", "p01": "test", "p02": "test"})
     sizes = {f"p{i:02}": i for i in range(20)}
 
     split = build.split_patients(sizes)
 
+    assert (split["p00"], split["p01"], split["p02"]) == ("dev", "test", "test")
     test = sorted(pid for pid, s in split.items() if s == "test")
     assert len(test) == build.TEST_PATIENTS
     assert split == build.split_patients(sizes)
-    bands = [sorted(sizes)[round(i * 20 / 6):round((i + 1) * 20 / 6)] for i in range(6)]
+    rest = sorted(pid for pid in sizes if pid not in ("p00", "p01", "p02"))
+    bands = [rest[round(i * 17 / 4):round((i + 1) * 17 / 4)] for i in range(4)]
     assert all(len(set(band) & set(test)) == 1 for band in bands)
+
+
+def test_pinned_patients_missing_from_the_data_are_ignored(monkeypatch) -> None:
+    monkeypatch.setattr(build, "PINNED_SPLIT", {"elsewhere": "test"})
+
+    split = build.split_patients({f"p{i:02}": i for i in range(20)})
+
+    assert "elsewhere" not in split
+    assert sum(s == "test" for s in split.values()) == build.TEST_PATIENTS
