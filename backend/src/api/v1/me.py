@@ -12,7 +12,7 @@ from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart, UserPrompt
 
 from agent.map_agent import PatientContext
 from api.dependencies import get_conversational_agent, get_record_retriever, get_session
-from application import records
+from application import records, telemetry
 from application.sessions import Session
 from domains.retrieval.models import RetrievalResult
 
@@ -67,6 +67,7 @@ def record_page(
     """One page of the patient's records of one type, newest first."""
     if resource_type not in records.BROWSABLE_TYPES:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such record type.")
+    telemetry.bind_patient(session.patient_id)
     try:
         lines = records.record_page(session.patient_id, resource_type, offset)
     except records.RecordsUnavailableError as error:
@@ -89,6 +90,7 @@ async def ask(
 ) -> AskResponse:
     # The patient comes from the token, checked at login; the model never picks it
     patient_id = session.patient_id
+    telemetry.bind_patient(patient_id)
     deps = PatientContext(
         patient_id=patient_id,
         search_records=lambda question, top_k: retrieve(question, patient_id, top_k),

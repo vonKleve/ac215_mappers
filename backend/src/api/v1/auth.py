@@ -10,7 +10,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
-from application import records, sessions
+from application import records, sessions, telemetry
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -56,6 +56,7 @@ def list_patients() -> list[PatientOption]:
 @router.post("/login", response_model=LoginResponse)
 def login(request: LoginRequest) -> LoginResponse:
     """A session token for one patient, valid for 8 hours."""
+    telemetry.bind_patient(request.patient_id)
     try:
         # None also for an ID that is not FHIR id syntax, which never reaches HAPI's URLs
         label = records.patient_label(request.patient_id)
