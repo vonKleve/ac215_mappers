@@ -12,9 +12,11 @@ from application.settings import INGESTION_ENV, check_api_env, require_env
 
 ENV_DIR = Path(__file__).resolve().parents[3] / "infra" / "env"
 
-# What infra/src/cloud_run.py adds to the files: HAPI's URL, and the secrets from Secret Manager
+# What infra/src/cloud_run.py adds to the files: HAPI's URL, the project, and the secrets from
+# Secret Manager
 ADDED_BY_CLOUD_RUN = {
     "FHIR_SERVER_URL": "http://10.10.0.2:8080/fhir",
+    "GOOGLE_CLOUD_PROJECT": "ac215-map",
     "DATABASE_URL": "postgresql://ehr_app:password@10.20.0.3:5432/ehr_db",
 }
 

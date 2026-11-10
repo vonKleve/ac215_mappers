@@ -7,12 +7,14 @@ from collections.abc import Callable
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart, UserPromptPart
 
-from agent.map_agent import PatientContext
+from agent.map_agent import USAGE_LIMITS, PatientContext, failure_class
 from api.dependencies import get_conversational_agent, get_record_retriever, get_session
-from application import records
+from api.observability import RequestFailure
+from application import records, telemetry
 from application.sessions import Session
 from domains.retrieval.models import RetrievalResult
 
@@ -67,11 +69,11 @@ def record_page(
     """One page of the patient's records of one type, newest first."""
     if resource_type not in records.BROWSABLE_TYPES:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such record type.")
+    telemetry.bind_patient(session.patient_id)
     try:
         lines = records.record_page(session.patient_id, resource_type, offset)
     except records.RecordsUnavailableError as error:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                            detail="The patient records are unavailable (is HAPI running?).") from error
+        raise RequestFailure(error.error_class) from error
     # A full page may be followed by more; a short one is the last
     next_offset = offset + records.PAGE_SIZE if len(lines) >= records.PAGE_SIZE else None
     return RecordPage(
@@ -89,6 +91,9 @@ async def ask(
 ) -> AskResponse:
     # The patient comes from the token, checked at login; the model never picks it
     patient_id = session.patient_id
+    telemetry.bind_patient(patient_id)
+    # Which question of the conversation this is; never its text
+    trace.get_current_span().set_attribute("map.chat_turn", sum(m.role == "user" for m in payload.messages))
     deps = PatientContext(
         patient_id=patient_id,
         search_records=lambda question, top_k: retrieve(question, patient_id, top_k),
@@ -108,7 +113,9 @@ async def ask(
                     ModelResponse(parts=[TextPart(content=msg.content)])
                 )
 
-        result = await agent.run(user_prompt=prompt, message_history=pydantic_history, deps=deps)
-        return AskResponse(response=result.output)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        result = await agent.run(user_prompt=prompt, message_history=pydantic_history, deps=deps,
+                                 usage_limits=USAGE_LIMITS)
+    except Exception as error:
+        # The user gets a safe message and the trace ID; the log gets the details
+        raise RequestFailure(failure_class(error)) from error
+    return AskResponse(response=result.output)

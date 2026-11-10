@@ -84,7 +84,8 @@ def test_login_refuses_an_unknown_patient(client: TestClient) -> None:
     response = client.post("/api/v1/auth/login", json={"role": "patient", "patient_id": "patient-z"})
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "No such patient."}
+    assert response.json() == {"detail": "No such patient.", "error_class": "patient_not_found",
+                               "trace_id": response.headers["X-Trace-ID"]}
 
 
 @pytest.mark.parametrize("body", [

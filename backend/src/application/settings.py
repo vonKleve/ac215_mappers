@@ -23,6 +23,9 @@ GEMINI_KEY_ENV = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
 # The key that signs session tokens (application/sessions.py). RFC 7518 section 3.2 requires
 # an HS256 key of at least 256 bits, so at least 32 characters.
 SESSION_SECRET_MIN_LENGTH = 32
+# Where traces and logs may go (application/telemetry.py); "none" when the variable is unset
+TRACES_EXPORTERS = ("none", "otlp", "gcp_trace")
+LOGS_EXPORTERS = ("none", "otlp")
 
 
 def require_env(names: Iterable[str], env: Mapping[str, str] | None = None) -> None:
@@ -33,6 +36,20 @@ def require_env(names: Iterable[str], env: Mapping[str, str] | None = None) -> N
         raise ConfigurationError(f"Missing environment variables: {', '.join(missing)}")
 
 
+def check_telemetry_env(env: Mapping[str, str] | None = None) -> None:
+    """Fail at start-up on an exporter name that would otherwise be ignored."""
+    values = os.environ if env is None else env
+    traces = values.get("OTEL_TRACES_EXPORTER", "none")
+    if traces not in TRACES_EXPORTERS:
+        raise ConfigurationError(f"OTEL_TRACES_EXPORTER must be one of {', '.join(TRACES_EXPORTERS)}.")
+    if traces == "gcp_trace" and not values.get("GOOGLE_CLOUD_PROJECT"):
+        raise ConfigurationError("OTEL_TRACES_EXPORTER=gcp_trace needs GOOGLE_CLOUD_PROJECT.")
+    if values.get("OTEL_LOGS_EXPORTER", "none") not in LOGS_EXPORTERS:
+        raise ConfigurationError(f"OTEL_LOGS_EXPORTER must be one of {', '.join(LOGS_EXPORTERS)}.")
+    if "otlp" in (traces, values.get("OTEL_LOGS_EXPORTER")) and not values.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
+        raise ConfigurationError("The otlp exporter needs OTEL_EXPORTER_OTLP_ENDPOINT.")
+
+
 def check_api_env(env: Mapping[str, str] | None = None) -> None:
     """The API's start-up check: the RAG settings, HAPI's address (the agent reads it), a Gemini
     key and the key that signs session tokens."""
@@ -41,6 +58,7 @@ def check_api_env(env: Mapping[str, str] | None = None) -> None:
     if not any(values.get(name, "").strip() for name in GEMINI_KEY_ENV):
         names.append("GEMINI_API_KEY")   # neither name is set: report the one the README uses
     require_env(names, values)
+    check_telemetry_env(values)
     if len(values["SESSION_SECRET"]) < SESSION_SECRET_MIN_LENGTH:
         # A short HS256 key can be brute-forced offline from any token, so anyone could sign in as anyone
         raise ConfigurationError(

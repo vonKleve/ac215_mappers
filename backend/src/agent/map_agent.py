@@ -16,12 +16,18 @@ from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlencode
 
 import httpx
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind, StatusCode
 from pydantic_ai import Agent, RunContext
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.usage import UsageLimits
 
+from domains.observability import ClassifiedError, ErrorClass, log_event, record_failure
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.models import RetrievalResult
 
 logger = logging.getLogger(__name__)
+_tracer = trace.get_tracer("map.agent")
 
 # (question, top_k) -> evidence from this patient's records only
 RecordSearch = Callable[[str, int], RetrievalResult]
@@ -46,8 +52,13 @@ patient's records.
 - Explain medical terms simply. You are not a doctor: for treatment decisions or worrying
   results, suggest talking to their care team."""
 
+LANGUAGE_MODEL = "google:gemini-3.1-flash-lite"
+# The most model requests one question may take; more ends the run as step_limit
+MODEL_REQUEST_LIMIT = 50
+USAGE_LIMITS = UsageLimits(request_limit=MODEL_REQUEST_LIMIT)
+
 map_agent = Agent(
-    "google:gemini-3.1-flash-lite",
+    LANGUAGE_MODEL,
     deps_type=PatientContext,
     instructions=INSTRUCTIONS,
     # Resolve the Gemini model on first run, not at import, so the app and its
@@ -69,13 +80,19 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
     Args:
         question: What to look for, in plain words, e.g. "LDL cholesterol over time".
     """
+    span = trace.get_current_span()   # the tool's span, which pydantic-ai opened
     try:
         result = ctx.deps.search_records(question, EVIDENCE_PER_SEARCH)
     except (DatabaseUnavailableError, IndexCompatibilityError) as error:
-        # An empty or unreachable index shouldn't fail the chat: HAPI still has the records
-        logger.warning("Record search unavailable, the agent falls back to FHIR: %s", error)
+        # An empty or unreachable index shouldn't fail the chat: HAPI still has the records.
+        # It is a tool failure all the same, recorded even if the agent answers.
+        record_failure(error.error_class, level="tool", component=f"{__name__}.search_patient_records",
+                       error=error, span=span)
         return ("The record search is unavailable right now. "
                 "Use query_patient_fhir to look up this patient's records.")
+    span.set_attribute("map.search.results", len(result.evidence))
+    # An empty search is a normal result, not an error
+    span.set_attribute("map.search.empty", not result.evidence)
     if not result.evidence:
         # The index can miss records that HAPI has, so an empty result doesn't prove absence
         return ("The record search found nothing for this question. Check with query_patient_fhir "
@@ -87,6 +104,20 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
     return "\n\n".join(lines)
 
 
+_PATIENT_FILTERS = {"patient", "subject", "_id", "_has"}
+
+
+def _filter_name(key: str) -> str:
+    return re.split(r"[:.]", key)[0]
+
+
+def foreign_patient_filters(search_params: str) -> list[str]:
+    """The patient filters the model wrote itself (parameter names only), which
+    scoped_fhir_query drops. Each one is worth a look: the model tried to choose a patient."""
+    return sorted({key for key, _ in parse_qsl(search_params.lstrip("?"), keep_blank_values=True)
+                   if _filter_name(key) in _PATIENT_FILTERS})
+
+
 def scoped_fhir_query(resource_type: str, search_params: str, patient_id: str) -> str:
     """The model's FHIR search parameters, restricted to one patient.
 
@@ -94,7 +125,7 @@ def scoped_fhir_query(resource_type: str, search_params: str, patient_id: str) -
     modifier, or a reverse chain via _has) is dropped and replaced by this patient's.
     """
     kept = [(key, value) for key, value in parse_qsl(search_params.lstrip("?"), keep_blank_values=True)
-            if re.split(r"[:.]", key)[0] not in {"patient", "subject", "_id", "_has"}]
+            if _filter_name(key) not in _PATIENT_FILTERS]
     kept.append(("_id", patient_id) if resource_type == "Patient" else ("patient", patient_id))
     if not any(key == "_count" for key, _ in kept):
         kept.append(("_count", FHIR_PAGE_SIZE))
@@ -112,24 +143,49 @@ async def query_patient_fhir(ctx: RunContext[PatientContext], resource_type: str
         resource_type: FHIR resource type, e.g. 'Observation', 'Condition', 'MedicationRequest', 'Patient'.
         search_params: Optional FHIR search parameters, e.g. 'code=http://loinc.org|2093-3&_sort=date'.
     """
+    span = trace.get_current_span()   # the tool's span, which pydantic-ai opened
+    component = f"{__name__}.query_patient_fhir"
     if not _RESOURCE_TYPE.fullmatch(resource_type):
         return f"Error: '{resource_type}' is not a FHIR resource type."
     base_url = os.getenv("FHIR_SERVER_URL")
     if not base_url:
         return "Error: FHIR_SERVER_URL is not configured."
+    span.set_attribute("fhir.resource_type", resource_type)
+    if foreign := foreign_patient_filters(search_params):
+        span.set_attribute("map.fhir.patient_filter_replaced", True)
+        log_event(logger, logging.WARNING, "foreign_patient_filter",
+                  "The model wrote a patient filter; the tool replaced it", resource_type=resource_type,
+                  parameters=foreign)
     query = scoped_fhir_query(resource_type, search_params, ctx.deps.patient_id)
     url = f"{base_url.rstrip('/')}/{resource_type}?{query}"
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(url, headers={"Accept": "application/fhir+json"}, timeout=15.0)
-    except httpx.HTTPError as error:
-        return f"Could not reach the FHIR server: {error}"
+    # The span records the resource type and status only: the URL holds the patient ID
+    with _tracer.start_as_current_span("HAPI request", kind=SpanKind.CLIENT, record_exception=False,
+                                       set_status_on_exception=False) as hapi_span:
+        hapi_span.set_attribute("http.request.method", "GET")
+        hapi_span.set_attribute("fhir.resource_type", resource_type)
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.get(url, headers={"Accept": "application/fhir+json"}, timeout=15.0)
+        except httpx.HTTPError as error:
+            hapi_span.set_status(StatusCode.ERROR, type(error).__name__)
+            record_failure(ErrorClass.HAPI_UNAVAILABLE, level="tool", component=component, error=error, span=span)
+            return f"Could not reach the FHIR server: {error}"
+        hapi_span.set_attribute("http.response.status_code", response.status_code)
+        if response.status_code >= 400:
+            hapi_span.set_status(StatusCode.ERROR, f"HTTP {response.status_code}")
     if response.status_code != 200:
+        error_class = ErrorClass.HAPI_REJECTED if response.status_code < 500 else ErrorClass.HAPI_UNAVAILABLE
+        record_failure(error_class, level="tool", component=component, span=span,
+                       details=f"HTTP {response.status_code} for {resource_type}")
         return f"FHIR server error {response.status_code}: {response.text[:500]}"
     text = response.text
-    if len(text) > FHIR_MAX_CHARS:
+    truncated = len(text) > FHIR_MAX_CHARS
+    if truncated:
         text = text[:FHIR_MAX_CHARS] + "\n...(truncated)"
-    return text + paging_note(response.text)
+    note = paging_note(response.text)
+    span.set_attribute("map.fhir.truncated", truncated)
+    span.set_attribute("map.fhir.partial", bool(note))   # one page of a longer list
+    return text + note
 
 
 def paging_note(bundle_text: str) -> str:
@@ -147,3 +203,17 @@ def paging_note(bundle_text: str) -> str:
     of_total = f" of {total}" if total is not None else ""
     return (f"\n(Note: this is only {shown}{of_total} matching records; more exist. Search again with "
             "_sort=-date for the most recent first before answering, and say if the answer covers only part.)")
+
+
+def failure_class(error: BaseException) -> ErrorClass:
+    """The class of a failed agent run, for the user and the logs."""
+    if isinstance(error, ClassifiedError):
+        return error.error_class
+    if isinstance(error, UsageLimitExceeded):
+        return ErrorClass.STEP_LIMIT
+    if isinstance(error, ModelHTTPError):
+        # 429 is Gemini's RESOURCE_EXHAUSTED: quota or rate limit
+        return ErrorClass.MODEL_QUOTA if error.status_code == 429 else ErrorClass.MODEL_ERROR
+    if isinstance(error, (ModelAPIError, UnexpectedModelBehavior)):
+        return ErrorClass.MODEL_ERROR
+    return ErrorClass.INTERNAL
