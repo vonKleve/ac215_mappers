@@ -1,5 +1,5 @@
-"""What one request leaves behind: one log line, and nothing private (api/observability.py,
-application/telemetry.py).
+"""What one request leaves behind: a trace from the request to the tools, log lines with its
+trace ID, and nothing private (api/observability.py, application/telemetry.py).
 
 Gemini is replaced by pydantic-ai's TestModel, the record search by a fake.
 """
@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator
 
 import pytest
 from fastapi.testclient import TestClient
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic_ai.models.test import TestModel
 
 from api.dependencies import get_record_retriever
@@ -80,27 +81,49 @@ def ask(client: TestClient):
     return client.post("/api/v1/me/ask", json={"messages": [{"role": "user", "content": QUESTION}]})
 
 
-def test_health_checks_are_not_logged(log_lines) -> None:
+def test_health_checks_are_neither_traced_nor_logged(spans: InMemorySpanExporter, log_lines) -> None:
     response = TestClient(app).get("/health")
 
     assert response.status_code == 200
+    assert "X-Trace-ID" not in response.headers
+    assert spans.get_finished_spans() == ()
     assert log_lines() == []
 
 
-def test_a_question_leaves_one_request_line(chat, log_lines) -> None:
+def test_a_question_is_one_trace_from_the_request_to_the_tools(chat, spans: InMemorySpanExporter,
+                                                               log_lines) -> None:
     response = ask(chat())
 
     assert response.status_code == 200
+    trace_id = response.headers["X-Trace-ID"]
+    finished = spans.get_finished_spans()
+    assert {format(span.context.trace_id, "032x") for span in finished} == {trace_id}
+    by_name = {span.name: span for span in finished}
+    assert {"POST /api/v1/me/ask", "invoke_agent agent", "execute_tool search_patient_records"} <= set(by_name)
+    assert any(name.startswith("chat ") for name in by_name)   # one span per model call
+
+    request = by_name["POST /api/v1/me/ask"]
+    assert request.attributes["http.route"] == "/api/v1/me/ask"
+    assert request.attributes["map.chat_turn"] == 1
+    assert request.attributes["map.patient_ref"] == telemetry.patient_ref(PATIENT, SESSION_SECRET)
+    agent_run = by_name["invoke_agent agent"]
+    assert agent_run.parent.span_id == request.context.span_id
+    assert by_name["execute_tool search_patient_records"].attributes["map.search.results"] == 1
+
     [finished_line] = [line for line in log_lines() if line.get("event") == "request_finished"]
     assert finished_line["route"] == "/api/v1/me/ask" and finished_line["status"] == 200
-    assert finished_line["method"] == "POST" and finished_line["duration_ms"] >= 0
+    assert finished_line["trace_id"] == trace_id
 
 
-def test_no_log_line_holds_the_question_the_record_the_answer_or_the_patient_id(chat, log_lines) -> None:
+def test_no_signal_holds_the_question_the_record_the_answer_or_the_patient_id(
+        chat, spans: InMemorySpanExporter, log_lines) -> None:
     response = ask(chat())
-    assert ANSWER in response.json()["response"]   # the user gets the answer, the logs don't
+    assert ANSWER in response.json()["response"]   # the user gets the answer, the signals don't
 
-    lines = [json.dumps(line) for line in log_lines()]
-    assert lines
+    signals = [json.dumps(dict(span.attributes or {}), default=str) for span in spans.get_finished_spans()]
+    signals += [json.dumps(dict(event.attributes or {}), default=str)
+                for span in spans.get_finished_spans() for event in span.events]
+    signals += [span.name for span in spans.get_finished_spans()]
+    signals += [json.dumps(line) for line in log_lines()]
     for text in PRIVATE:
-        assert not [line for line in lines if text in line], f"{text} leaked into a log line"
+        assert not [signal for signal in signals if text in signal], f"{text} leaked into a signal"

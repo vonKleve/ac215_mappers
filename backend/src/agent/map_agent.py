@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from urllib.parse import parse_qsl, urlencode
 
 import httpx
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind, StatusCode
 from pydantic_ai import Agent, RunContext
 
 from domains.observability import log_event
@@ -23,6 +25,7 @@ from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilit
 from domains.retrieval.models import RetrievalResult
 
 logger = logging.getLogger(__name__)
+_tracer = trace.get_tracer("map.agent")
 
 # (question, top_k) -> evidence from this patient's records only
 RecordSearch = Callable[[str, int], RetrievalResult]
@@ -72,6 +75,7 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
     Args:
         question: What to look for, in plain words, e.g. "LDL cholesterol over time".
     """
+    span = trace.get_current_span()   # the tool's span, which pydantic-ai opened
     try:
         result = ctx.deps.search_records(question, EVIDENCE_PER_SEARCH)
     except (DatabaseUnavailableError, IndexCompatibilityError) as error:
@@ -79,6 +83,9 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
         logger.warning("Record search unavailable, the agent falls back to FHIR: %s", error)
         return ("The record search is unavailable right now. "
                 "Use query_patient_fhir to look up this patient's records.")
+    span.set_attribute("map.search.results", len(result.evidence))
+    # An empty search is a normal result, not an error
+    span.set_attribute("map.search.empty", not result.evidence)
     if not result.evidence:
         # The index can miss records that HAPI has, so an empty result doesn't prove absence
         return ("The record search found nothing for this question. Check with query_patient_fhir "
@@ -129,28 +136,44 @@ async def query_patient_fhir(ctx: RunContext[PatientContext], resource_type: str
         resource_type: FHIR resource type, e.g. 'Observation', 'Condition', 'MedicationRequest', 'Patient'.
         search_params: Optional FHIR search parameters, e.g. 'code=http://loinc.org|2093-3&_sort=date'.
     """
+    span = trace.get_current_span()   # the tool's span, which pydantic-ai opened
     if not _RESOURCE_TYPE.fullmatch(resource_type):
         return f"Error: '{resource_type}' is not a FHIR resource type."
     base_url = os.getenv("FHIR_SERVER_URL")
     if not base_url:
         return "Error: FHIR_SERVER_URL is not configured."
+    span.set_attribute("fhir.resource_type", resource_type)
     if foreign := foreign_patient_filters(search_params):
+        span.set_attribute("map.fhir.patient_filter_replaced", True)
         log_event(logger, logging.WARNING, "foreign_patient_filter",
                   "The model wrote a patient filter; the tool replaced it", resource_type=resource_type,
                   parameters=foreign)
     query = scoped_fhir_query(resource_type, search_params, ctx.deps.patient_id)
     url = f"{base_url.rstrip('/')}/{resource_type}?{query}"
-    try:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(url, headers={"Accept": "application/fhir+json"}, timeout=15.0)
-    except httpx.HTTPError as error:
-        return f"Could not reach the FHIR server: {error}"
+    # The span records the resource type and status only: the URL holds the patient ID
+    with _tracer.start_as_current_span("HAPI request", kind=SpanKind.CLIENT, record_exception=False,
+                                       set_status_on_exception=False) as hapi_span:
+        hapi_span.set_attribute("http.request.method", "GET")
+        hapi_span.set_attribute("fhir.resource_type", resource_type)
+        try:
+            async with httpx.AsyncClient() as client:
+                response = await client.get(url, headers={"Accept": "application/fhir+json"}, timeout=15.0)
+        except httpx.HTTPError as error:
+            hapi_span.set_status(StatusCode.ERROR, type(error).__name__)
+            return f"Could not reach the FHIR server: {error}"
+        hapi_span.set_attribute("http.response.status_code", response.status_code)
+        if response.status_code >= 400:
+            hapi_span.set_status(StatusCode.ERROR, f"HTTP {response.status_code}")
     if response.status_code != 200:
         return f"FHIR server error {response.status_code}: {response.text[:500]}"
     text = response.text
-    if len(text) > FHIR_MAX_CHARS:
+    truncated = len(text) > FHIR_MAX_CHARS
+    if truncated:
         text = text[:FHIR_MAX_CHARS] + "\n...(truncated)"
-    return text + paging_note(response.text)
+    note = paging_note(response.text)
+    span.set_attribute("map.fhir.truncated", truncated)
+    span.set_attribute("map.fhir.partial", bool(note))   # one page of a longer list
+    return text + note
 
 
 def paging_note(bundle_text: str) -> str:

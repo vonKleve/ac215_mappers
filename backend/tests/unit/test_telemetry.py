@@ -3,9 +3,12 @@ import json
 import logging
 
 import pytest
+from opentelemetry import trace
 
 from application import telemetry
+from application.settings import check_telemetry_env
 from domains.observability import log_event, sanitize
+from domains.retrieval.errors import ConfigurationError
 
 SECRET = "test-session-secret-of-at-least-32-chars"
 
@@ -21,6 +24,18 @@ def test_an_event_is_one_json_object_with_its_fields_as_keys(caplog: pytest.LogC
     entry = formatted(caplog.records[0])
     assert entry["severity"] == "INFO" and entry["component"] == "map.test"
     assert entry["event"] == "thing_done" and entry["message"] == "Thing done" and entry["count"] == 3
+    assert "trace_id" not in entry   # outside a span there is no trace to name
+
+
+def test_a_line_inside_a_span_names_its_trace(caplog: pytest.LogCaptureFixture) -> None:
+    tracer = trace.get_tracer("test")
+    with caplog.at_level(logging.INFO), tracer.start_as_current_span("request") as span:
+        logging.getLogger("map.test").info("inside")
+        context = span.get_span_context()
+        entry = formatted(caplog.records[0])
+
+    assert entry["trace_id"] == format(context.trace_id, "032x")
+    assert entry["span_id"] == format(context.span_id, "016x")
 
 
 def test_the_patient_appears_only_as_a_pseudonym(monkeypatch: pytest.MonkeyPatch,
@@ -34,6 +49,37 @@ def test_the_patient_appears_only_as_a_pseudonym(monkeypatch: pytest.MonkeyPatch
     assert "patient-123" not in line and ref in line
     assert ref == telemetry.patient_ref("patient-123") != telemetry.patient_ref("patient-456")
     assert telemetry.patient_ref("patient-123", secret="another-secret") != ref
+
+
+def test_lines_sent_to_the_local_viewer_follow_the_same_privacy_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    from opentelemetry.sdk._logs import LoggerProvider
+    from opentelemetry.sdk._logs.export import InMemoryLogRecordExporter, SimpleLogRecordProcessor
+
+    monkeypatch.setenv("SESSION_SECRET", SECRET)
+    exporter = InMemoryLogRecordExporter()
+    provider = LoggerProvider()
+    provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
+    handler = telemetry.otlp_log_handler(provider)
+    component = logging.getLogger("map.test.otlp")
+    component.addHandler(handler)
+    try:
+        ref = telemetry.bind_patient("patient-123")
+        component.warning("GET http://hapi/fhir/Observation?patient=patient-123 failed")
+        try:
+            raise RuntimeError("no route to postgresql://ehr_app:hunter2@10.0.0.3/ehr_db for patient-123")
+        except RuntimeError as error:
+            log_event(component, logging.ERROR, "thing_failed", "Thing failed", exc_info=error)
+    finally:
+        component.removeHandler(handler)
+
+    exported = [getattr(item, "log_record", item) for item in exporter.get_finished_logs()]
+    assert len(exported) == 2
+    text = json.dumps([[str(r.body), dict(r.attributes or {})] for r in exported], default=str)
+    for private in ("patient-123", "hunter2", "ehr_app"):
+        assert private not in text
+    assert ref in text
+    assert json.loads(str(exported[1].body))["event"] == "thing_failed"
+    assert exported[1].attributes["event"] == "thing_failed"
 
 
 def test_sanitize_drops_credentials_and_query_strings() -> None:
@@ -62,6 +108,25 @@ def test_the_start_up_record_has_the_configuration_but_no_secret(caplog: pytest.
     assert entry["language_model"] == "google:gemini" and entry["context_char_budget"] == 20000
     for secret in ("db-password", "ehr_app", SECRET, "gemini-key"):
         assert secret not in line
+
+
+@pytest.mark.parametrize("env", [
+    {"OTEL_TRACES_EXPORTER": "jaeger"},
+    {"OTEL_TRACES_EXPORTER": "otlp"},                  # no endpoint
+    {"OTEL_LOGS_EXPORTER": "otlp"},                    # no endpoint
+    {"OTEL_LOGS_EXPORTER": "gcp"},
+])
+def test_an_exporter_setting_that_cannot_work_stops_the_start(env: dict[str, str]) -> None:
+    with pytest.raises(ConfigurationError):
+        check_telemetry_env(env)
+
+
+@pytest.mark.parametrize("env", [
+    {},
+    {"OTEL_TRACES_EXPORTER": "otlp", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://x:4318"},
+])
+def test_valid_exporter_settings_pass(env: dict[str, str]) -> None:
+    check_telemetry_env(env)
 
 
 def test_uvicorn_writes_no_access_log_and_its_other_lines_are_json() -> None:
