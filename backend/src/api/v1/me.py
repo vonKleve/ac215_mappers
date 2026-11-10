@@ -11,8 +11,9 @@ from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart, UserPromptPart
 
-from agent.map_agent import PatientContext
+from agent.map_agent import USAGE_LIMITS, PatientContext, failure_class
 from api.dependencies import get_conversational_agent, get_record_retriever, get_session
+from api.observability import RequestFailure
 from application import records, telemetry
 from application.sessions import Session
 from domains.retrieval.models import RetrievalResult
@@ -72,8 +73,7 @@ def record_page(
     try:
         lines = records.record_page(session.patient_id, resource_type, offset)
     except records.RecordsUnavailableError as error:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                            detail="The patient records are unavailable (is HAPI running?).") from error
+        raise RequestFailure(error.error_class) from error
     # A full page may be followed by more; a short one is the last
     next_offset = offset + records.PAGE_SIZE if len(lines) >= records.PAGE_SIZE else None
     return RecordPage(
@@ -113,7 +113,9 @@ async def ask(
                     ModelResponse(parts=[TextPart(content=msg.content)])
                 )
 
-        result = await agent.run(user_prompt=prompt, message_history=pydantic_history, deps=deps)
-        return AskResponse(response=result.output)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        result = await agent.run(user_prompt=prompt, message_history=pydantic_history, deps=deps,
+                                 usage_limits=USAGE_LIMITS)
+    except Exception as error:
+        # The user gets a safe message and the trace ID; the log gets the details
+        raise RequestFailure(failure_class(error)) from error
+    return AskResponse(response=result.output)

@@ -1,4 +1,7 @@
-class RAGError(Exception):
+from domains.observability import ClassifiedError, ErrorClass
+
+
+class RAGError(ClassifiedError):
     """Base exception for retrieval-domain failures."""
 
 
@@ -8,6 +11,14 @@ class IndexCompatibilityError(RAGError):
 
 class DatabaseUnavailableError(RAGError):
     """Raised when the retrieval database cannot serve a request."""
+
+    error_class = ErrorClass.DATABASE_ERROR
+
+
+class DatabaseConnectionError(DatabaseUnavailableError):
+    """Raised when no connection to the retrieval database can be made."""
+
+    error_class = ErrorClass.POSTGRES_UNAVAILABLE
 
 
 class ConfigurationError(RAGError):

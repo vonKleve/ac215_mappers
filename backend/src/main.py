@@ -5,7 +5,7 @@ from pydantic_ai import Agent
 from pydantic_ai.models.instrumented import InstrumentationSettings
 
 import api.observability
-from agent.map_agent import LANGUAGE_MODEL
+from agent.map_agent import LANGUAGE_MODEL, MODEL_REQUEST_LIMIT
 from api.v1.router import api_v1_router
 from application import telemetry
 from application.settings import check_api_env
@@ -23,7 +23,8 @@ Agent.instrument_all(InstrumentationSettings(include_content=False, include_mode
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     check_api_env()   # a missing variable stops the app here, not at the first question
-    telemetry.log_service_started(SERVICE_NAME, {"language_model": LANGUAGE_MODEL})
+    telemetry.log_service_started(SERVICE_NAME, {"language_model": LANGUAGE_MODEL,
+                                                 "model_request_limit": MODEL_REQUEST_LIMIT})
     yield
     telemetry.shutdown_tracing()
 

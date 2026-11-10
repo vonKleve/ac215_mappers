@@ -176,7 +176,7 @@ def test_ask_refuses_an_invalid_conversation(calls: Calls, body: dict) -> None:
     assert response.status_code == 422
 
 
-def test_an_agent_failure_is_500(calls: Calls) -> None:
+def test_an_agent_failure_shows_a_safe_message_and_the_trace_id(calls: Calls) -> None:
     class FailingAgent:
         async def run(self, **kwargs: object) -> None:
             raise RuntimeError("model unavailable")
@@ -186,4 +186,7 @@ def test_an_agent_failure_is_500(calls: Calls) -> None:
     response = signed_in().post("/api/v1/me/ask", json={"messages": [{"role": "user", "content": "Hi"}]})
 
     assert response.status_code == 500
-    assert response.json() == {"detail": "model unavailable"}
+    # Never the internal error text: the trace ID finds the details in the log
+    assert response.json() == {"detail": "Something went wrong.", "error_class": "internal",
+                               "trace_id": response.headers["X-Trace-ID"]}
+    assert "model unavailable" not in response.text

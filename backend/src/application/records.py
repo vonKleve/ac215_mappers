@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 
 from application import wiring
+from domains.observability import ClassifiedError, ErrorClass
 from ingestion.chunker import get_date, render
 from ingestion.ports import FhirError
 
@@ -33,8 +34,10 @@ PATIENTS_PER_REQUEST = 200   # HAPI may send fewer; list_patients() follows the 
 FHIR_ID = re.compile(r"[A-Za-z0-9\-.]{1,64}")   # FHIR R4 id syntax
 
 
-class RecordsUnavailableError(Exception):
+class RecordsUnavailableError(ClassifiedError):
     """HAPI could not be reached or answered with an error."""
+
+    error_class = ErrorClass.HAPI_UNAVAILABLE
 
 
 @dataclass(frozen=True)

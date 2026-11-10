@@ -1,5 +1,5 @@
 """What one request leaves behind: a trace from the request to the tools, log lines with its
-trace ID, and nothing private (api/observability.py, application/telemetry.py).
+trace ID, safe errors, and nothing private (api/observability.py, application/telemetry.py).
 
 Gemini is replaced by pydantic-ai's TestModel, the record search by a fake.
 """
@@ -12,10 +12,12 @@ from collections.abc import Callable, Iterator
 import pytest
 from fastapi.testclient import TestClient
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from pydantic_ai.exceptions import ModelHTTPError, UsageLimitExceeded
 from pydantic_ai.models.test import TestModel
 
-from api.dependencies import get_record_retriever
-from application import sessions, telemetry
+from api.dependencies import get_conversational_agent, get_record_retriever
+from application import records, sessions, telemetry
+from domains.retrieval.errors import DatabaseConnectionError
 from domains.retrieval.models import EvidenceItem, QueryMetadata, RetrievalResult
 from main import app
 
@@ -127,3 +129,56 @@ def test_no_signal_holds_the_question_the_record_the_answer_or_the_patient_id(
     signals += [json.dumps(line) for line in log_lines()]
     for text in PRIVATE:
         assert not [signal for signal in signals if text in signal], f"{text} leaked into a signal"
+
+
+def test_a_failed_tool_is_recorded_even_when_the_agent_answers(chat, spans: InMemorySpanExporter,
+                                                               log_lines) -> None:
+    def unreachable(question: str, patient_id: str, top_k: int) -> RetrievalResult:
+        raise DatabaseConnectionError("The retrieval database cannot be reached.")
+
+    app.dependency_overrides[get_record_retriever] = lambda: unreachable
+    response = ask(chat())
+
+    assert response.status_code == 200   # the tool points the model to FHIR instead
+    [failed] = [line for line in log_lines() if line.get("event") == "tool_failed"]
+    assert failed["error_class"] == "postgres_unavailable" and failed["failure_level"] == "tool"
+    assert failed["trace_id"] == response.headers["X-Trace-ID"]
+    tool = next(span for span in spans.get_finished_spans() if span.name == "execute_tool search_patient_records")
+    assert tool.attributes["map.error_class"] == "postgres_unavailable"
+
+
+@pytest.mark.parametrize(("error", "status", "error_class"), [
+    (ModelHTTPError(429, "gemini", body="RESOURCE_EXHAUSTED"), 503, "model_quota"),
+    (UsageLimitExceeded("The next request would exceed the request_limit of 50"), 500, "step_limit"),
+])
+def test_a_failed_question_gives_a_safe_message_whose_trace_id_finds_the_details(
+        chat, log_lines, error: Exception, status: int, error_class: str) -> None:
+    class FailingAgent:
+        async def run(self, **kwargs: object) -> None:
+            raise error
+
+    app.dependency_overrides[get_conversational_agent] = lambda: FailingAgent()
+    response = ask(chat())
+
+    assert response.status_code == status
+    body = response.json()
+    assert body["error_class"] == error_class and body["trace_id"] == response.headers["X-Trace-ID"]
+    assert str(error) not in response.text
+    [failed] = [line for line in log_lines() if line.get("trace_id") == body["trace_id"]
+                and line.get("event") == "request_failed"]
+    assert failed["error_class"] == error_class and failed["severity"] == "ERROR"
+
+
+def test_an_unhandled_error_still_gets_a_safe_answer(monkeypatch: pytest.MonkeyPatch, chat, log_lines) -> None:
+    def broken_page(patient_id: str, resource_type: str, offset: int = 0) -> list[records.RecordLine]:
+        raise RuntimeError("private failure details")
+
+    monkeypatch.setattr(records, "BROWSABLE_TYPES", {"Condition": "-onset-date"})
+    monkeypatch.setattr(records, "record_page", broken_page)
+    response = chat().get("/api/v1/me/records/Condition")
+
+    assert response.status_code == 500
+    assert response.json()["error_class"] == "internal"
+    assert "private failure details" not in response.text
+    [finished] = [line for line in log_lines() if line.get("event") == "request_finished"]
+    assert finished["route"] == "/api/v1/me/records/{resource_type}" and finished["status"] == 500

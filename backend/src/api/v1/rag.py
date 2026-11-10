@@ -1,12 +1,12 @@
-import logging
 from collections.abc import Callable
-from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field, field_validator
 
 from api.dependencies import get_rag_engine, require_admin
+from api.observability import RequestFailure
 from application import telemetry
+from domains.observability import ErrorClass
 from domains.retrieval.errors import (
     ConfigurationError,
     DatabaseUnavailableError,
@@ -18,7 +18,6 @@ from domains.retrieval.service import RAGEngine
 # Admins only, on every route here: the request names any patient, so a patient session
 # must not reach it. Set on the router, so a new route cannot forget it.
 router = APIRouter(prefix="/rag", tags=["RAG"], dependencies=[Depends(require_admin)])
-logger = logging.getLogger(__name__)
 
 
 class RAGQueryRequest(BaseModel):
@@ -63,15 +62,8 @@ def _run[T](call: Callable[[RetrievalRequest], T], request: RAGQueryRequest) -> 
             ),
         )
     except (DatabaseUnavailableError, IndexCompatibilityError, ConfigurationError) as error:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="RAG evidence service is unavailable.",
-        ) from error
+        raise RequestFailure(error.error_class, detail="RAG evidence service is unavailable.",
+                             status_code=status.HTTP_503_SERVICE_UNAVAILABLE) from error
     except Exception as error:
-        request_id = str(uuid4())
-        logger.exception("Unexpected RAG request failure request_id=%s", request_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="RAG request failed.",
-            headers={"X-Request-ID": request_id},
-        ) from error
+        # The trace ID (X-Trace-ID header and body) finds the stack in the log
+        raise RequestFailure(ErrorClass.INTERNAL, detail="RAG request failed.") from error
