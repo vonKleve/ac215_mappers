@@ -7,10 +7,12 @@ server, so logging in needs no data in the vector index.
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter
 from pydantic import BaseModel, Field, field_validator
 
+from api.observability import RequestFailure
 from application import records, sessions, telemetry
+from domains.observability import ErrorClass
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -49,7 +51,7 @@ def list_patients() -> list[PatientOption]:
     try:
         patients = records.list_patients()
     except records.RecordsUnavailableError as error:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_HAPI_DOWN) from error
+        raise RequestFailure(error.error_class, detail=_HAPI_DOWN) from error
     return [PatientOption(patient_id=patient_id, label=label) for patient_id, label in patients]
 
 
@@ -61,9 +63,9 @@ def login(request: LoginRequest) -> LoginResponse:
         # None also for an ID that is not FHIR id syntax, which never reaches HAPI's URLs
         label = records.patient_label(request.patient_id)
     except records.RecordsUnavailableError as error:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_HAPI_DOWN) from error
+        raise RequestFailure(error.error_class, detail=_HAPI_DOWN) from error
     if label is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such patient.")
+        raise RequestFailure(ErrorClass.PATIENT_NOT_FOUND)
     token, session = sessions.issue(request.role, request.patient_id)
     return LoginResponse(token=token, expires_at=session.expires_at, role=session.role,
                          patient_id=session.patient_id, label=label)

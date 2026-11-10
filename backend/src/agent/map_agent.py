@@ -19,8 +19,10 @@ import httpx
 from opentelemetry import trace
 from opentelemetry.trace import SpanKind, StatusCode
 from pydantic_ai import Agent, RunContext
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.usage import UsageLimits
 
-from domains.observability import log_event
+from domains.observability import ClassifiedError, ErrorClass, log_event, record_failure
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.models import RetrievalResult
 
@@ -51,6 +53,9 @@ patient's records.
   results, suggest talking to their care team."""
 
 LANGUAGE_MODEL = "google:gemini-3.1-flash-lite"
+# The most model requests one question may take; more ends the run as step_limit
+MODEL_REQUEST_LIMIT = 50
+USAGE_LIMITS = UsageLimits(request_limit=MODEL_REQUEST_LIMIT)
 
 map_agent = Agent(
     LANGUAGE_MODEL,
@@ -79,8 +84,10 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
     try:
         result = ctx.deps.search_records(question, EVIDENCE_PER_SEARCH)
     except (DatabaseUnavailableError, IndexCompatibilityError) as error:
-        # An empty or unreachable index shouldn't fail the chat: HAPI still has the records
-        logger.warning("Record search unavailable, the agent falls back to FHIR: %s", error)
+        # An empty or unreachable index shouldn't fail the chat: HAPI still has the records.
+        # It is a tool failure all the same, recorded even if the agent answers.
+        record_failure(error.error_class, level="tool", component=f"{__name__}.search_patient_records",
+                       error=error, span=span)
         return ("The record search is unavailable right now. "
                 "Use query_patient_fhir to look up this patient's records.")
     span.set_attribute("map.search.results", len(result.evidence))
@@ -137,6 +144,7 @@ async def query_patient_fhir(ctx: RunContext[PatientContext], resource_type: str
         search_params: Optional FHIR search parameters, e.g. 'code=http://loinc.org|2093-3&_sort=date'.
     """
     span = trace.get_current_span()   # the tool's span, which pydantic-ai opened
+    component = f"{__name__}.query_patient_fhir"
     if not _RESOURCE_TYPE.fullmatch(resource_type):
         return f"Error: '{resource_type}' is not a FHIR resource type."
     base_url = os.getenv("FHIR_SERVER_URL")
@@ -160,11 +168,15 @@ async def query_patient_fhir(ctx: RunContext[PatientContext], resource_type: str
                 response = await client.get(url, headers={"Accept": "application/fhir+json"}, timeout=15.0)
         except httpx.HTTPError as error:
             hapi_span.set_status(StatusCode.ERROR, type(error).__name__)
+            record_failure(ErrorClass.HAPI_UNAVAILABLE, level="tool", component=component, error=error, span=span)
             return f"Could not reach the FHIR server: {error}"
         hapi_span.set_attribute("http.response.status_code", response.status_code)
         if response.status_code >= 400:
             hapi_span.set_status(StatusCode.ERROR, f"HTTP {response.status_code}")
     if response.status_code != 200:
+        error_class = ErrorClass.HAPI_REJECTED if response.status_code < 500 else ErrorClass.HAPI_UNAVAILABLE
+        record_failure(error_class, level="tool", component=component, span=span,
+                       details=f"HTTP {response.status_code} for {resource_type}")
         return f"FHIR server error {response.status_code}: {response.text[:500]}"
     text = response.text
     truncated = len(text) > FHIR_MAX_CHARS
@@ -191,3 +203,17 @@ def paging_note(bundle_text: str) -> str:
     of_total = f" of {total}" if total is not None else ""
     return (f"\n(Note: this is only {shown}{of_total} matching records; more exist. Search again with "
             "_sort=-date for the most recent first before answering, and say if the answer covers only part.)")
+
+
+def failure_class(error: BaseException) -> ErrorClass:
+    """The class of a failed agent run, for the user and the logs."""
+    if isinstance(error, ClassifiedError):
+        return error.error_class
+    if isinstance(error, UsageLimitExceeded):
+        return ErrorClass.STEP_LIMIT
+    if isinstance(error, ModelHTTPError):
+        # 429 is Gemini's RESOURCE_EXHAUSTED: quota or rate limit
+        return ErrorClass.MODEL_QUOTA if error.status_code == 429 else ErrorClass.MODEL_ERROR
+    if isinstance(error, (ModelAPIError, UnexpectedModelBehavior)):
+        return ErrorClass.MODEL_ERROR
+    return ErrorClass.INTERNAL

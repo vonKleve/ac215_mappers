@@ -76,16 +76,21 @@ def run_tool(monkeypatch: pytest.MonkeyPatch, client: type, search_params: str =
         return asyncio.run(query_patient_fhir(ctx, "Observation", search_params))
 
 
-@pytest.mark.parametrize("client", [
-    fake_client(error=httpx.ConnectTimeout("timed out")),
-    fake_client(response=SimpleNamespace(status_code=503, text="busy")),
-    fake_client(response=SimpleNamespace(status_code=400, text="Unknown search parameter")),
+@pytest.mark.parametrize(("client", "error_class"), [
+    (fake_client(error=httpx.ConnectTimeout("timed out")), "hapi_unavailable"),
+    (fake_client(response=SimpleNamespace(status_code=503, text="busy")), "hapi_unavailable"),
+    (fake_client(response=SimpleNamespace(status_code=400, text="Unknown search parameter")), "hapi_rejected"),
 ])
-def test_a_failed_fhir_search_marks_the_hapi_span_as_failed(
-        monkeypatch: pytest.MonkeyPatch, spans: InMemorySpanExporter, client: type) -> None:
-    run_tool(monkeypatch, client)
+def test_a_failed_fhir_search_is_a_tool_failure_with_its_class(
+        monkeypatch: pytest.MonkeyPatch, spans: InMemorySpanExporter, caplog: pytest.LogCaptureFixture,
+        client: type, error_class: str) -> None:
+    with caplog.at_level(logging.WARNING):
+        run_tool(monkeypatch, client)
 
+    [failed] = events(caplog, "tool_failed")
+    assert failed["error_class"] == error_class and failed["failure_level"] == "tool"
     by_name = {span.name: span for span in spans.get_finished_spans()}
+    assert by_name["execute_tool query_patient_fhir"].attributes["map.error_class"] == error_class
     assert by_name["HAPI request"].status.status_code is trace.StatusCode.ERROR
 
 

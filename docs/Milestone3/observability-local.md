@@ -2,18 +2,18 @@
 
 | State | Last updated | Owners | Describes |
 |---|---|---|---|
-| Draft | 2026-11-10 | MAP team | branch `observability-2-traces` |
+| Draft | 2026-11-10 | MAP team | branch `observability-3-errors` |
 
 On a laptop, the app writes each event as one JSON line on stdout. With one extra Compose file,
 it also sends a trace of every request to a local viewer: Grafana, in a single container. The
-trace ID of a request finds its trace and its log lines.
+trace ID that every error message ends with finds that request's trace and log lines.
 
 ## Why plain logs were not enough
 
 A single question passes through the API, the agent loop, several Gemini calls and two tools. One
 tool searches the record index, the other queries HAPI. When an answer was slow or failed, the
-plain-text logs could not say which step was at fault, and nothing tied the log lines of one
-request together.
+plain-text logs could not say which step was at fault. Nothing tied an error message to the
+log lines of its request either. And the message showed raw internal text to the user.
 
 ## What runs locally
 
@@ -23,7 +23,7 @@ request together.
 - **Trace:** the record of one request, from its arrival at the app to the response.
 - **Span:** one timed step inside a trace, such as one Gemini call or one HAPI search.
 - **Trace ID:** 32 hex characters that name one trace. The app returns it in the `X-Trace-ID`
-  header of every response.
+  header of every response and in every error body.
 
 One rule covers every signal: no question, answer or record text, and no patient ID or name. A
 patient appears only as a pseudonym: `p-` plus 16 hex characters. It is an HMAC of the patient
@@ -35,6 +35,7 @@ ID, keyed with the session secret.
 flowchart LR
     dev([Developer]) -->|question| fe["map-frontend :8501"]
     fe -->|"POST /api/v1/me/ask"| app["app-dev :8000"]
+    fe -->|"error message with trace ID"| dev
     app -->|"JSON lines on stdout"| logs["docker logs app-dev"]
     app -.->|"spans and log lines (OTLP)"| otlp
     subgraph viewer ["map-otel-lgtm (only with compose.observability.yaml)"]
@@ -78,6 +79,7 @@ The log lines carry the trace ID of their request. These are the app's own event
 | Event | Written when | Main fields |
 |---|---|---|
 | `request_finished` | every request except `/health` | method, route, status, `duration_ms` |
+| `request_failed`, `tool_failed` | a step fails ([error handling](error-handling.md)) | `error_class`, error type, sanitized details |
 | `foreign_patient_filter` | the model wrote a patient filter, which the tool replaced | parameter names only |
 | `service_started` | the app or an ingestion command starts | version, addresses, models, RAG settings |
 | `ingestion_finished` | an ingestion run ends | outcome, bundle and chunk counts, duration |
@@ -86,8 +88,8 @@ To follow one request:
 
 1. Start the stack with the local viewer.
 2. Ask a question at http://localhost:8501.
-3. Copy the trace ID from the `X-Trace-ID` response header, or from the request's
-   `request_finished` line in `docker logs app-dev`.
+3. Copy the trace ID from the `X-Trace-ID` header, or from an error message, which ends with
+   "(trace ID …)".
 4. Open Grafana at http://localhost:3000, go to **Explore**, pick **Tempo**, and search for the
    trace ID.
 5. In **Explore**, pick **Loki** and run `{service_name="map-app"} |= "<trace ID>"`.

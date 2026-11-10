@@ -2,13 +2,21 @@
 import json
 import logging
 
+import psycopg
 import pytest
 from opentelemetry import trace
+from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
 
+from adapters.store.ingestion_adapter import database_error
+from agent.map_agent import failure_class
 from application import telemetry
 from application.settings import check_telemetry_env
-from domains.observability import log_event, sanitize
-from domains.retrieval.errors import ConfigurationError
+from domains.observability import ErrorClass, log_event, record_failure, sanitize
+from domains.retrieval.errors import (
+    ConfigurationError,
+    DatabaseConnectionError,
+    DatabaseUnavailableError,
+)
 
 SECRET = "test-session-secret-of-at-least-32-chars"
 
@@ -68,7 +76,7 @@ def test_lines_sent_to_the_local_viewer_follow_the_same_privacy_rules(monkeypatc
         try:
             raise RuntimeError("no route to postgresql://ehr_app:hunter2@10.0.0.3/ehr_db for patient-123")
         except RuntimeError as error:
-            log_event(component, logging.ERROR, "thing_failed", "Thing failed", exc_info=error)
+            record_failure(ErrorClass.INTERNAL, level="request", component="map.test.otlp", error=error)
     finally:
         component.removeHandler(handler)
 
@@ -78,8 +86,8 @@ def test_lines_sent_to_the_local_viewer_follow_the_same_privacy_rules(monkeypatc
     for private in ("patient-123", "hunter2", "ehr_app"):
         assert private not in text
     assert ref in text
-    assert json.loads(str(exported[1].body))["event"] == "thing_failed"
-    assert exported[1].attributes["event"] == "thing_failed"
+    assert json.loads(str(exported[1].body))["event"] == "request_failed"
+    assert exported[1].attributes["event"] == "request_failed"
 
 
 def test_sanitize_drops_credentials_and_query_strings() -> None:
@@ -127,6 +135,38 @@ def test_an_exporter_setting_that_cannot_work_stops_the_start(env: dict[str, str
 ])
 def test_valid_exporter_settings_pass(env: dict[str, str]) -> None:
     check_telemetry_env(env)
+
+
+@pytest.mark.parametrize(("error", "expected"), [
+    (ModelHTTPError(429, "gemini", body="RESOURCE_EXHAUSTED"), ErrorClass.MODEL_QUOTA),
+    (ModelHTTPError(500, "gemini"), ErrorClass.MODEL_ERROR),
+    (UnexpectedModelBehavior("bad tool call"), ErrorClass.MODEL_ERROR),
+    (UsageLimitExceeded("request_limit of 50"), ErrorClass.STEP_LIMIT),
+    (DatabaseConnectionError("down"), ErrorClass.POSTGRES_UNAVAILABLE),
+    (DatabaseUnavailableError("query failed"), ErrorClass.DATABASE_ERROR),
+    (RuntimeError("anything else"), ErrorClass.INTERNAL),
+])
+def test_each_agent_failure_gets_one_class(error: Exception, expected: ErrorClass) -> None:
+    assert failure_class(error) is expected
+
+
+def test_no_connection_and_a_failed_query_are_different_classes() -> None:
+    assert database_error(psycopg.OperationalError("connection refused")).error_class is ErrorClass.POSTGRES_UNAVAILABLE
+    assert database_error(psycopg.errors.QueryCanceled("timeout")).error_class is ErrorClass.DATABASE_ERROR
+
+
+def test_a_failure_marks_its_span_and_logs_sanitized_details(spans, caplog: pytest.LogCaptureFixture) -> None:
+    tracer = trace.get_tracer("test")
+    with caplog.at_level(logging.WARNING), tracer.start_as_current_span("tool"):
+        record_failure(ErrorClass.HAPI_UNAVAILABLE, level="tool", component="map.test",
+                       error=TimeoutError("GET http://hapi/fhir/Observation?patient=p-1 timed out"))
+
+    [span] = spans.get_finished_spans()
+    assert span.attributes["map.error_class"] == "hapi_unavailable"
+    assert span.status.status_code is trace.StatusCode.ERROR
+    entry = formatted(caplog.records[0])
+    assert entry["event"] == "tool_failed" and entry["error_class"] == "hapi_unavailable"
+    assert entry["severity"] == "WARNING" and "patient=p-1" not in entry["details"]
 
 
 def test_uvicorn_writes_no_access_log_and_its_other_lines_are_json() -> None:
