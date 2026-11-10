@@ -1,5 +1,8 @@
-"""Request-level observability: one `request_finished` log line per request, with its method,
-route, status and duration. The health check gets none.
+"""Request-level observability: one trace per request, and one log line per request.
+
+- Every request except the health check gets a server span (FastAPI's). Its trace ID goes back
+  to the caller in the X-Trace-ID header, and on every log line of that request.
+- One `request_finished` event per request: method, route, status and duration.
 """
 import logging
 import time
@@ -7,13 +10,26 @@ import time
 from fastapi import FastAPI
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from application.telemetry import current_trace_id
 from domains.observability import log_event
 
 logger = logging.getLogger("map.api")
 
-# Not logged: Compose and Cloud Run call it every few seconds
+# Neither traced nor logged: Compose and Cloud Run call it every few seconds
 QUIET_PATHS = frozenset({"/health"})
+TRACE_HEADER = "X-Trace-ID"
 
+# FastAPI's own OpenTelemetry support (FastAPI(telemetry=...)) opens one server span per
+# request, named by its route, and joins the caller's trace (Cloud Run's front end sends one)
+FASTAPI_TELEMETRY = {
+    "exclude": lambda scope: scope.get("path") in QUIET_PATHS,
+    # Its logs hold raw exception messages, which can hold private details
+    "logs": False,
+    # Spans for dependencies and serialization: not part of MAP's trace of an answer
+    "operation_spans": False,
+    # application/telemetry.py adds the exporters; FastAPI's own would send each span twice
+    "auto_configure": False,
+}
 
 def route_template(scope: Scope) -> str:
     """The route with its parameters, e.g. /api/v1/me/records/{resource_type}: one name per
@@ -29,7 +45,11 @@ def route_template(scope: Scope) -> str:
 
 
 class RequestTelemetry:
-    """ASGI middleware: the request log line of each request."""
+    """ASGI middleware: the trace header and the request log line of each request.
+
+    FastAPI opens the request's server span itself (FASTAPI_TELEMETRY), around this middleware,
+    so the span is current here and every span and log line below gets its trace ID.
+    """
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -40,15 +60,19 @@ class RequestTelemetry:
             return
 
         method, started = scope["method"], time.perf_counter()
+        trace_id = current_trace_id()
         response = {"status": 500}
 
-        async def send_with_status(message: Message) -> None:
+        async def send_with_trace_id(message: Message) -> None:
             if message["type"] == "http.response.start":
                 response["status"] = message["status"]
+                if trace_id:
+                    message = {**message, "headers": [*message.get("headers", []),
+                                                      (TRACE_HEADER.lower().encode(), trace_id.encode())]}
             await send(message)
 
         try:
-            await self.app(scope, receive, send_with_status)
+            await self.app(scope, receive, send_with_trace_id)
         finally:
             route = route_template(scope)
             log_event(logger, logging.INFO, "request_finished", f"{method} {route} {response['status']}",

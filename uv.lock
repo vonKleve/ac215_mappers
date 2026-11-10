@@ -1304,6 +1304,7 @@ dependencies = [
     { name = "fastembed" },
     { name = "httpx" },
     { name = "numpy" },
+    { name = "opentelemetry-api" },
     { name = "pgvector" },
     { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
@@ -1313,6 +1314,8 @@ dependencies = [
 api = [
     { name = "fastapi", extra = ["standard"] },
     { name = "google-genai" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-sdk" },
     { name = "pydantic-ai" },
     { name = "pyjwt" },
 ]
@@ -1331,6 +1334,7 @@ requires-dist = [
     { name = "fastembed", specifier = ">=0.7" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "numpy", specifier = ">=2.3" },
+    { name = "opentelemetry-api", specifier = ">=1.45" },
     { name = "pgvector", specifier = ">=0.4" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1.0" },
     { name = "pydantic", specifier = ">=2.13" },
@@ -1340,6 +1344,8 @@ requires-dist = [
 api = [
     { name = "fastapi", extras = ["standard"], specifier = ">=0.110.0" },
     { name = "google-genai", specifier = ">=2.30.1" },
+    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45" },
+    { name = "opentelemetry-sdk", specifier = ">=1.45" },
     { name = "pydantic-ai", specifier = ">=2.55.0" },
     { name = "pyjwt", specifier = ">=2.10" },
 ]

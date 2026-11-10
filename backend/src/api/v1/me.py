@@ -7,6 +7,7 @@ from collections.abc import Callable
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart, UserPromptPart
 
@@ -91,6 +92,8 @@ async def ask(
     # The patient comes from the token, checked at login; the model never picks it
     patient_id = session.patient_id
     telemetry.bind_patient(patient_id)
+    # Which question of the conversation this is; never its text
+    trace.get_current_span().set_attribute("map.chat_turn", sum(m.role == "user" for m in payload.messages))
     deps = PatientContext(
         patient_id=patient_id,
         search_records=lambda question, top_k: retrieve(question, patient_id, top_k),

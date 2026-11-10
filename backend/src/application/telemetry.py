@@ -1,4 +1,13 @@
-"""Sets up MAP's logs: one JSON object per line on stdout, which `docker logs` shows."""
+"""Sets up MAP's logs and traces: where they go, and in which format.
+
+Logs: one JSON object per line on stdout, which `docker logs` shows. Every line carries the
+trace ID of its request.
+
+Traces: OpenTelemetry. A setting, not the code, chooses where they go (OTEL_TRACES_EXPORTER):
+  none       record trace IDs for the logs, export nothing (the default)
+  otlp       to an OTLP endpoint, e.g. the local viewer in compose.observability.yaml
+OTEL_LOGS_EXPORTER=otlp also sends the logs to the OTLP endpoint (the local viewer's Loki).
+"""
 import contextvars
 import hashlib
 import hmac
@@ -11,7 +20,10 @@ from datetime import UTC, datetime
 from importlib import metadata
 from urllib.parse import urlsplit
 
+from opentelemetry import trace
+
 from application.rag_config import RAGSettings
+from application.settings import check_telemetry_env
 from domains.observability import log_event, sanitize
 from domains.retrieval.errors import ConfigurationError
 
@@ -39,17 +51,19 @@ def patient_ref(patient_id: str, secret: str | None = None) -> str:
 
 
 def bind_patient(patient_id: str) -> str:
-    """Note which patient the current request is about: log lines of this request show the
-    pseudonym wherever the raw ID would appear."""
+    """Note which patient the current request is about: its span gets the pseudonym, and log
+    lines of this request show the pseudonym wherever the raw ID would appear."""
     ref = patient_ref(patient_id)
     _current_patient.set((patient_id, ref))
+    trace.get_current_span().set_attribute("map.patient_ref", ref)
     return ref
 
 
 # ---------- logs ----------
 
 class JsonFormatter(logging.Formatter):
-    """One JSON object per log record: time, severity, message, and the event's fields."""
+    """One JSON object per log record: time, severity, message, and the trace and span of the
+    request."""
 
     def format(self, record: logging.LogRecord) -> str:
         entry: dict[str, object] = {
@@ -69,6 +83,11 @@ class JsonFormatter(logging.Formatter):
             entry["error_type"] = record.exc_info[0].__name__ if record.exc_info[0] else None
             # The end of a stack says the most: the failing call and the error
             entry["stack"] = sanitize(self.formatException(record.exc_info), limit=None)[-MAX_STACK:]
+
+        context = trace.get_current_span().get_span_context()
+        if context.is_valid:
+            trace_id, span_id = format(context.trace_id, "032x"), format(context.span_id, "016x")
+            entry["trace_id"], entry["span_id"] = trace_id, span_id
 
         line = json.dumps(entry, default=str, ensure_ascii=False)
         if patient := _current_patient.get():
@@ -95,9 +114,79 @@ def configure_logging(service_name: str, env: Mapping[str, str] | None = None) -
     access = logging.getLogger("uvicorn.access")
     access.handlers, access.propagate = [], False
     # httpx logs every request URL at INFO, and a FHIR search URL holds the patient ID.
-    # Keep only its warnings.
-    for name in ("httpx", "httpcore"):
+    # OpenTelemetry's exporters log each batch. Keep only their warnings.
+    for name in ("httpx", "httpcore", "opentelemetry"):
         logging.getLogger(name).setLevel(logging.WARNING)
+
+
+# ---------- traces ----------
+
+def configure_tracing(service_name: str, env: Mapping[str, str] | None = None) -> None:
+    """Install the tracer provider and the exporters that OTEL_TRACES_EXPORTER and
+    OTEL_LOGS_EXPORTER name. Export runs in the background, so a viewer that is down never
+    slows or fails a request."""
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+    from opentelemetry.sdk.trace.sampling import ALWAYS_ON
+
+    values = os.environ if env is None else env
+    check_telemetry_env(values)
+    provider = trace.get_tracer_provider()
+    if not isinstance(provider, TracerProvider):
+        # Every request is recorded (ALWAYS_ON), even when Cloud Run doesn't sample its own trace
+        resource = Resource.create({"service.name": service_name, "service.version": app_version()})
+        provider = TracerProvider(resource=resource, sampler=ALWAYS_ON)
+        trace.set_tracer_provider(provider)
+    # else: one exists already (tests install their own); add the exporters to it
+
+    if values.get("OTEL_TRACES_EXPORTER", "none") == "otlp":
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+
+    if values.get("OTEL_LOGS_EXPORTER", "none") == "otlp":
+        from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+        from opentelemetry.sdk._logs import LoggerProvider
+        from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
+        log_provider = LoggerProvider(resource=provider.resource)
+        log_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
+        logging.getLogger().addHandler(otlp_log_handler(log_provider))
+
+
+def otlp_log_handler(log_provider: object) -> logging.Handler:
+    """A handler that sends log lines to an OTLP endpoint, with the same privacy rules as stdout.
+
+    OpenTelemetry's LoggingHandler skips the formatter: it would send the raw message (with a raw
+    patient ID) and the raw exception text (with URL credentials). So each record it gets is a
+    copy whose body is the JSON line that stdout gets, and whose only extra attribute is `event`.
+    """
+    from opentelemetry.sdk._logs import LoggingHandler
+
+    formatter = JsonFormatter()
+
+    def private_copy(record: logging.LogRecord) -> logging.LogRecord:
+        values = {key: value for key, value in vars(record).items()
+                  if key in _RECORD_ATTRIBUTES and key != "color_message"}
+        if event := getattr(record, "event", None):
+            values["event"] = event
+        values.update(msg=formatter.format(record), args=None, exc_info=None, exc_text=None, stack_info=None)
+        return logging.makeLogRecord(values)
+
+    handler = LoggingHandler(logger_provider=log_provider)
+    handler.addFilter(private_copy)   # a filter that returns a record replaces it for this handler
+    return handler
+
+
+def shutdown_tracing() -> None:
+    """Send the spans still waiting in the batch, e.g. when Cloud Run stops the container."""
+    provider = trace.get_tracer_provider()
+    if hasattr(provider, "force_flush"):
+        provider.force_flush(timeout_millis=5000)
+
+
+def current_trace_id() -> str | None:
+    context = trace.get_current_span().get_span_context()
+    return format(context.trace_id, "032x") if context.is_valid else None
 
 
 # ---------- start-up record ----------
@@ -128,6 +217,8 @@ def log_service_started(service_name: str, extra_config: Mapping[str, object] | 
         "database": _address(values.get("DATABASE_URL")),
         "fhir_server": _address(values.get("FHIR_SERVER_URL")),
         "embedding_model": values.get("EMBEDDING_MODEL"),
+        "traces_exporter": values.get("OTEL_TRACES_EXPORTER", "none"),
+        "logs_exporter": values.get("OTEL_LOGS_EXPORTER", "none"),
     }
     if values.get("RAG_DATASET_ID"):
         try:

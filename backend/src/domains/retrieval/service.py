@@ -1,3 +1,6 @@
+from opentelemetry import trace
+from opentelemetry.trace import SpanKind
+
 from domains.retrieval.errors import IndexCompatibilityError
 from domains.retrieval.interfaces import DraftAnswerer, EvidenceStore, QueryEmbedder
 from domains.retrieval.models import (
@@ -9,6 +12,10 @@ from domains.retrieval.models import (
     RetrievalResult,
     SearchResult,
 )
+
+# One span per step of a search, inside the tool or route span that calls it. Without a
+# configured tracer provider (application/telemetry.py) the spans cost nothing.
+_tracer = trace.get_tracer("map.retrieval")
 
 
 class RAGEngine:
@@ -59,10 +66,11 @@ class RAGEngine:
                             warnings=self._index_warnings(index_metadata))
 
     def _compatible_index_metadata(self) -> IndexMetadata:
-        index_metadata = self._store.get_index_metadata(
-            self._dataset_id,
-            self._index_version,
-        )
+        with _tracer.start_as_current_span("read index metadata"):
+            index_metadata = self._store.get_index_metadata(
+                self._dataset_id,
+                self._index_version,
+            )
         if self._embedder.metadata.embedding_signature() != index_metadata.embedding_signature():
             raise IndexCompatibilityError(
                 "The query embedding configuration does not match the vector index."
@@ -70,19 +78,30 @@ class RAGEngine:
         return index_metadata
 
     def _search(self, request: RetrievalRequest) -> list[EvidenceItem]:
-        query_embedding = self._embedder.embed(request.prompt)
-        return self._store.search(
-            query_embedding=query_embedding,
-            patient_id=request.patient_id,
-            dataset_id=self._dataset_id,
-            index_version=self._index_version,
-            top_k=request.top_k or self._default_top_k,
-            min_score=self._min_score,
-        )
+        with _tracer.start_as_current_span("embed query"):
+            query_embedding = self._embedder.embed(request.prompt)
+        top_k = request.top_k or self._default_top_k
+        with _tracer.start_as_current_span("vector search", kind=SpanKind.CLIENT) as span:
+            span.set_attribute("db.system.name", "postgresql")
+            span.set_attribute("map.search.top_k", top_k)
+            found = self._store.search(
+                query_embedding=query_embedding,
+                patient_id=request.patient_id,
+                dataset_id=self._dataset_id,
+                index_version=self._index_version,
+                top_k=top_k,
+                min_score=self._min_score,
+            )
+            span.set_attribute("map.search.results", len(found))
+        return found
 
     def _build_context(self, retrieved: list[EvidenceItem]) -> list[EvidenceItem]:
         build_context = getattr(self._context_builder, "build")
-        evidence: list[EvidenceItem] = build_context(retrieved)
+        with _tracer.start_as_current_span("build context") as span:
+            evidence: list[EvidenceItem] = build_context(retrieved)
+            # Results the character budget left out: the model never sees them
+            span.set_attribute("map.context.results_in", len(retrieved))
+            span.set_attribute("map.context.results_removed", len(retrieved) - len(evidence))
         return evidence
 
     def _query_metadata(self, request: RetrievalRequest, retrieval_count: int) -> QueryMetadata:
