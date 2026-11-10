@@ -24,7 +24,7 @@ GEMINI_KEY_ENV = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
 # an HS256 key of at least 256 bits, so at least 32 characters.
 SESSION_SECRET_MIN_LENGTH = 32
 # Where traces and logs may go (application/telemetry.py); "none" when the variable is unset
-TRACES_EXPORTERS = ("none", "otlp")
+TRACES_EXPORTERS = ("none", "otlp", "gcp_trace")
 LOGS_EXPORTERS = ("none", "otlp")
 
 
@@ -42,6 +42,8 @@ def check_telemetry_env(env: Mapping[str, str] | None = None) -> None:
     traces = values.get("OTEL_TRACES_EXPORTER", "none")
     if traces not in TRACES_EXPORTERS:
         raise ConfigurationError(f"OTEL_TRACES_EXPORTER must be one of {', '.join(TRACES_EXPORTERS)}.")
+    if traces == "gcp_trace" and not values.get("GOOGLE_CLOUD_PROJECT"):
+        raise ConfigurationError("OTEL_TRACES_EXPORTER=gcp_trace needs GOOGLE_CLOUD_PROJECT.")
     if values.get("OTEL_LOGS_EXPORTER", "none") not in LOGS_EXPORTERS:
         raise ConfigurationError(f"OTEL_LOGS_EXPORTER must be one of {', '.join(LOGS_EXPORTERS)}.")
     if "otlp" in (traces, values.get("OTEL_LOGS_EXPORTER")) and not values.get("OTEL_EXPORTER_OTLP_ENDPOINT"):

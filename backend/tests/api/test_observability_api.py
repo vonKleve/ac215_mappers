@@ -66,7 +66,7 @@ def log_lines() -> Iterator[Callable[[], list[dict]]]:
     """The JSON lines the app writes during the test, as the stdout handler writes them."""
     stream = io.StringIO()
     handler = logging.StreamHandler(stream)
-    handler.setFormatter(telemetry.JsonFormatter())
+    handler.setFormatter(telemetry.JsonFormatter(project="ac215-map"))
     root = logging.getLogger()
     root.addHandler(handler)
     previous_level, root.level = root.level, logging.INFO
@@ -115,6 +115,7 @@ def test_a_question_is_one_trace_from_the_request_to_the_tools(chat, spans: InMe
     [finished_line] = [line for line in log_lines() if line.get("event") == "request_finished"]
     assert finished_line["route"] == "/api/v1/me/ask" and finished_line["status"] == 200
     assert finished_line["trace_id"] == trace_id
+    assert finished_line["logging.googleapis.com/trace"] == f"projects/ac215-map/traces/{trace_id}"
 
 
 def test_no_signal_holds_the_question_the_record_the_answer_or_the_patient_id(

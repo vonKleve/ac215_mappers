@@ -11,7 +11,7 @@ import pulumi_gcp as gcp
 import yaml
 
 from apis import apis
-from config import app_invokers, region
+from config import app_invokers, project, region
 from hapi_vm import fhir_server_url
 from images import app_image, ingestion_image
 from network import network, subnet
@@ -22,8 +22,10 @@ from storage import data_bucket
 ENV_DIR = Path(__file__).parent.parent / "env"
 
 def env_vars(name: str, secrets: dict[str, pulumi.Input[str]]) -> list[dict]:
-    """A container's environment: env/<name>.yaml, HAPI's URL, and each secret's latest version."""
-    values = {**yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text()), "FHIR_SERVER_URL": fhir_server_url}
+    """A container's environment: env/<name>.yaml, HAPI's URL, the project (log lines name their
+    trace in it), and each secret's latest version."""
+    values = {**yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text()), "FHIR_SERVER_URL": fhir_server_url,
+              "GOOGLE_CLOUD_PROJECT": project}
     return ([{"name": key, "value": value} for key, value in values.items()]
             + [{"name": key, "value_source": {"secret_key_ref": {"secret": secret_id, "version": "latest"}}}
                for key, secret_id in secrets.items()])

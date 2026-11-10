@@ -1,11 +1,13 @@
 """Sets up MAP's logs and traces: where they go, and in which format.
 
-Logs: one JSON object per line on stdout, which `docker logs` shows. Every line carries the
-trace ID of its request.
+Logs: one JSON object per line on stdout, which `docker logs` shows locally and Cloud Run hands
+to Cloud Logging. Every line carries the trace ID of its request, in the fields Cloud Logging
+uses to link a log line to its trace.
 
 Traces: OpenTelemetry. A setting, not the code, chooses where they go (OTEL_TRACES_EXPORTER):
   none       record trace IDs for the logs, export nothing (the default)
   otlp       to an OTLP endpoint, e.g. the local viewer in compose.observability.yaml
+  gcp_trace  to Cloud Trace, in the project GOOGLE_CLOUD_PROJECT
 OTEL_LOGS_EXPORTER=otlp also sends the logs to the OTLP endpoint (the local viewer's Loki).
 """
 import contextvars
@@ -62,8 +64,12 @@ def bind_patient(patient_id: str) -> str:
 # ---------- logs ----------
 
 class JsonFormatter(logging.Formatter):
-    """One JSON object per log record: time, severity, message, and the trace and span of the
-    request."""
+    """One JSON object per log record, with the keys Cloud Logging reads: severity, message,
+    time, and the trace and span of the request."""
+
+    def __init__(self, project: str | None = None) -> None:
+        super().__init__()
+        self._project = project
 
     def format(self, record: logging.LogRecord) -> str:
         entry: dict[str, object] = {
@@ -88,6 +94,10 @@ class JsonFormatter(logging.Formatter):
         if context.is_valid:
             trace_id, span_id = format(context.trace_id, "032x"), format(context.span_id, "016x")
             entry["trace_id"], entry["span_id"] = trace_id, span_id
+            if self._project:
+                entry["logging.googleapis.com/trace"] = f"projects/{self._project}/traces/{trace_id}"
+                entry["logging.googleapis.com/spanId"] = span_id
+                entry["logging.googleapis.com/trace_sampled"] = context.trace_flags.sampled
 
         line = json.dumps(entry, default=str, ensure_ascii=False)
         if patient := _current_patient.get():
@@ -101,7 +111,7 @@ def configure_logging(service_name: str, env: Mapping[str, str] | None = None) -
     values = os.environ if env is None else env
     _service_name = service_name
     handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(JsonFormatter())
+    handler.setFormatter(JsonFormatter(project=values.get("GOOGLE_CLOUD_PROJECT") or None))
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(values.get("LOG_LEVEL", "INFO").upper())
@@ -140,9 +150,14 @@ def configure_tracing(service_name: str, env: Mapping[str, str] | None = None) -
         trace.set_tracer_provider(provider)
     # else: one exists already (tests install their own); add the exporters to it
 
-    if values.get("OTEL_TRACES_EXPORTER", "none") == "otlp":
-        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+    match values.get("OTEL_TRACES_EXPORTER", "none"):
+        case "otlp":
+            from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+            provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+        case "gcp_trace":
+            from opentelemetry.exporter.cloud_trace import CloudTraceSpanExporter
+            exporter = CloudTraceSpanExporter(project_id=values["GOOGLE_CLOUD_PROJECT"])
+            provider.add_span_processor(BatchSpanProcessor(exporter))
 
     if values.get("OTEL_LOGS_EXPORTER", "none") == "otlp":
         from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
@@ -150,10 +165,10 @@ def configure_tracing(service_name: str, env: Mapping[str, str] | None = None) -
         from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
         log_provider = LoggerProvider(resource=provider.resource)
         log_provider.add_log_record_processor(BatchLogRecordProcessor(OTLPLogExporter()))
-        logging.getLogger().addHandler(otlp_log_handler(log_provider))
+        logging.getLogger().addHandler(otlp_log_handler(log_provider, values.get("GOOGLE_CLOUD_PROJECT") or None))
 
 
-def otlp_log_handler(log_provider: object) -> logging.Handler:
+def otlp_log_handler(log_provider: object, project: str | None = None) -> logging.Handler:
     """A handler that sends log lines to an OTLP endpoint, with the same privacy rules as stdout.
 
     OpenTelemetry's LoggingHandler skips the formatter: it would send the raw message (with a raw
@@ -162,7 +177,7 @@ def otlp_log_handler(log_provider: object) -> logging.Handler:
     """
     from opentelemetry.sdk._logs import LoggingHandler
 
-    formatter = JsonFormatter()
+    formatter = JsonFormatter(project=project)
 
     def private_copy(record: logging.LogRecord) -> logging.LogRecord:
         values = {key: value for key, value in vars(record).items()
