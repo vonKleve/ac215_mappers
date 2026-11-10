@@ -4,3 +4,4 @@
 EMBEDDING_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
 MODEL_CACHE_DIR: "/models"                # where backend/Dockerfile puts the model
 PYTHONUNBUFFERED: "1"
+LOG_LEVEL: "INFO"                         # JSON on stdout, to Cloud Logging

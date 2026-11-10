@@ -21,8 +21,8 @@ from domains.retrieval.errors import (
 SECRET = "test-session-secret-of-at-least-32-chars"
 
 
-def formatted(record: logging.LogRecord) -> dict:
-    return json.loads(telemetry.JsonFormatter().format(record))
+def formatted(record: logging.LogRecord, project: str | None = None) -> dict:
+    return json.loads(telemetry.JsonFormatter(project=project).format(record))
 
 
 def test_an_event_is_one_json_object_with_its_fields_as_keys(caplog: pytest.LogCaptureFixture) -> None:
@@ -35,15 +35,16 @@ def test_an_event_is_one_json_object_with_its_fields_as_keys(caplog: pytest.LogC
     assert "trace_id" not in entry   # outside a span there is no trace to name
 
 
-def test_a_line_inside_a_span_names_its_trace(caplog: pytest.LogCaptureFixture) -> None:
+def test_a_line_inside_a_span_names_its_trace_for_cloud_logging(caplog: pytest.LogCaptureFixture) -> None:
     tracer = trace.get_tracer("test")
     with caplog.at_level(logging.INFO), tracer.start_as_current_span("request") as span:
         logging.getLogger("map.test").info("inside")
-        context = span.get_span_context()
-        entry = formatted(caplog.records[0])
+        trace_id = format(span.get_span_context().trace_id, "032x")
+        entry = formatted(caplog.records[0], project="ac215-map")
 
-    assert entry["trace_id"] == format(context.trace_id, "032x")
-    assert entry["span_id"] == format(context.span_id, "016x")
+    assert entry["trace_id"] == trace_id
+    assert entry["logging.googleapis.com/trace"] == f"projects/ac215-map/traces/{trace_id}"
+    assert entry["logging.googleapis.com/spanId"] == entry["span_id"]
 
 
 def test_the_patient_appears_only_as_a_pseudonym(monkeypatch: pytest.MonkeyPatch,
@@ -120,6 +121,7 @@ def test_the_start_up_record_has_the_configuration_but_no_secret(caplog: pytest.
 
 @pytest.mark.parametrize("env", [
     {"OTEL_TRACES_EXPORTER": "jaeger"},
+    {"OTEL_TRACES_EXPORTER": "gcp_trace"},             # no GOOGLE_CLOUD_PROJECT
     {"OTEL_TRACES_EXPORTER": "otlp"},                  # no endpoint
     {"OTEL_LOGS_EXPORTER": "otlp"},                    # no endpoint
     {"OTEL_LOGS_EXPORTER": "gcp"},
@@ -131,6 +133,7 @@ def test_an_exporter_setting_that_cannot_work_stops_the_start(env: dict[str, str
 
 @pytest.mark.parametrize("env", [
     {},
+    {"OTEL_TRACES_EXPORTER": "gcp_trace", "GOOGLE_CLOUD_PROJECT": "ac215-map"},
     {"OTEL_TRACES_EXPORTER": "otlp", "OTEL_LOGS_EXPORTER": "otlp", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://x:4318"},
 ])
 def test_valid_exporter_settings_pass(env: dict[str, str]) -> None:

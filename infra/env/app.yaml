@@ -12,3 +12,8 @@ RAG_TOP_K: "5"
 RAG_MIN_SCORE: "0.0"
 RAG_CONTEXT_CHAR_BUDGET: "20000"
 PYTHONUNBUFFERED: "1"
+# Observability (backend/src/application/telemetry.py). Logs: JSON on stdout, which Cloud Run
+# sends to Cloud Logging. Traces: to Cloud Trace, in the project cloud_run.py sets as
+# GOOGLE_CLOUD_PROJECT
+LOG_LEVEL: "INFO"
+OTEL_TRACES_EXPORTER: "gcp_trace"

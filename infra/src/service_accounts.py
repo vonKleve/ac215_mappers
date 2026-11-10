@@ -47,6 +47,8 @@ bucket_access = [
 
 # hapi writes logs and pulls the image
 gcp.projects.IAMMember("hapi-writes-logs", project=project, role="roles/logging.logWriter", member=hapi_sa.member)
+# app sends its traces to Cloud Trace (OTEL_TRACES_EXPORTER in env/app.yaml)
+gcp.projects.IAMMember("app-writes-traces", project=project, role="roles/cloudtrace.agent", member=app_sa.member)
 gcp.artifactregistry.RepositoryIamMember(
     "hapi-pulls-images", repository=image_registry.name, location=region,
     role="roles/artifactregistry.reader", member=hapi_sa.member
