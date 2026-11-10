@@ -20,11 +20,16 @@ import argparse
 import sys
 from pathlib import Path
 
-from application import ingest
+from application import ingest, telemetry
 from application.settings import get_settings
 
 DEFAULT_DATASET = "synthea-boston-v2"
 LOAD_FAILED = "Some bundles failed to load into HAPI (listed above)."
+
+
+SERVICE_NAME = "map-ingestion"
+# The commands that change HAPI or the index; each start is logged with its configuration
+DATA_COMMANDS = ("load-hapi", "chunk", "index", "all")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -81,6 +86,10 @@ def main(argv: list[str] | None = None) -> int:
         coherent_download.main(argv[1:])
         return 0
     args = ap.parse_args(argv)
+    telemetry.configure_logging(SERVICE_NAME)
+    if args.command in DATA_COMMANDS:
+        telemetry.log_service_started(SERVICE_NAME, {"command": args.command,
+                                                     "dataset": getattr(args, "dataset", None)})
 
     try:
         if args.command == "load-hapi":

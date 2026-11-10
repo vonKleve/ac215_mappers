@@ -18,6 +18,7 @@ from urllib.parse import parse_qsl, urlencode
 import httpx
 from pydantic_ai import Agent, RunContext
 
+from domains.observability import log_event
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.models import RetrievalResult
 
@@ -46,8 +47,10 @@ patient's records.
 - Explain medical terms simply. You are not a doctor: for treatment decisions or worrying
   results, suggest talking to their care team."""
 
+LANGUAGE_MODEL = "google:gemini-3.1-flash-lite"
+
 map_agent = Agent(
-    "google:gemini-3.1-flash-lite",
+    LANGUAGE_MODEL,
     deps_type=PatientContext,
     instructions=INSTRUCTIONS,
     # Resolve the Gemini model on first run, not at import, so the app and its
@@ -87,6 +90,20 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
     return "\n\n".join(lines)
 
 
+_PATIENT_FILTERS = {"patient", "subject", "_id", "_has"}
+
+
+def _filter_name(key: str) -> str:
+    return re.split(r"[:.]", key)[0]
+
+
+def foreign_patient_filters(search_params: str) -> list[str]:
+    """The patient filters the model wrote itself (parameter names only), which
+    scoped_fhir_query drops. Each one is worth a look: the model tried to choose a patient."""
+    return sorted({key for key, _ in parse_qsl(search_params.lstrip("?"), keep_blank_values=True)
+                   if _filter_name(key) in _PATIENT_FILTERS})
+
+
 def scoped_fhir_query(resource_type: str, search_params: str, patient_id: str) -> str:
     """The model's FHIR search parameters, restricted to one patient.
 
@@ -94,7 +111,7 @@ def scoped_fhir_query(resource_type: str, search_params: str, patient_id: str) -
     modifier, or a reverse chain via _has) is dropped and replaced by this patient's.
     """
     kept = [(key, value) for key, value in parse_qsl(search_params.lstrip("?"), keep_blank_values=True)
-            if re.split(r"[:.]", key)[0] not in {"patient", "subject", "_id", "_has"}]
+            if _filter_name(key) not in _PATIENT_FILTERS]
     kept.append(("_id", patient_id) if resource_type == "Patient" else ("patient", patient_id))
     if not any(key == "_count" for key, _ in kept):
         kept.append(("_count", FHIR_PAGE_SIZE))
@@ -117,6 +134,10 @@ async def query_patient_fhir(ctx: RunContext[PatientContext], resource_type: str
     base_url = os.getenv("FHIR_SERVER_URL")
     if not base_url:
         return "Error: FHIR_SERVER_URL is not configured."
+    if foreign := foreign_patient_filters(search_params):
+        log_event(logger, logging.WARNING, "foreign_patient_filter",
+                  "The model wrote a patient filter; the tool replaced it", resource_type=resource_type,
+                  parameters=foreign)
     query = scoped_fhir_query(resource_type, search_params, ctx.deps.patient_id)
     url = f"{base_url.rstrip('/')}/{resource_type}?{query}"
     try:

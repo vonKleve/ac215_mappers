@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field, field_validator
 
 from api.dependencies import get_rag_engine, require_admin
+from application import telemetry
 from domains.retrieval.errors import (
     ConfigurationError,
     DatabaseUnavailableError,
@@ -52,6 +53,7 @@ def search_records(
 
 
 def _run[T](call: Callable[[RetrievalRequest], T], request: RAGQueryRequest) -> T:
+    telemetry.bind_patient(request.patient_id)
     try:
         return call(
             RetrievalRequest(
