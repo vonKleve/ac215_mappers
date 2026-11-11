@@ -128,6 +128,18 @@ def test_rag_routes_refuse_a_patient_session(path: str) -> None:
     assert response.json() == {"detail": "Admins only."}
 
 
+def test_an_admin_searches_the_patient_in_the_body_not_the_session() -> None:
+    # The admin's session names patient-a; the RAG routes read any patient's index
+    other = observation().model_copy(update={"patient_id": "patient-b", "chunk_id": "chunk-b",
+                                             "evidence_id": "test-ds:v0:chunk-b"})
+    client = client_with_engine(engine_with([observation(), other]))
+
+    response = client.post("/api/v1/rag/search", json={"prompt": "Blood pressure?", "patient_id": "patient-b"})
+
+    assert response.status_code == 200
+    assert [item["patient_id"] for item in response.json()["evidence"]] == ["patient-b"]
+
+
 def test_answered_response_includes_structured_evidence_and_metadata() -> None:
     client = client_with_engine(engine_with([observation()]))
 
