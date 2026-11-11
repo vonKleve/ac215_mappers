@@ -11,6 +11,9 @@ Each dataset version is a Git tag, so any commit says exactly which data it was 
 | `dataset_v1` | `coherent/`: Synthea Coherent Data Set (`coherent-11-07-2022`), 171 patients with FHIR + DICOM + DNA | 516 | 6.65 GB |
 | `dataset_v2` | v1 + `synthea-boston-v1/`: 109 Boston patients from `synthea/generate.sh` | 628 | 6.99 GB |
 | `dataset_v3` | v2 + `synthea-boston-v2/`: the 20-patient demo set (the first 20 patients of v1) | 651 | 7.04 GB |
+| `dataset_v4` | v3 + `synthea-boston-1k/`: 1,000 living + 123 deceased Boston patients (`generate.sh --dataset synthea-boston-1k --population 1000 --seed 215`) | 1,777 | 10.56 GB |
+| `dataset_v5` | v4 + `synthea-boston-1k-mini/` (60 patients); new pointer `data/synth-qa.dvc`: 1,943 synthetic Q&A pairs + a 120-pair mini set | 1,840 + 10 | 10.62 GB + 14 MB |
+| `dataset_v6` | v5 re-split by patient: test 100 / dev 900; mini set cut to 50 dev patients (100 pairs) | 1,830 + 10 | 10.61 GB + 14 MB |
 
 Going from v1 to v2 uploaded only the 112 new files, and v2 to v3 only 3 (see
 [The demo and DVC](#the-demo-and-dvc)): unchanged or identical files are never stored twice.
@@ -28,7 +31,7 @@ DVC runs in its own container (`data-versioning/Dockerfile`, service `dvc` in
 ## Everyday use
 
 ```bash
-# Get the data for the version checked out in Git (the first pull downloads ~7 GB)
+# Get the data for the version checked out in Git (a plain pull downloads everything, ~10.6 GB; pull only the folders you need)
 docker compose run --rm -T dvc dvc pull
 
 # Only part of it, e.g. just the Synthea patients (323 MB)
