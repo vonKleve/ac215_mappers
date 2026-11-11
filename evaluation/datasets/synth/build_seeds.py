@@ -85,8 +85,19 @@ def refs_to(resource: dict, field: str) -> set[str]:
     return {bare(r["reference"]) for r in resource.get(field) or [] if "reference" in r}
 
 
-def split_of(patient_id: str) -> str:
-    return "test" if int(hashlib.sha256(patient_id.encode()).hexdigest(), 16) % 10 == 0 else "dev"  # map_evaluation's splits
+TEST_SHARE = 0.10   # share of patients in the test split
+
+
+def _patient_hash(patient_id: str) -> int:
+    return int(hashlib.sha256(patient_id.encode()).hexdigest(), 16)
+
+
+def test_patients(patient_ids: list[str]) -> set[str]:
+    """The test split (map_evaluation's names: test, else dev): TEST_SHARE of the patients, the first
+    by (hash % 10, hash). For synthea-boston-1k that is 100 of 1,000: the 91 with hash % 10 == 0 (the
+    original rule) come first, then the next 9."""
+    n = round(TEST_SHARE * len(patient_ids))
+    return set(sorted(patient_ids, key=lambda p: (_patient_hash(p) % 10, _patient_hash(p)))[:n])
 
 
 # How the patient words the question (prompt.md describes each), drawn per seed by a hash of its ID
@@ -522,6 +533,7 @@ def main() -> None:
     # type furthest below its own share
     record_share = {t: v / RECORD_TARGET for t, v in RECORD_SHARE.items()}
     total, n_record, record_counts = 0, 0, {t: 0 for t in RECORD_SHARE}
+    test = test_patients([pid for pid, *_ in plans])
     for pid, header, seeds, records in plans:
         if records and (len(seeds) < args.per_patient or n_record < RECORD_TARGET * (total + args.per_patient)):
             qtype = max(records, key=lambda t: (record_share[t] * (n_record + 1) - record_counts[t], record_share[t]))
@@ -531,7 +543,7 @@ def main() -> None:
         for n, seed in enumerate(seeds, start=1):
             seed.pop("dental", None)
             rows.append({"seed_id": f"{pid[:8]}-{n}", "patient_id": pid, "dataset": dataset,
-                         "split": split_of(pid), "style": style_of(f"{pid[:8]}-{n}"),
+                         "split": "test" if pid in test else "dev", "style": style_of(f"{pid[:8]}-{n}"),
                          **({"reason": reason_of(f"{pid[:8]}-{n}")} if style_of(f"{pid[:8]}-{n}") == "context" else {}),
                          "patient": header,
                          "questions": 1 if seed["kind"] == "record" else args.questions_per_seed, **seed})

@@ -4,7 +4,7 @@ LLM-generated patient questions with cited reference answers, for evaluating MAP
 embedder (and chunker) finds the right records (Tier 1), and how good MAP's answers are (Tier 2).
 It sits beside the hand-curated sets (EV-1 and the questions added to it), which stay the
 benchmark. Target: 1,000 patients × 2 questions = 2,000 pairs. Released set: 1,943 pairs over
-`synthea-boston-1k`, plus a 60-patient mini set (see [Getting the data](#getting-the-data)).
+`synthea-boston-1k`, plus a 50-patient mini set (dev patients only; see [Getting the data](#getting-the-data)).
 
 Each row is a question a patient would type about their own record, an ideal answer that cites a
 record for every fact, and the gold: the FHIR IDs of the records that answer it (`gold_ids`) and
@@ -285,32 +285,35 @@ left units unreadable ("37.57 Cel").
   (EV-1 has both).
 - Synthea quirks reach the answers as recorded: implausible A1c and mixed-unit eGFR in some kidney
   patients, two readings of one test on the same day, note chief complaints unrelated to the visit.
-- `split` is `dev` (90%) or `test` (10%) by a hash of the patient ID, the names `map_evaluation`
-  uses; nothing tunes on this set yet.
+- `split` is by patient, with the names `map_evaluation` uses: `test` is 10% of the patients (100 of
+  1,000), the first by sha256 of the patient ID mod 10, then by the full hash (the original rule,
+  mod 10 == 0, gave 91, which stay first); `dev` is the rest. Test is for final runs only; nothing tunes on it.
 - Whole-record questions can have more gold chunks than K. Report Recall@8 (MAP's agent sees 8 chunks
   per search) with best possible recall, plus @20 and @50; `/rag/search` caps `top_k` at 20 today.
 
 ## Getting the data
 
-Two sets, versioned with DVC (tag `dataset_v5`; DVC setup in `data-versioning/README.md`). Each has
+Two sets, versioned with DVC (tag `dataset_v6`; DVC setup in `data-versioning/README.md`). Each has
 `qa.jsonl` (the question file `map_evaluation` reads), `seeds.jsonl` (what the LLM saw) and
-`manifest.json` (counts, model, prompt versions, checksums). The full set also keeps the raw
-generations, the rejected pairs and the exclude list.
+`manifest.json` (counts, model, prompt versions, split rule, checksums). The full set also keeps the
+raw generations, the rejected pairs and the exclude list.
 
-| Set | Questions | Patients | Patient records |
+| Set | Patients | Questions | Use |
 | --- | --- | --- | --- |
-| `data/synth-qa/boston-1k/` | 1,943 | 1,000 | `data/raw/synthea-boston-1k/` (3.3 GB, ~950K chunks) |
-| `data/synth-qa/boston-1k-mini/` | 120 | 60 | `data/raw/synthea-boston-1k-mini/` (66 MB, ~18K chunks) |
+| `boston-1k`, split `dev` | 900 | 1,749 | Choosing the embedder (Tier 1) |
+| `boston-1k`, split `test` | 100 | 194 | Final runs only: Tier 2, and the chosen embedder vs MiniLM in Tier 1. Never tune on it |
+| `boston-1k-mini` | 50, all dev | 100 | Building and debugging pipelines |
 
-The mini set is for testing pipelines: 60 patients with small records, picked so every question type
-appears, their FHIR files byte-identical copies from the 1K set.
+Patient records: `data/raw/synthea-boston-1k/` (3.3 GB, ~950K chunks) and
+`data/raw/synthea-boston-1k-mini/` (53 MB, ~15K chunks). The mini set's patients have small records
+and cover every question type; their FHIR files are byte-identical copies from the 1K set.
+
+You need Docker and the team's GCS key: ask Eric for `data-service-account.json` and put it at
+`../secrets/data-service-account.json` (next to the repo, never inside it).
 
 ```bash
-# The pointers, from any branch (puts dataset_v5's data/raw.dvc and data/synth-qa.dvc in your tree)
-git fetch --tags
-git checkout dataset_v5 -- data/raw.dvc data/synth-qa.dvc
-
-# Only what you need: the mini set ...
+git switch master && git pull
+# Only what you need (a plain `dvc pull` downloads everything, ~10.6 GB): the mini set ...
 docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-1k-mini data/synth-qa/boston-1k-mini
 # ... or the full one
 docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-1k data/synth-qa/boston-1k
@@ -319,8 +322,8 @@ docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-1k data/synth-qa
 docker compose --profile seed run --rm --no-deps ingestion python -m cli.ingest all \
     --fhir-dir data/raw/synthea-boston-1k-mini/fhir --dataset synthea-boston-1k-mini
 #   backend/.env.local-docker: RAG_DATASET_ID=synthea-boston-1k-mini, then: docker compose up -d app
-uv run python -m map_evaluation.cli data/synth-qa/boston-1k-mini/qa.jsonl --split all --out results.json
+uv run python -m map_evaluation.cli data/synth-qa/boston-1k-mini/qa.jsonl --split dev --out results.json
 ```
 
-Load one set at a time: the 60 mini patients are also in the full set, and chunk IDs are the
+Load one set at a time: the 50 mini patients are also in the full set, and chunk IDs are the
 search index's primary key, so loading both makes one overwrite the other.
