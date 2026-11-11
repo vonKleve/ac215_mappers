@@ -14,7 +14,8 @@ The following components are deployed:
 | Database | Cloud SQL for PostgreSQL | Holds `hapi_db` for HAPI, and `ehr_db`, the record index |
 | Supporting services | Secret Manager | Holds credentials, encryption keys |
 | Supporting services | Artifact Registry | Holds docker images which are deployed in Cloud Run or Compute Engine VM |
-| Supporting sevices | Cloud Storage & Cloud Logging | Collecting logs |
+| Supporting services | Cloud Storage | Buckets storage - data bundles, `pulumi` state |
+| Supporting sevices | Cloud Logging | Collecting logs |
 | Supporting services | Cloud Trace | Collecting traces |
 
 
