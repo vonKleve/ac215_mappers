@@ -56,7 +56,7 @@ sequenceDiagram
 ```
 
 Locally, the errors are logged in a JSON format and are available in `docker logs`.
-In the Cloud logs are stored in Cloud Storage and are accessible in Cloud Logging, including traces.
+In the Cloud, logs are stored and accessible in Cloud Logging, traces in Cloud Trace.
 
 ## Miscellaneous
 
