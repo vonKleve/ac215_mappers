@@ -5,10 +5,11 @@
 # gets exactly the same patients.
 #
 # Output (git-ignored):
-#   data/raw/synthea-boston-v2/fhir/            <patient-id>.json per patient + 2 shared files
-#   data/raw/synthea-boston-v2/manifest.json    settings + a checksum of every file
+#   data/raw/<dataset>/fhir/            <patient-id>.json per patient + 2 shared files
+#   data/raw/<dataset>/manifest.json    settings + a checksum of every file
 #
-# Usage:  ./synthea/generate.sh
+# Usage:  ./synthea/generate.sh         the default dataset, synthea-boston-v2 (settings below)
+#         ./synthea/generate.sh --dataset synthea-boston-1k --population 1000 --seed 215
 # Requires: Java 17 or newer for Synthea
 
 # Stop at the first error.
@@ -29,6 +30,37 @@ REFERENCE_DATE="20261001"     # Dates don't shift between runs
 STATE="Massachusetts"
 CITY="Boston"                 # demographics follow census data for this city
 TIMEZONE="America/New_York"   # Synthea's dates depend on the computer's time zone; pinned so every machine matches
+
+# ---------------------------------------------------------------------------
+# Options. Without any, the script makes the default dataset above, unchanged.
+# Another population or seed is another dataset, so it needs its own --dataset
+# name; otherwise it would replace the default dataset's files.
+# ---------------------------------------------------------------------------
+DEFAULT_DATASET="$DATASET"
+DEFAULT_POPULATION="$POPULATION"
+DEFAULT_SEED="$SEED"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --dataset)    DATASET="${2:?Missing value for --dataset}" ;;
+        --population) POPULATION="${2:?Missing value for --population}" ;;
+        --seed)       SEED="${2:?Missing value for --seed}" ;;
+        *) echo "Unknown option: $1 (options: --dataset, --population, --seed)" >&2; exit 2 ;;
+    esac
+    shift 2
+done
+# The dataset folder is deleted and rewritten below, so only allow a plain folder name.
+if [[ ! "$DATASET" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    echo "--dataset must be a plain folder name (letters, digits, '.', '_', '-')" >&2
+    exit 2
+fi
+if [[ ! "$POPULATION" =~ ^[1-9][0-9]*$ || ! "$SEED" =~ ^[0-9]+$ ]]; then
+    echo "--population and --seed must be whole numbers" >&2
+    exit 2
+fi
+if [ "$DATASET" = "$DEFAULT_DATASET" ] && { [ "$POPULATION" != "$DEFAULT_POPULATION" ] || [ "$SEED" != "$DEFAULT_SEED" ]; }; then
+    echo "A different --population or --seed makes a different dataset: give it its own --dataset name" >&2
+    exit 2
+fi
 
 # ---------------------------------------------------------------------------
 # Paths
