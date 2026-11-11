@@ -88,3 +88,60 @@ FastAPI's `{detail}` body:
 | 403 | a `patient` session calls `/rag/*` |
 | 404 | an unknown record type. An unknown patient at login is `patient_not_found`, also 404 |
 | 422 | the body or a query parameter fails validation |
+
+## Examples with curl
+
+The same calls work against the local stack and against Cloud Run. Only the base URL differs,
+and Cloud Run also needs your Google identity token on every call. The examples use `jq`.
+
+First, choose the target by running one of these two pairs of lines:
+
+```bash
+# Local: the Compose stack (docker compose up -d)
+API=http://localhost:8000
+AUTH=()
+
+# Cloud Run: an identity token, valid for 1 hour, from an account with roles/run.invoker
+API=$(gcloud run services describe app --region us-east1 --format 'value(status.url)')
+AUTH=(-H "Authorization: Bearer $(gcloud auth print-identity-token)")
+```
+
+While `gcloud run services proxy app --region us-east1 --port 8090` runs, `API=http://localhost:8090`
+with `AUTH=()` also reaches Cloud Run, because the proxy adds the token.
+
+Then make the calls:
+
+```bash
+# Health: {"status":"ok"}
+curl -s -w '\n' "${AUTH[@]}" "$API/health"
+
+# The patients on HAPI, then the first one's ID
+curl -s "${AUTH[@]}" "$API/api/v1/auth/patients" | jq '.[:2]'
+PATIENT=$(curl -s "${AUTH[@]}" "$API/api/v1/auth/patients" | jq -r '.[0].patient_id')
+
+# Log in as that patient. Later calls send the session token in X-MAP-Session
+SESSION=$(curl -s "${AUTH[@]}" -H 'Content-Type: application/json' \
+  -d "{\"role\": \"patient\", \"patient_id\": \"$PATIENT\"}" \
+  "$API/api/v1/auth/login" | jq -r .token)
+
+# The record types, then the patient's three newest conditions
+curl -s -w '\n' "${AUTH[@]}" -H "X-MAP-Session: $SESSION" "$API/api/v1/me/records"
+curl -s "${AUTH[@]}" -H "X-MAP-Session: $SESSION" "$API/api/v1/me/records/Condition" | jq '.records[:3]'
+
+# A question, with -i to show the X-Trace-ID header. It takes 10 seconds to a few minutes
+curl -s -i "${AUTH[@]}" -H "X-MAP-Session: $SESSION" -H 'Content-Type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "Which conditions are in my record?"}]}' \
+  "$API/api/v1/me/ask"
+
+# As an admin: the three best chunks of the record index for that patient
+ADMIN=$(curl -s "${AUTH[@]}" -H 'Content-Type: application/json' \
+  -d "{\"role\": \"admin\", \"patient_id\": \"$PATIENT\"}" \
+  "$API/api/v1/auth/login" | jq -r .token)
+curl -s "${AUTH[@]}" -H "X-MAP-Session: $ADMIN" -H 'Content-Type: application/json' \
+  -d "{\"prompt\": \"cholesterol\", \"patient_id\": \"$PATIENT\", \"top_k\": 3}" \
+  "$API/api/v1/rag/search" | jq '.evidence[] | {source_reference, similarity_score}'
+
+# A classified error: 404, {"detail":"No such patient.","error_class":"patient_not_found","trace_id":"…"}
+curl -s -w '\n' "${AUTH[@]}" -H 'Content-Type: application/json' \
+  -d '{"role": "patient", "patient_id": "no-such-patient"}' "$API/api/v1/auth/login"
+```
