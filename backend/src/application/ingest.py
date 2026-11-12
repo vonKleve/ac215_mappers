@@ -3,17 +3,22 @@
 Plus the read-only checks the CLI offers (stats, one patient's search). No argument parsing
 or result printing here; the ingestion steps themselves still print their progress.
 """
+import logging
 import re
+import time
 from collections.abc import Callable, Collection
 from pathlib import Path
 
 from application import wiring
 from application.settings import Settings
+from domains.observability import log_event
 from domains.retrieval.chunks import RetrievedChunk
 from domains.retrieval.store.base import DatasetInfo
 from ingestion.chunker import build_chunks
-from ingestion.fhir_loader import UnknownPatientsError, load_directory  # the CLI catches the error
+from ingestion.fhir_loader import LoadReport, UnknownPatientsError, load_directory  # the CLI catches the error
 from ingestion.indexer import index_chunks
+
+logger = logging.getLogger(__name__)
 
 
 class ChunksNotFoundError(Exception):
@@ -31,9 +36,13 @@ def processed_dir(settings: Settings, dataset: str) -> Path:
 def load_hapi(settings: Settings, fhir_dir: Path, limit: int | None = None,
               force: bool = False, patients: Collection[str] | None = None) -> set[str]:
     """Returns the bundle file names that failed to load. patients: only these (by patient ID)."""
-    report = load_directory(wiring.hapi_client(settings), fhir_dir, limit=limit, force=force,
-                            patients=patients)
-    return set(report.failed)
+    return set(_load(settings, fhir_dir, limit=limit, force=force, patients=patients).failed)
+
+
+def _load(settings: Settings, fhir_dir: Path, limit: int | None = None, force: bool = False,
+          patients: Collection[str] | None = None) -> LoadReport:
+    return load_directory(wiring.hapi_client(settings), fhir_dir, limit=limit, force=force,
+                          patients=patients)
 
 
 def chunk(settings: Settings, fhir_dir: Path, dataset: str, limit: int | None = None,
@@ -59,14 +68,33 @@ def ingest_dataset(settings: Settings, fhir_dir: Path, dataset: str, limit: int 
     on_load_failed is called right after the load step if any bundle failed (before chunking).
     patients: only these patients (by patient ID), in both HAPI and the chunks.
     """
-    failed = load_hapi(settings, fhir_dir, limit=limit, patients=patients)
-    if failed and on_load_failed:
-        on_load_failed(failed)
-    # Patients that failed to load are left out, so every chunk can be looked up in
-    # HAPI. Run chunk() on its own to chunk everything regardless.
-    chunk(settings, fhir_dir, dataset, limit=limit, exclude=failed, patients=patients)
-    index(settings, dataset, reset=reset)
+    started = time.monotonic()
+    try:
+        report = _load(settings, fhir_dir, limit=limit, patients=patients)
+        failed = set(report.failed)
+        if failed and on_load_failed:
+            on_load_failed(failed)
+        # Patients that failed to load are left out, so every chunk can be looked up in
+        # HAPI. Run chunk() on its own to chunk everything regardless.
+        chunks_path = chunk(settings, fhir_dir, dataset, limit=limit, exclude=failed, patients=patients)
+        embedded = index(settings, dataset, reset=reset)
+    except Exception as error:
+        log_event(logger, logging.ERROR, "ingestion_finished", f"Ingestion of {dataset} failed",
+                  dataset=dataset, outcome="failed", error_type=type(error).__name__,
+                  duration_s=round(time.monotonic() - started, 1))
+        raise
+    # Counts only: the bundle file names hold patient names
+    log_event(logger, logging.WARNING if failed else logging.INFO, "ingestion_finished",
+              f"Ingested {dataset}", dataset=dataset, outcome="partial" if failed else "succeeded",
+              bundles_loaded=len(report.loaded), bundles_skipped=len(report.skipped),
+              bundles_failed=len(failed), chunks_written=_count_lines(chunks_path),
+              chunks_embedded=embedded, duration_s=round(time.monotonic() - started, 1))
     return failed
+
+
+def _count_lines(path: Path) -> int:
+    with path.open("rb") as file:
+        return sum(1 for _ in file)
 
 
 # ---------- read-only checks ----------

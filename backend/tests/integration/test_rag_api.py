@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from uuid import UUID
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -128,6 +128,18 @@ def test_rag_routes_refuse_a_patient_session(path: str) -> None:
     assert response.json() == {"detail": "Admins only."}
 
 
+def test_an_admin_searches_the_patient_in_the_body_not_the_session() -> None:
+    # The admin's session names patient-a; the RAG routes read any patient's index
+    other = observation().model_copy(update={"patient_id": "patient-b", "chunk_id": "chunk-b",
+                                             "evidence_id": "test-ds:v0:chunk-b"})
+    client = client_with_engine(engine_with([observation(), other]))
+
+    response = client.post("/api/v1/rag/search", json={"prompt": "Blood pressure?", "patient_id": "patient-b"})
+
+    assert response.status_code == 200
+    assert [item["patient_id"] for item in response.json()["evidence"]] == ["patient-b"]
+
+
 def test_answered_response_includes_structured_evidence_and_metadata() -> None:
     client = client_with_engine(engine_with([observation()]))
 
@@ -227,12 +239,13 @@ def test_backend_failures_return_sanitized_503(error: Exception) -> None:
     )
 
     assert response.status_code == 503
-    assert response.json() == {"detail": "RAG evidence service is unavailable."}
+    assert response.json()["detail"] == "RAG evidence service is unavailable."
+    assert response.json()["trace_id"] == response.headers["X-Trace-ID"]
     assert "secret-password" not in response.text
     assert "private index internals" not in response.text
 
 
-def test_unexpected_failure_returns_sanitized_500_with_request_id() -> None:
+def test_unexpected_failure_returns_sanitized_500_with_trace_id() -> None:
     client = client_with_engine(FailingEngine(RuntimeError("private failure details")))
 
     response = client.post(
@@ -241,9 +254,10 @@ def test_unexpected_failure_returns_sanitized_500_with_request_id() -> None:
     )
 
     assert response.status_code == 500
-    assert response.json() == {"detail": "RAG request failed."}
+    assert response.json() == {"detail": "RAG request failed.", "error_class": "internal",
+                               "trace_id": response.headers["X-Trace-ID"]}
     assert "private failure details" not in response.text
-    assert UUID(response.headers["X-Request-ID"]).version == 4
+    assert re.fullmatch(r"[0-9a-f]{32}", response.headers["X-Trace-ID"])
 
 
 @pytest.mark.parametrize(

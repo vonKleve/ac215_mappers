@@ -1,11 +1,12 @@
 [project]
 name = "map-evaluation"
 version = "0.1.0"
-description = "Evaluation of MAP: Tier 1 retrieval metrics against gold FHIR IDs"
+description = "Evaluation of MAP: Tier 1 retrieval metrics and Tier 2 answer quality"
 requires-python = ">=3.14"
 # Kept out of backend/ so the services do not carry evaluation-only dependencies.
 # Evaluation talks to the backend over HTTP, like the frontend does.
 dependencies = [
+    "httpx>=0.28",
     "psycopg[binary]>=3.1.0",
     "pydantic>=2.13",
     "wandb>=0.22",

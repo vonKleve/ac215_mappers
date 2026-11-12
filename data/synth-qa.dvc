@@ -1,0 +1,6 @@
+outs:
+- md5: ad7bf5a2a5aadf48a893ea245c9fa3d5.dir
+  size: 13713922
+  nfiles: 10
+  hash: md5
+  path: synth-qa

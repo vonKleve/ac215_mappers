@@ -1,0 +1,25 @@
+# The local viewer for MAP's logs and traces: Grafana, with Tempo (traces), Loki (logs) and
+# Prometheus, in one container. Optional: without this file the app runs the same and exports
+# nothing; its JSON logs are still in `docker logs app-dev`.
+#
+#   docker compose -f compose.yaml -f compose.observability.yaml up -d
+#
+# Grafana: http://localhost:3000 (no login). Explore > Tempo finds a trace by the ID that the API
+# returns in the X-Trace-ID header; Explore > Loki shows the log lines of that trace.
+services:
+  otel-lgtm:
+    image: grafana/otel-lgtm:0.38.1
+    container_name: map-otel-lgtm
+    ports:
+      - "3000:3000"   # Grafana
+      - "4318:4318"   # OTLP over HTTP, for an app run outside Compose
+
+  app:
+    environment:
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_LOGS_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
+    # Spans sent before the viewer is ready are dropped with a warning; the app doesn't wait
+    depends_on:
+      otel-lgtm:
+        condition: service_started

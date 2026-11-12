@@ -229,5 +229,5 @@ __marimo__/
 
 .DS_STORE
 
-# W&B writes its local run files wherever it is run
+# Weights & Biases local run files (evaluation/)
 wandb/

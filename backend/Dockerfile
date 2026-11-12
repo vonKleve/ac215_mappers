@@ -86,4 +86,6 @@ COPY --from=build-app /app/.venv /app/.venv
 
 EXPOSE 8000
 
-CMD ["fastapi", "run", "--entrypoint", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# uvicorn's own access log is off: the app logs each request as JSON, without the health checks
+# (api/observability.py)
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

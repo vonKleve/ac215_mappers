@@ -15,11 +15,20 @@ import psycopg
 
 from domains.retrieval.errors import (
     ConfigurationError,
+    DatabaseConnectionError,
     DatabaseUnavailableError,
     IndexCompatibilityError,
 )
 from domains.retrieval.interfaces import EvidenceStore
 from domains.retrieval.models import EvidenceItem, IndexMetadata
+
+
+def database_error(error: psycopg.Error) -> DatabaseUnavailableError:
+    """The domain error for a psycopg error. psycopg raises OperationalError without an SQLSTATE
+    when it has no connection (refused, timed out, lost); the server's own errors carry one."""
+    if isinstance(error, psycopg.OperationalError) and error.sqlstate is None:
+        return DatabaseConnectionError("The retrieval database cannot be reached.")
+    return DatabaseUnavailableError("The retrieval database is unavailable.")
 
 
 class RetrievedChunkView(Protocol):
@@ -58,7 +67,7 @@ class IngestionEvidenceStore(EvidenceStore):
         try:
             metadata = self._metadata_loader(dataset_id, index_version)
         except psycopg.Error as error:
-            raise DatabaseUnavailableError("The retrieval database is unavailable.") from error
+            raise database_error(error) from error
         if (metadata.dataset_id, metadata.index_version) != (dataset_id, index_version):
             raise IndexCompatibilityError("Index metadata does not match the requested scope.")
         return metadata
@@ -89,7 +98,7 @@ class IngestionEvidenceStore(EvidenceStore):
                 k=top_k, dataset=dataset_id,
             )
         except psycopg.Error as error:
-            raise DatabaseUnavailableError("The retrieval database is unavailable.") from error
+            raise database_error(error) from error
 
         evidence: list[EvidenceItem] = []
         for row in rows:

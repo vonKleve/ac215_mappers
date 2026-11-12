@@ -41,10 +41,14 @@ def call_api(method: str, path: str, **kwargs) -> requests.Response:
 
 
 def error_detail(response: requests.Response) -> str:
-    """The backend's error message, when it sent one as JSON."""
-    if response.headers.get("content-type", "").startswith("application/json"):
-        return str(response.json().get("detail", ""))
-    return ""
+    """The backend's error message, when it sent one as JSON, with the trace ID that finds the
+    request in the logs and traces."""
+    if not response.headers.get("content-type", "").startswith("application/json"):
+        return ""
+    body = response.json()
+    detail = str(body.get("detail", ""))
+    trace_id = body.get("trace_id") or response.headers.get("X-Trace-ID")
+    return f"{detail} (trace ID {trace_id})" if trace_id else detail
 
 
 @st.cache_data(ttl=60)

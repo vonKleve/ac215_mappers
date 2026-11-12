@@ -2,7 +2,7 @@
 
 This document shows how MAP works today. It describes the code on `master` at commit
 `7b0cfb9`, not the target design. The data itself is described in [`DATA.md`](DATA.md), and the
-Google Cloud deployment in [`CLOUD.md`](CLOUD.md).
+Google Cloud deployment in [`milestone-3/cloud-deployment.md`](milestone-3/cloud-deployment.md).
 
 There are three diagrams:
 
