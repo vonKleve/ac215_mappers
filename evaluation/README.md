@@ -7,6 +7,9 @@ so they don't carry evaluation-only dependencies. The method is in the team doc
 **Tier 1** checks the record search: for each question, which of the top K chunks hold the
 gold FHIR IDs. Code only, no LLM.
 
+**Tier 2** checks MAP's answers from `/me/ask`: citations and facts in code, groundedness,
+relevance and advice with an LLM judge. Results: [docs/milestone-3/evaluation-tier2.md](../docs/milestone-3/evaluation-tier2.md).
+
 ## Layout
 
 ```text
@@ -17,8 +20,15 @@ evaluation/
 │   ├── client.py     # POST /api/v1/rag/search over HTTP
 │   ├── runner.py     # score each question, found and delivered; summarize
 │   ├── cli.py        # run a question file against a running backend
-│   └── tracking.py   # log a run to Weights & Biases
-├── datasets/         # the Tier 1 question set (tier1.v2.jsonl) and the script that builds it
+│   ├── tracking.py   # log a run to Weights & Biases
+│   ├── tier2.py      # Tier 2: ask /me/ask, score citations, facts and behavior, log to W&B
+│   ├── citations.py  # Tier 2: citation validity and gold recall
+│   ├── facts.py      # Tier 2: expected values, dates and list items in the answer
+│   ├── judge.py      # Tier 2: LLM judge for groundedness, relevance and advice
+│   └── labels.py     # Tier 2: hand-label sheet, and agreement with the judge
+├── datasets/         # question sets: Tier 1 (tier1.v2.jsonl), EV-1 for Tier 2 (ev-1.jsonl), and their builders
+├── labels/           # the 20 hand labels that check the judge
+├── results/          # saved Tier 2 runs
 ├── smoke/            # 5 hand-picked questions for one demo patient, not the EV-1 dataset
 └── tests/
 ```
@@ -96,6 +106,35 @@ uv run python -m map_evaluation.cli questions.jsonl --k 5 8 12 --wandb --wandb-e
   `dataset` (the run's input) and the results JSON.
 - `--wandb-project` defaults to `$WANDB_PROJECT` or `map-eval`; `--wandb-entity` to `$WANDB_ENTITY`.
 - Without network, set `WANDB_MODE=offline` and upload later with `wandb sync`.
+
+## Tier 2 (answer quality)
+
+EV-1 (`datasets/ev-1.jsonl`) holds 50 questions for the 5 demo patients. Each one has
+`expected_behavior` (answer / not_in_record / decline) and `expected_facts`, on top of the Tier 1
+fields. Rebuild it with `DATABASE_URL=... uv run --project backend python evaluation/datasets/build_ev1.py`.
+
+With the demo stack up (`docker compose --profile seed up -d`), from the repo root:
+
+```bash
+# 1. Ask each dev question 3 times as the patient, and score the answers in code
+uv run --env-file ../secrets/secrets.env --project evaluation python -m map_evaluation.tier2 \
+    evaluation/datasets/ev-1.jsonl --out tier2.json
+
+# 2. Judge the saved answers (GEMINI_API_KEY) and log the run to W&B (WANDB_API_KEY)
+DATABASE_URL=postgresql://postgres:mysecretpassword@localhost:5433/ehr_db \
+uv run --env-file ../secrets/secrets.env --project evaluation python -m map_evaluation.judge \
+    tier2.json --out tier2-judged.json --wandb --name "T2-A dev"
+
+# 3. Compare the hand labels with the judge (they label the answers of this saved run)
+uv run --project evaluation python -m map_evaluation.labels agree \
+    evaluation/results/t2a-dev-judged.json evaluation/labels/labels.csv
+```
+
+- `--split test` is for the final run only. `--rescore tier2.json` scores saved answers again
+  after a check changes, without asking MAP.
+- For Cloud Run, add `--base-url <service URL>` and `EVAL_ID_TOKEN=$(gcloud auth print-identity-token)`.
+- The judge reads the cited records' chunks from Postgres and their FHIR fields from
+  `data/raw/synthea-boston-v2/fhir`.
 
 ## Run the tests
 
