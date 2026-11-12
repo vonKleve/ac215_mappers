@@ -24,7 +24,7 @@ DOCUMENTED: dict[tuple[str, str], tuple[set[str] | None, set[str] | None]] = {
     ("POST", "/api/v1/auth/login"): ({"role", "patient_id"}, {"token", "expires_at", "role", "patient_id", "label"}),
     ("GET", "/api/v1/me/records"): (None, {"types"}),
     ("GET", "/api/v1/me/records/{resource_type}"): (None, {"resource_type", "offset", "records", "next_offset"}),
-    ("POST", "/api/v1/me/ask"): ({"messages"}, {"response"}),
+    ("POST", "/api/v1/me/ask"): ({"messages"}, {"response", "tool_calls"}),
     ("POST", "/api/v1/rag/query"): ({"prompt", "patient_id", "top_k"},
                                     {"status", "answer", "evidence", "warnings", "query_metadata"}),
     ("POST", "/api/v1/rag/search"): ({"prompt", "patient_id", "top_k"},

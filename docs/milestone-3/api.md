@@ -15,7 +15,7 @@ The token, not the request, decides which patient a call is about.
 | `POST /api/v1/auth/login` | none | `{role, patient_id}` → `{token, expires_at, role, patient_id, label}` |
 | `GET /api/v1/me/records` | any | → `{types}`: the record types one can browse |
 | `GET /api/v1/me/records/{type}?offset=0` | any | → `{resource_type, offset, records: [{id, date, text}], next_offset}` |
-| `POST /api/v1/me/ask` | any | `{messages: [{role, content}]}` → `{response}` |
+| `POST /api/v1/me/ask` | any | `{messages: [{role, content}]}` → `{response}`; an admin also gets `tool_calls` |
 | `POST /api/v1/rag/query` | admin | Top K related documents: `{prompt, patient_id, top_k}` → `{status, answer, evidence, warnings, query_metadata}` |
 | `POST /api/v1/rag/search` | admin | the same body → `{evidence, delivered_chunk_ids, context_char_budget, query_metadata, warnings}` |
 
@@ -72,6 +72,9 @@ is the question, and the others are the history:
 ```
 - **Citations such as `[Observation/obs-1]` are record IDs.** They match `records[].id` in
   `/me/records/{type}`.
+- **An admin session also gets `tool_calls`:** every tool the agent called for this answer, as
+  `[{tool, args, output}]`, with the tool's full output. `evaluation/` uses it to see what the
+  answer was written from. A patient's response has no such field.
 
 ## Responses and errors
 

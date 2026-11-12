@@ -147,6 +147,17 @@ def test_ask_searches_only_the_token_patient(calls: Calls, role: str) -> None:
     assert "found nothing" in response.json()["response"]
 
 
+def test_only_an_admin_gets_the_tool_calls(calls: Calls) -> None:
+    body = {"messages": [{"role": "user", "content": "What are my conditions?"}]}
+    patient = signed_in("patient").post("/api/v1/me/ask", json=body).json()
+    admin = signed_in("admin").post("/api/v1/me/ask", json=body).json()
+
+    assert set(patient) == {"response"}
+    assert [call["tool"] for call in admin["tool_calls"]] == ["search_patient_records"]
+    assert "question" in admin["tool_calls"][0]["args"]
+    assert "found nothing" in admin["tool_calls"][0]["output"]
+
+
 def test_ask_refuses_a_patient_id_in_the_body(calls: Calls) -> None:
     response = signed_in(patient_id="patient-b").post("/api/v1/me/ask", json={
         "patient_id": "patient-a", "messages": [{"role": "user", "content": "What are my conditions?"}]})

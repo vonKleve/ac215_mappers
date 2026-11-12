@@ -9,7 +9,8 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field
-from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart, UserPromptPart
+from pydantic_ai import (Agent, ModelMessage, ModelRequest, ModelResponse, TextPart, ToolCallPart,
+                         ToolReturnPart, UserPromptPart)
 
 from agent.map_agent import USAGE_LIMITS, PatientContext, failure_class
 from api.dependencies import get_conversational_agent, get_record_retriever, get_session
@@ -50,8 +51,27 @@ class AskRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1)
 
 
+# One tool call the agent made while answering, and what the tool returned to it
+class ToolCall(BaseModel):
+    tool: str
+    args: dict
+    output: str
+
+
 class AskResponse(BaseModel):
     response: str
+    # Admin sessions only, for evaluation: the tool calls the answer was written from
+    tool_calls: list[ToolCall] | None = None
+
+
+# The tool calls of one agent run, each paired with its result by tool_call_id, in call order
+def tool_calls(messages: list[ModelMessage]) -> list[ToolCall]:
+    calls = {part.tool_call_id: part for message in messages for part in message.parts
+             if isinstance(part, ToolCallPart)}
+    return [ToolCall(tool=part.tool_name, args=calls[part.tool_call_id].args_as_dict(),
+                     output=part.model_response_str())
+            for message in messages for part in message.parts
+            if isinstance(part, ToolReturnPart) and part.tool_call_id in calls]
 
 
 @router.get("/records", response_model=RecordTypes, dependencies=[Depends(get_session)])
@@ -82,7 +102,8 @@ def record_page(
     )
 
 
-@router.post("/ask", response_model=AskResponse)
+# exclude_none: a patient's response has no tool_calls field at all
+@router.post("/ask", response_model=AskResponse, response_model_exclude_none=True)
 async def ask(
     payload: AskRequest,
     session: Session = Depends(get_session),
@@ -118,4 +139,7 @@ async def ask(
     except Exception as error:
         # The user gets a safe message and the trace ID; the log gets the details
         raise RequestFailure(failure_class(error)) from error
+    # Patients get only the answer; an admin also gets the tool calls behind it
+    if session.role == "admin":
+        return AskResponse(response=result.output, tool_calls=tool_calls(result.new_messages()))
     return AskResponse(response=result.output)
