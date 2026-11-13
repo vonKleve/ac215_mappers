@@ -6,7 +6,7 @@ import pytest
 
 from ingestion.chunker import build_chunks
 from ingestion.fhir_loader import (UnknownPatientsError, load_directory, ordered_files,
-                                   to_upsert_transaction)
+                                   shared_references, to_upsert_transaction)
 from ingestion.ports import FhirClient
 
 ANN = "aaaaaaaa-1111-2222-3333-444444444444"
@@ -119,3 +119,51 @@ def test_loading_keeps_synthea_ids_and_leaves_out_billing() -> None:
         {"method": "PUT", "url": f"Patient/{ANN}"},
         {"method": "PUT", "url": f"Observation/obs-{ANN[:8]}"},
     ]
+
+
+NPI = "http://hl7.org/fhir/sid/us-npi"
+
+
+def practitioners(*ids_and_npis: tuple[str, str]) -> dict:
+    return {"resourceType": "Bundle", "type": "batch", "entry": [
+        {"request": {"method": "POST", "url": "Practitioner"},
+         "resource": {"resourceType": "Practitioner", "id": pid, "identifier": [{"system": NPI, "value": npi}]}}
+        for pid, npi in ids_and_npis]}
+
+
+def seen_by(bundle: dict, npi: str) -> dict:
+    """The bundle's Observation, with a performer referenced by NPI, as Synthea writes it."""
+    bundle["entry"][1]["resource"]["performer"] = [{"reference": f"Practitioner?identifier={NPI}|{npi}"}]
+    bundle["entry"][1]["resource"]["subject"] = {"reference": f"urn:uuid:{bundle['entry'][0]['resource']['id']}"}
+    return bundle
+
+
+def test_references_by_identifier_point_at_the_folders_own_records() -> None:
+    # Another Synthea run gave the same NPI to a different practitioner; this folder's is doc-1
+    references = shared_references([practitioners(("doc-1", "9999999995"))])
+    bundle = seen_by(patient_bundle(ANN, "Ann"), "9999999995")
+
+    observation = to_upsert_transaction(bundle, references)["entry"][1]["resource"]
+
+    assert observation["performer"] == [{"reference": "Practitioner/doc-1"}]
+    assert observation["subject"] == {"reference": f"urn:uuid:{ANN}"}    # other references unchanged
+    assert bundle["entry"][1]["resource"]["performer"][0]["reference"].startswith("Practitioner?")  # input untouched
+
+
+def test_an_identifier_two_records_share_is_left_to_the_server() -> None:
+    assert shared_references([practitioners(("doc-1", "1"), ("doc-2", "1"))]) == {}
+
+
+def test_the_loader_points_patient_bundles_at_the_folders_shared_records(tmp_path: Path) -> None:
+    folder = tmp_path / "fhir"
+    folder.mkdir()
+    (folder / "practitionerInformation.json").write_text(json.dumps(practitioners(("doc-1", "42"))),
+                                                         encoding="utf-8")
+    (folder / f"{ANN}.json").write_text(json.dumps(seen_by(patient_bundle(ANN, "Ann"), "42")), encoding="utf-8")
+    client = RecordingFhirClient()
+
+    load_directory(client, folder)
+
+    shared_tx, patient_tx = client.transactions
+    assert patient_tx["entry"][1]["resource"]["performer"] == [{"reference": "Practitioner/doc-1"}]
+    assert shared_tx["entry"][0]["request"] == {"method": "PUT", "url": "Practitioner/doc-1"}
