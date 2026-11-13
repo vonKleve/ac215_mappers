@@ -2,7 +2,7 @@
 import pulumi
 import pulumi_gcp as gcp
 
-from config import hapi_machine_type, zone
+from config import hapi_machine_type, paused, zone
 from database import database
 from images import hapi_image, hapi_image_name
 from network import HAPI_TAG, subnet
@@ -67,6 +67,9 @@ hapi_vm = gcp.compute.Instance(
         "db-password-secret": hapi_db_password.id,
     },
     allow_stopping_for_update=True,   # lets Pulumi stop the VM to change its machine type
+    # Stopped, only the disk bills. The VM depends on Cloud SQL (db-ip), so on resume Pulumi starts
+    # Cloud SQL first, and HAPI finds its database when the startup script runs
+    desired_status="TERMINATED" if paused else "RUNNING",
     # cos-stable is an image family: a newer image must not make Pulumi rebuild the VM
     opts=pulumi.ResourceOptions(ignore_changes=["bootDisk"], depends_on=[hapi_image]),
 )

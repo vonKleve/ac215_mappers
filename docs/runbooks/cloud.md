@@ -1,6 +1,6 @@
 # Run MAP on Google Cloud
 
-This runbook deploys MAP into a Google Cloud project with one `pulumi up`, loads the demo patients, and checks that `app` answers. Replace `PROJECT` and `REGION` with your values, for example `my-map` and `us-east1`. Pausing, tearing down and redeploying are not covered yet.
+This runbook deploys MAP into a Google Cloud project with one `pulumi up`, loads the demo patients, and checks that `app` answers. Replace `PROJECT` and `REGION` with your values, for example `my-map` and `us-east1`. The last sections redeploy, pause and tear down the stack.
 
 ## Prerequisites
 
@@ -75,7 +75,7 @@ Start a local proxy that adds your identity token to each call, and keep it runn
 gcloud run services proxy app --region REGION --port 8090
 ```
 
-In a second terminal, log in as a demo patient and ask one question. The answer can take a few minutes. [api.md](../milestone-3/api.md#examples-with-curl) has more calls, which work through the same proxy.
+In a second terminal, log in as a demo patient and ask one question. The answer can take a few minutes. [api.md](api.md) has more calls, which work through the same proxy.
 
 ```bash
 API=http://localhost:8090
@@ -95,6 +95,32 @@ The frontend isn't deployed to the cloud. To use it with the deployed `app`, run
 API_BASE_URL=http://localhost:8090/api/v1 uv run --package map-frontend streamlit run frontend/src/app.py
 ```
 
+## Redeploy
+
+After a code or settings change, run `pulumi up` from `infra/` again. It deploys your working tree, so commit first: then the deployed revision matches a commit. The loaded data stays; load it again (step 5) only after a teardown.
+
+## Pause and resume
+
+Pausing stops the HAPI VM and Cloud SQL, so only storage bills: their disks, the buckets and the images. `app` stays deployed, and answers with a 503 until you resume. Resuming starts Cloud SQL first, then the VM. HAPI answers a few minutes later. Docker must run, because every `pulumi up` also checks the images.
+
+```bash
+pulumi config set paused true && pulumi up    # pause
+pulumi config set paused false && pulumi up   # resume
+```
+
+## Tear down
+
+Teardown deletes everything `pulumi up` created, including the database and the uploaded bundles. It keeps the project, the state bucket, the KMS key and the enabled APIs, so steps 3 to 5 redeploy into the same project. If the stack is paused, resume it first. Each command is safe to rerun. If `pulumi destroy` stops partway, run it again.
+
+```bash
+pulumi config set protect false
+pulumi up                        # turns off Cloud SQL's deletion protection, lets destroy empty the buckets
+pulumi destroy
+pulumi config set protect true   # the next deploy is protected again
+```
+
+To remove everything, Pulumi's state included, delete the project instead: `gcloud projects delete PROJECT`.
+
 ## Where to look
 
 - **Logs:** Logs Explorer, with `resource.type="cloud_run_revision" resource.labels.service_name="app"` for `app`, or `resource.type="cloud_run_job"` for `ingestion`.
@@ -108,4 +134,6 @@ API_BASE_URL=http://localhost:8090/api/v1 uv run --package map-frontend streamli
 | The image build fails with `no space left on device` | Free Docker's disk, or give its VM a larger disk. |
 | `curl` gets a 403 | Your account can't call `app`. Add it to `appInvokers` (step 4). |
 | `/api/v1/auth/patients` is empty, or a question finds no records | The data isn't loaded yet (step 5). |
+| Calls fail with 503 and `hapi_unavailable` or `postgres_unavailable` | The stack is paused, or still starting after a resume. Resume it, or wait a few minutes. |
+| `pulumi destroy` fails on the `map-vpc-*` network or `map-psa-range-*`, because a peering still uses it | Pulumi leaves Cloud SQL's peering in place (`deletion_policy="ABANDON"` in `infra/src/network.py`). Delete it, then run `pulumi destroy` again: `gcloud compute networks peerings delete servicenetworking-googleapis-com --network NETWORK`, where `NETWORK` is the `map-vpc-*` network. |
 | A question fails with `model_error`, and the log shows HTTP 403 or 404 from Vertex AI | A new IAM grant can take a few minutes to apply, so retry first. Otherwise `map-app` lacks `roles/aiplatform.user`, or the model isn't served at `GOOGLE_CLOUD_LOCATION` in `infra/env/app.yaml`. `gemini-3.1-flash-lite` needs `global`. |

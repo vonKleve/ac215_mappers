@@ -4,20 +4,22 @@ import pulumi
 import pulumi_gcp as gcp
 import pulumi_random as random
 
-from config import region
+from config import paused, protect, region
 from network import network, psa
 
 database = gcp.sql.DatabaseInstance(
     "map-db",
     database_version="POSTGRES_18",
     region=region,
-    deletion_protection=True, # pulumi no-delete
+    deletion_protection=protect, # pulumi no-delete
     settings=gcp.sql.DatabaseInstanceSettingsArgs(
         edition="ENTERPRISE", # GCP 'particularity', default is ENTERPRISE PLUS, which cannot run on small compute
         tier="db-g1-small",
+        # NEVER stops the instance; its disk still bills
+        activation_policy="NEVER" if paused else "ALWAYS",
         disk_type="PD_SSD",
         disk_size=10,
-        deletion_protection_enabled=True, # GCP no-delete
+        deletion_protection_enabled=protect, # GCP no-delete
         backup_configuration=gcp.sql.DatabaseInstanceSettingsBackupConfigurationArgs(enabled=True),
         ip_configuration=gcp.sql.DatabaseInstanceSettingsIpConfigurationArgs(
             ipv4_enabled=False, private_network=network.id
