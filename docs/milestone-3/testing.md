@@ -20,8 +20,10 @@ flowchart LR
 |---|---|---|---|---|
 | Unit | `backend/tests/unit`, `evaluation/tests` | 199 | one module | what it calls |
 | Integration | `backend/tests/integration` | 97 | routes, sessions, agent, tools, RAG engine, adapters | Postgres, HAPI, Gemini, embedding model |
+| Infra | `infra/tests` | 5 | the whole Pulumi program: the pause and teardown settings | every Google Cloud call (Pulumi mocks) |
 
-Both kinds run on every `uv run pytest`, in about a second, without a network.
+Both kinds run on every `uv run pytest`, in about a second, without a network. The infra tests
+run separately, from `infra/`, because the Pulumi program is its own uv project.
 
 ## Unit tests
 
@@ -61,4 +63,5 @@ process:
 uv run pytest                                  # unit and integration tests
 uv run pytest backend/tests/integration        # one kind only
 (cd backend && uv run lint-imports)            # the layer rules alone
+(cd infra && uv run pytest)                    # the Pulumi program, with mocked cloud calls
 ```

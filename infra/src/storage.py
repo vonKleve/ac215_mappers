@@ -3,7 +3,7 @@ import pulumi
 import pulumi_gcp as gcp
 
 from apis import after_apis
-from config import project, region
+from config import project, protect, region
 
 image_registry = gcp.artifactregistry.Repository(
     "map-registry",
@@ -19,7 +19,8 @@ def get_create_bucket(suffix: str) -> gcp.storage.Bucket:
     return gcp.storage.Bucket(
         suffix, name=f"{project}-{suffix}", location=region.upper(),
         uniform_bucket_level_access=True, # access decided by IAM on bucket lvl
-        public_access_prevention="enforced" # no public access
+        public_access_prevention="enforced", # no public access
+        force_destroy=not protect # destroy deletes the files too, only in a teardown
     )
 
 data_bucket = get_create_bucket("data-bundles")
