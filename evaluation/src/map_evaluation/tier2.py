@@ -25,6 +25,8 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
+
 from map_evaluation.citations import record_ids, score_citations
 from map_evaluation.client import SearchClient
 from map_evaluation.facts import says_not_found, score_facts
@@ -250,7 +252,12 @@ def main(argv: list[str] | None = None) -> None:
         results = rescore(saved["results"], questions, args.fhir_dir)
     else:
         id_token = os.environ.get("EVAL_ID_TOKEN")
-        backend = backend_index(SearchClient(args.base_url, id_token=id_token), questions[0])
+        try:
+            backend = backend_index(SearchClient(args.base_url, id_token=id_token), questions[0])
+        except httpx.HTTPStatusError as error:
+            parser.error(f"{error.request.url.path} returned {error.response.status_code}. Is patient "
+                         f"{questions[0]['patient_id']} loaded into HAPI, and does the app's RAG_DATASET_ID "
+                         "name the dataset you indexed?")
         print(f"backend answers from dataset {backend['dataset']} with {backend['embedder']}")
         config = {"system": "T2-A: MAP agent via /me/ask", "base_url": args.base_url, **backend,
                   "questions_file": f"{args.questions.parent.name}/{args.questions.name}",
