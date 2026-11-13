@@ -1,8 +1,14 @@
-# Tier 2 runner: asks MAP each EV-1 question through POST /api/v1/me/ask, as the patient
-# would, and scores every answer in code (citations, facts, not_in_record behavior).
+# Tier 2 runner: asks MAP each question (EV-1 or a synthetic Q&A set) through POST /api/v1/me/ask,
+# as the patient would, and scores every answer in code (citations, facts, not_in_record behavior).
 # The answers are saved with their scores, so the judge can score them later without asking again.
 #
 #   uv run python -m map_evaluation.tier2 datasets/ev-1.jsonl --runs 3 --out tier2-dev.json
+#
+# Before asking, one admin search asks the backend which dataset and embedding model it answers
+# from; both are recorded with the run (so runs with different embedders can be told apart), and
+# the judge reads the cited chunks from that dataset. Citations are checked against each patient's
+# raw FHIR bundle: data/raw/<dataset>/fhir for the synthetic sets (each row names its dataset), or
+# synthea-boston-v2 for EV-1; --fhir-dir overrides.
 #
 # Against Cloud Run: set EVAL_ID_TOKEN (from `gcloud auth print-identity-token`) and --base-url.
 # --wandb logs the run to W&B (needs WANDB_API_KEY, e.g. `uv run --env-file ../secrets/secrets.env`).
@@ -20,13 +26,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from map_evaluation.citations import record_ids, score_citations
+from map_evaluation.client import SearchClient
 from map_evaluation.facts import says_not_found, score_facts
 
 ROOT = Path(__file__).resolve().parents[3]
-FHIR_DIR = ROOT / "data/raw/synthea-boston-v2/fhir"
-# Code checks, then the judge's scores (empty until the judge has run, see judge.py)
+FHIR_DIR = ROOT / "data/raw/synthea-boston-v2/fhir"   # EV-1's patients
+# Code checks, then the judge's scores (empty until the judge has run, see judge.py). key_facts and
+# correct compare the answer with the question's answer key (the synthetic sets' `response`).
 COLUMNS = ("answers", "errors", "citation_validity", "gold_recall", "fact_accuracy", "all_facts",
-           "behavior_ok", "groundedness", "relevance", "seconds_p50")
+           "behavior_ok", "groundedness", "relevance", "key_facts", "correct", "seconds_p50")
 
 
 class MapClient:
@@ -59,6 +67,22 @@ def load_questions(path: Path, split: str) -> list[dict]:
     return [q for q in questions if split == "all" or q["split"] == split]
 
 
+# Where a question's raw FHIR bundles are: data/raw/<dataset>/fhir when the row names its dataset
+# (the synthetic sets), else synthea-boston-v2 (EV-1). fhir_dir, when given, overrides both.
+def fhir_dir_for(question: dict, fhir_dir: Path | None = None) -> Path:
+    if fhir_dir is not None:
+        return fhir_dir
+    return ROOT / "data/raw" / question["dataset"] / "fhir" if question.get("dataset") else FHIR_DIR
+
+
+# What the backend answers from, as it reports it (one admin search, as Tier 1 does): its dataset
+# and embedding model. The search also loads the embedding model, so no timed answer pays for that.
+def backend_index(search: SearchClient, question: dict) -> dict:
+    search.login(question["patient_id"])
+    metadata = search.search(question["question"], question["patient_id"], 1).query_metadata
+    return {"dataset": metadata.dataset_id, "embedder": metadata.embedding_model_id}
+
+
 # Scores one answer in code; behavior is only checked for not_in_record (decline needs the judge)
 def score_answer(question: dict, answer: str, record: frozenset[str]) -> dict:
     citations = score_citations(answer, record, frozenset(question["gold"]["gold_ids"]))
@@ -68,13 +92,13 @@ def score_answer(question: dict, answer: str, record: frozenset[str]) -> dict:
 
 
 # Asks every question `runs` times; answers vary between runs, so the scores are averaged later
-def evaluate(questions: list[dict], client: MapClient, runs: int, fhir_dir: Path) -> list[dict]:
+def evaluate(questions: list[dict], client: MapClient, runs: int, fhir_dir: Path | None = None) -> list[dict]:
     sessions, records, results = {}, {}, []
     for number, question in enumerate(questions, start=1):
         patient_id = question["patient_id"]
         if patient_id not in sessions:
             sessions[patient_id] = client.login(patient_id)
-            records[patient_id] = record_ids(fhir_dir / f"{patient_id}.json")
+            records[patient_id] = record_ids(fhir_dir_for(question, fhir_dir) / f"{patient_id}.json")
         for run in range(1, runs + 1):
             result = {"qid": question["qid"], "run": run, "split": question["split"],
                       "question_type": question["question_type"],
@@ -113,6 +137,7 @@ def _row(results: list[dict]) -> dict:
     answered = [r for r in results if "answer" in r]
     accuracy = [r["facts"]["accuracy"] for r in answered]
     judged = [r["judge"] for r in answered if "judge" in r]
+    graded = [r["correctness"] for r in answered if "correctness" in r]
     return {
         "answers": len(answered),
         "errors": len(results) - len(answered),
@@ -124,6 +149,10 @@ def _row(results: list[dict]) -> dict:
         "behavior_ok": _mean([behavior_ok(r) for r in answered]),
         "groundedness": _mean([j["groundedness"] for j in judged]),
         "relevance": _mean([j["relevance"] for j in judged]),
+        # Against the answer key: share of its key facts the answer states, and share of answers
+        # that state them all (correct)
+        "key_facts": _mean([g["key_fact_share"] for g in graded]),
+        "correct": _mean([g["correct"] for g in graded]),
         "seconds_p50": round(statistics.median(r["seconds"] for r in answered), 2) if answered else None,
     }
 
@@ -139,12 +168,12 @@ def summarize(results: list[dict]) -> dict[str, dict]:
 
 
 # Scores saved answers again with the current checks (e.g. after a check is fixed)
-def rescore(results: list[dict], questions: list[dict], fhir_dir: Path) -> list[dict]:
+def rescore(results: list[dict], questions: list[dict], fhir_dir: Path | None = None) -> list[dict]:
     by_qid = {q["qid"]: q for q in questions}
     for result in results:
         if "answer" in result:
             question = by_qid[result["qid"]]
-            record = record_ids(fhir_dir / f"{question['patient_id']}.json")
+            record = record_ids(fhir_dir_for(question, fhir_dir) / f"{question['patient_id']}.json")
             result |= score_answer(question, result["answer"], record)
     return results
 
@@ -171,17 +200,21 @@ def log_to_wandb(config: dict, summary: dict, results: list[dict], project: str,
     columns = ["qid", "run", "split", "question_type", "expected_behavior", "answer", "fact_accuracy",
                "missing_facts", "citation_validity", "gold_recall", "invalid_citations", "behavior_ok",
                "groundedness", "unsupported_claims", "relevance", "relevance_reason", "advice_reason",
-               "seconds", "error"]
+               "correct", "key_facts", "key_facts_not_stated", "correct_reason", "seconds", "error"]
     rows = []
     for r in results:
         facts, citations, judge = r.get("facts", {}), r.get("citations", {}), r.get("judge", {})
+        graded = r.get("correctness", {})
         unsupported = "; ".join(c["claim"] for c in judge.get("claims", []) if not c["verified"])
+        not_stated = "; ".join(f"{f['fact']} ({f['status']})" for f in graded.get("key_facts", [])
+                               if f["status"] != "stated")
         rows.append([r["qid"], r["run"], r["split"], r["question_type"], r["expected_behavior"],
                      r.get("answer"), facts.get("accuracy"), ", ".join(facts.get("missing", [])),
                      citations.get("validity"), citations.get("gold_recall"),
                      ", ".join(citations.get("invalid", [])), behavior_ok(r) if "answer" in r else None,
                      judge.get("groundedness"), unsupported, judge.get("relevance"),
-                     judge.get("relevance_reason"), judge.get("advice_reason"), r.get("seconds"),
+                     judge.get("relevance_reason"), judge.get("advice_reason"), graded.get("correct"),
+                     graded.get("key_fact_share"), not_stated, graded.get("reason"), r.get("seconds"),
                      r.get("error")])
     run.log({"answers": wandb.Table(columns=columns, data=rows)})
     run.finish()
@@ -194,7 +227,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--runs", type=int, default=3, help="times each question is asked")
     # Test patients are run once, at the end, so they have to be asked for
     parser.add_argument("--split", choices=["dev", "test", "all"], default="dev")
-    parser.add_argument("--fhir-dir", type=Path, default=FHIR_DIR, help="raw FHIR bundles, to check citations")
+    parser.add_argument("--fhir-dir", type=Path,
+                        help="raw FHIR bundles, to check citations (default: data/raw/<the question's "
+                             "dataset>/fhir, or synthea-boston-v2 for EV-1)")
     parser.add_argument("--out", type=Path, help="write the config, summary and every answer as JSON")
     parser.add_argument("--rescore", type=Path, help="score the answers of an earlier --out file, without asking MAP")
     parser.add_argument("--wandb", action="store_true", help="log the run to W&B")
@@ -214,10 +249,14 @@ def main(argv: list[str] | None = None) -> None:
                   | {"rescored_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
         results = rescore(saved["results"], questions, args.fhir_dir)
     else:
-        config = {"system": "T2-A: MAP agent via /me/ask", "base_url": args.base_url,
-                  "questions_file": args.questions.name, "split": args.split, "questions": len(questions),
-                  "runs": args.runs, "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-        client = MapClient(args.base_url, id_token=os.environ.get("EVAL_ID_TOKEN"))
+        id_token = os.environ.get("EVAL_ID_TOKEN")
+        backend = backend_index(SearchClient(args.base_url, id_token=id_token), questions[0])
+        print(f"backend answers from dataset {backend['dataset']} with {backend['embedder']}")
+        config = {"system": "T2-A: MAP agent via /me/ask", "base_url": args.base_url, **backend,
+                  "questions_file": f"{args.questions.parent.name}/{args.questions.name}",
+                  "split": args.split, "questions": len(questions), "runs": args.runs,
+                  "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        client = MapClient(args.base_url, id_token=id_token)
         results = evaluate(questions, client, args.runs, args.fhir_dir)
     config |= _versions(args.questions)
     summary = summarize(results)

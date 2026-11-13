@@ -1,5 +1,5 @@
 # The judge's verdicts turned into scores, on verdicts written by hand (no Gemini calls).
-from map_evaluation.judge import evidence_for, score_verdict
+from map_evaluation.judge import evidence_for, score_correctness, score_verdict, without_citations
 from map_evaluation.tier2 import behavior_ok, summarize
 
 EVIDENCE = {"Observation/obs-1": "Laboratory on 2026-06-02: Hemoglobin A1c/Hemoglobin.total in Blood = 6.15 %"}
@@ -81,3 +81,36 @@ def test_summary_includes_judge_scores():
               "citations": {"validity": 1.0, "gold_recall": 1.0}, "facts": {"accuracy": 1.0}, "judge": judge}
     row = summarize([result])["all"]
     assert row["groundedness"] == 1.0 and row["relevance"] == 1.0
+
+
+def key_facts(*statuses):
+    return {"key_facts": [{"fact": f"fact {n}", "status": s} for n, s in enumerate(statuses)], "reason": "r"}
+
+
+def test_correct_only_when_every_key_fact_is_stated():
+    assert score_correctness(key_facts("stated", "stated"), "model")["correct"] is True
+    scores = score_correctness(key_facts("stated", "missing", "stated", "contradicted"), "model")
+    assert scores["correct"] is False
+    assert scores["key_fact_share"] == 0.5
+
+
+def test_no_key_facts_means_not_graded():
+    scores = score_correctness(key_facts(), "model")
+    assert scores["correct"] is None and scores["key_fact_share"] is None
+
+
+def test_correctness_judge_sees_no_citations():
+    text = ("Your last reading was 104/67 mmHg [Observation/001b-c22c], taken June 13, 2026 "
+            "[Observation/a-1, Encounter/e.2]. Normal is [roughly] below 120.")
+    assert without_citations(text) == ("Your last reading was 104/67 mmHg, taken June 13, 2026. "
+                                       "Normal is [roughly] below 120.")
+
+
+def test_summary_includes_correctness():
+    result = {"qid": "q", "run": 1, "split": "test", "question_type": "current_medicines",
+              "expected_behavior": "answer", "answer": "a", "seconds": 1.0, "behavior_ok": None,
+              "citations": {"validity": 1.0, "gold_recall": 1.0}, "facts": {"accuracy": None},
+              "correctness": score_correctness(key_facts("stated", "missing"), "model")}
+    row = summarize([result])["all"]
+    assert row["correct"] == 0.0 and row["key_facts"] == 0.5
+    assert row["groundedness"] is None    # not judged on groundedness

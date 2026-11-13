@@ -2,7 +2,10 @@
 import json
 import urllib.error
 
-from map_evaluation.tier2 import evaluate, rescore, summarize
+import httpx
+
+from map_evaluation.client import SearchClient
+from map_evaluation.tier2 import FHIR_DIR, ROOT, backend_index, evaluate, fhir_dir_for, rescore, summarize
 
 PATIENT = "patient-1"
 QUESTIONS = [
@@ -73,3 +76,23 @@ def test_a_failed_call_is_kept_and_the_run_goes_on(tmp_path):
     results = evaluate(QUESTIONS, FakeClient(fail_first=True), runs=1, fhir_dir=tmp_path)
     assert "error" in results[0] and "answer" in results[1]
     assert summarize(results)["all"]["errors"] == 1
+
+
+def test_fhir_dir_comes_from_the_questions_dataset(tmp_path):
+    synthetic = {"dataset": "synthea-boston-1k"}
+    assert fhir_dir_for(synthetic) == ROOT / "data/raw/synthea-boston-1k/fhir"
+    assert fhir_dir_for({}) == FHIR_DIR                   # EV-1 rows name no dataset
+    assert fhir_dir_for(synthetic, tmp_path) == tmp_path  # --fhir-dir overrides
+
+
+def test_backend_reports_its_dataset_and_embedder():
+    def backend(request):
+        if request.url.path == "/api/v1/auth/login":
+            return httpx.Response(200, json={"token": "t"})
+        return httpx.Response(200, json={
+            "evidence": [], "delivered_chunk_ids": [],
+            "query_metadata": {"dataset_id": "synthea-boston-1k-test",
+                               "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2"}})
+    search = SearchClient("http://backend", transport=httpx.MockTransport(backend))
+    assert backend_index(search, QUESTIONS[0]) == {"dataset": "synthea-boston-1k-test",
+                                                  "embedder": "sentence-transformers/all-MiniLM-L6-v2"}

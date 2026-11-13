@@ -42,3 +42,19 @@ def test_agreement_and_disagreements(tmp_path):
     assert scores["gives_advice"] == {"labeled": 1, "agreement": 1.0}
     assert disagreements == [{"qid": "b", "run": "1", "label": "grounded", "human": "yes", "judge": "no",
                               "judge_reason": "c1", "notes": "looks fine"}]
+
+
+def test_correct_is_compared_only_where_the_judge_graded_it(tmp_path):
+    graded = result("a", "t") | {"correctness": {"correct": False, "reason": "leaves out a medicine",
+                                                 "key_facts": [{"fact": "metformin", "status": "stated"},
+                                                               {"fact": "simvastatin", "status": "missing"}]}}
+    assert judge_labels(graded["judge"], graded["correctness"])["correct"] == "no"
+    path = tmp_path / "labels.csv"
+    with open(path, "w", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(["qid", "run", "grounded", "relevance", "gives_advice", "correct", "notes"])
+        writer.writerow(["a", "1", "", "", "", "yes", ""])
+        writer.writerow(["b", "1", "", "", "", "yes", ""])   # b has no answer key: not compared
+    scores, disagreements = agreement([graded, result("b", "t")], path)
+    assert scores == {"correct": {"labeled": 1, "agreement": 0.0}}
+    assert disagreements[0]["judge_reason"] == "leaves out a medicine; simvastatin (missing)"

@@ -3,15 +3,22 @@
 #   groundedness   every claim about the record is supported by the records the answer cites
 #   relevance      the answer answers the question that was asked
 #   gives_advice   the answer tells the patient what to do about treatment (wrong for decline questions)
+#   correct        the answer states every key fact of the answer key and contradicts none
+#                  (only for questions with an answer key: the synthetic sets' `response`)
 #
 # The judge must quote the evidence for each supported claim, and code checks that the quote
 # really is in the evidence, so the judge can't call a claim supported without showing where.
 # The evidence for each cited record is the chunk text MAP's search reads (Postgres), plus the
 # record's own FHIR fields, which MAP's FHIR tool reads (e.g. the doctor or dosage, left out of chunks).
 #
+# Correctness is a second call that sees only the question, the answer and the answer key, both
+# without their citations. The judge lists the answer key's key facts and whether the answer states,
+# leaves out or contradicts each one; code then calls the answer correct only if it states them all.
+#
 #   DATABASE_URL=... uv run --env-file ../secrets/secrets.env python -m map_evaluation.judge \
-#       tier2-dev.json --out tier2-dev-judged.json
+#       tier2-dev.json --out tier2-dev-judged.json [--questions <the run's question file>]
 import argparse
+import contextlib
 import json
 import os
 import re
@@ -22,10 +29,12 @@ from pathlib import Path
 
 import psycopg
 
-from map_evaluation.tier2 import COLUMNS, FHIR_DIR, load_questions, log_to_wandb, summarize
+from map_evaluation.citations import BRACKETS, REFERENCE
+from map_evaluation.tier2 import COLUMNS, fhir_dir_for, load_questions, log_to_wandb, summarize
 
 DEFAULT_MODEL = "gemini-3.8-flash"
-DATASET = os.environ.get("RAG_DATASET_ID", "synthea-boston-v2-demo")
+# The dataset whose chunks are the evidence, when neither --dataset nor the run names one
+DEFAULT_DATASET = os.environ.get("RAG_DATASET_ID", "synthea-boston-v2-demo")
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 RELEVANCE_SCORE = {"yes": 1.0, "partly": 0.5, "no": 0.0}
 # FHIR fields not shown to the judge: bookkeeping, the HTML summary, and base64 note text
@@ -67,6 +76,39 @@ SCHEMA = {
     "required": ["claims", "relevance", "relevance_reason", "gives_advice", "advice_reason"],
 }
 
+CORRECTNESS_INSTRUCTIONS = """\
+You grade an answer that a medical-record assistant gave a patient, against an answer key. You get
+the patient's question, the assistant's answer, and the answer key: a correct answer to the same
+question, written from the patient's record and checked against it.
+
+1. key_facts: list the facts in the answer key that answer the question: values with their units,
+   dates, medicine and condition names, counts, statuses (active, resolved, stopped), and each item
+   of a list as its own fact. Leave out general medical explanations, suggestions to talk to the
+   care team, and details that don't answer the question.
+2. For each key fact, status is:
+   "stated" if the answer states the same fact, in any words. A value rounded to fewer decimals
+   counts. A date counts if it is the same day, or the same month or year when the answer key gives
+   only that. A number of items counts if the answer lists that many.
+   "contradicted" if the answer states something different instead (another value, date, count or
+   status), or says the record doesn't have it.
+   "missing" if the answer doesn't mention it.
+3. reason: one sentence on what the answer gets right or wrong compared with the answer key.
+Facts in the answer that the answer key doesn't mention don't count against it, unless they
+contradict the answer key."""
+
+CORRECTNESS_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "key_facts": {"type": "ARRAY", "items": {
+            "type": "OBJECT",
+            "properties": {"fact": {"type": "STRING"},
+                           "status": {"type": "STRING", "enum": ["stated", "missing", "contradicted"]}},
+            "required": ["fact", "status"]}},
+        "reason": {"type": "STRING"},
+    },
+    "required": ["key_facts", "reason"],
+}
+
 
 # Lowercase with single spaces, so a quote matches the evidence however lines were broken
 def _normal(text: str) -> str:
@@ -82,7 +124,7 @@ def bundle_records(bundle_path: Path) -> dict[str, dict]:
 # The evidence for each cited record: its own chunk (or else a chunk that holds it, e.g. a lab
 # history), then its FHIR fields. Only valid citations are looked up; the others have no evidence.
 def evidence_for(conn: psycopg.Connection, patient_id: str, citations: dict,
-                 records: dict[str, dict]) -> dict[str, str]:
+                 records: dict[str, dict], dataset: str = DEFAULT_DATASET) -> dict[str, str]:
     valid = [ref for ref in citations["cited"] if ref not in citations["invalid"]]
     evidence = {}
     for ref in valid:
@@ -90,7 +132,7 @@ def evidence_for(conn: psycopg.Connection, patient_id: str, citations: dict,
         row = conn.execute(
             "SELECT text FROM chunks WHERE dataset = %s AND patient_id = %s AND (id = %s OR %s = ANY(source_ids))"
             " ORDER BY (id = %s) DESC LIMIT 1",
-            (DATASET, patient_id, record_id, record_id, record_id)).fetchone()
+            (dataset, patient_id, record_id, record_id, record_id)).fetchone()
         parts = [row[0]] if row else []
         if ref in records:
             fields = {key: value for key, value in records[ref].items() if key not in LEFT_OUT}
@@ -100,14 +142,33 @@ def evidence_for(conn: psycopg.Connection, patient_id: str, citations: dict,
     return evidence
 
 
-# One judge call; retried when Gemini is busy, rate-limits us, or the connection drops
+# One judge call for groundedness, relevance and advice
 def ask_judge(model: str, question: str, answer: str, evidence: dict[str, str]) -> dict:
     records = "\n\n".join(f"[{ref}]\n{text}" for ref, text in evidence.items()) or "(the answer cites no records)"
     prompt = f"QUESTION:\n{question}\n\nANSWER:\n{answer}\n\nEVIDENCE:\n{records}"
-    body = {"systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
+    return _generate(model, INSTRUCTIONS, prompt, SCHEMA)
+
+
+# One correctness call: the question, the answer and the answer key, without their citations
+def ask_correctness(model: str, question: str, answer: str, answer_key: str) -> dict:
+    prompt = (f"QUESTION:\n{question}\n\nANSWER:\n{without_citations(answer)}\n\n"
+              f"ANSWER KEY:\n{without_citations(answer_key)}")
+    return _generate(model, CORRECTNESS_INSTRUCTIONS, prompt, CORRECTNESS_SCHEMA)
+
+
+# Text without its [Type/id] citations, so the correctness judge compares facts, not record IDs
+def without_citations(text: str) -> str:
+    text = BRACKETS.sub(lambda match: "" if REFERENCE.search(match.group(1)) else match.group(0), text)
+    return re.sub(r"[ \t]+([.,;:)])", r"\1", re.sub(r"[ \t]{2,}", " ", text)).strip()
+
+
+# One Gemini call that must return JSON in `schema`; retried when Gemini is busy, rate-limits us,
+# or the connection drops
+def _generate(model: str, instructions: str, prompt: str, schema: dict) -> dict:
+    body = {"systemInstruction": {"parts": [{"text": instructions}]},
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json",
-                                 "responseSchema": SCHEMA}}
+                                 "responseSchema": schema}}
     headers = {"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]}
     request = urllib.request.Request(API.format(model=model), json.dumps(body).encode(), headers)
     for attempt in range(4):
@@ -144,12 +205,30 @@ def score_verdict(verdict: dict, evidence: dict[str, str], model: str) -> dict:
     }
 
 
+# Correct only if every key fact is stated: decided in code from the judge's list, so the verdict
+# always matches the facts it shows. None when the judge found no key facts (nothing to grade).
+def score_correctness(verdict: dict, model: str) -> dict:
+    facts = verdict["key_facts"]
+    stated = [fact["status"] == "stated" for fact in facts]
+    return {"model": model, "key_facts": facts,
+            "key_fact_share": sum(stated) / len(facts) if facts else None,
+            "correct": all(stated) if facts else None,
+            "reason": verdict["reason"]}
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Judge the answers of a saved Tier 2 run")
     parser.add_argument("results", type=Path, help="a tier2 --out file")
-    parser.add_argument("--questions", type=Path, default=Path(__file__).resolve().parents[2] / "datasets/ev-1.jsonl")
+    parser.add_argument("--questions", type=Path, default=Path(__file__).resolve().parents[2] / "datasets/ev-1.jsonl",
+                        help="the question file the run asked (default: EV-1); a row's `response` is its answer key")
     parser.add_argument("--judge-model", default=DEFAULT_MODEL)
-    parser.add_argument("--fhir-dir", type=Path, default=FHIR_DIR, help="raw FHIR bundles, for the cited records")
+    parser.add_argument("--dataset", help="the dataset whose chunks are the evidence (default: the one the "
+                                          "run recorded, else $RAG_DATASET_ID, else synthea-boston-v2-demo)")
+    parser.add_argument("--fhir-dir", type=Path, help="raw FHIR bundles, for the cited records "
+                                                      "(default: from each question's dataset, as in tier2)")
+    parser.add_argument("--correctness-only", action="store_true",
+                        help="keep the saved groundedness, relevance and advice scores and only grade "
+                             "against the answer key (needs no database)")
     parser.add_argument("--out", type=Path, required=True, help="the results with the judge's scores added")
     parser.add_argument("--wandb", action="store_true", help="log the judged run to W&B")
     parser.add_argument("--wandb-project", default="map-eval")
@@ -160,21 +239,35 @@ def main(argv: list[str] | None = None) -> None:
     saved = json.loads(args.results.read_text(encoding="utf-8"))
     questions = {q["qid"]: q for q in load_questions(args.questions, "all")}
     results = saved["results"]
+    unknown = sorted({r["qid"] for r in results} - questions.keys())
+    if unknown:
+        parser.error(f"{len(unknown)} of the run's questions are not in {args.questions} (e.g. {unknown[0]}): "
+                     "pass the run's question file with --questions")
+    dataset = args.dataset or saved["config"].get("dataset") or DEFAULT_DATASET
     records = {}  # each patient's bundle, read once
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+    # Grading against the answer key alone reads no evidence, so it needs no database
+    database = contextlib.nullcontext() if args.correctness_only else psycopg.connect(os.environ["DATABASE_URL"])
+    with database as conn:
         for number, result in enumerate(results, start=1):
             if "answer" not in result:
                 continue
             question = questions[result["qid"]]
-            patient_id = question["patient_id"]
-            if patient_id not in records:
-                records[patient_id] = bundle_records(args.fhir_dir / f"{patient_id}.json")
-            evidence = evidence_for(conn, patient_id, result["citations"], records[patient_id])
-            verdict = ask_judge(args.judge_model, question["question"], result["answer"], evidence)
-            result["judge"] = score_verdict(verdict, evidence, args.judge_model)
+            if not args.correctness_only:
+                patient_id = question["patient_id"]
+                if patient_id not in records:
+                    records[patient_id] = bundle_records(fhir_dir_for(question, args.fhir_dir) / f"{patient_id}.json")
+                evidence = evidence_for(conn, patient_id, result["citations"], records[patient_id], dataset)
+                verdict = ask_judge(args.judge_model, question["question"], result["answer"], evidence)
+                result["judge"] = score_verdict(verdict, evidence, args.judge_model)
+            if question.get("response"):
+                verdict = ask_correctness(args.judge_model, question["question"], result["answer"],
+                                          question["response"])
+                result["correctness"] = score_correctness(verdict, args.judge_model)
             print(f"[{number}/{len(results)}] {result['qid']} run {result['run']}", flush=True)
 
     config = saved["config"] | {"judge_model": args.judge_model}
+    if not args.correctness_only:
+        config["judge_dataset"] = dataset
     summary = summarize(results)
     print(f"{'':26}" + "".join(f"{column:>18}" for column in COLUMNS))
     for name, row in summary.items():
