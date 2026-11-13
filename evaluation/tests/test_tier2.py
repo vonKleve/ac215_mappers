@@ -1,0 +1,75 @@
+# Tier 2 runner with a fake MAP client, so no backend is needed.
+import json
+import urllib.error
+
+from map_evaluation.tier2 import evaluate, rescore, summarize
+
+PATIENT = "patient-1"
+QUESTIONS = [
+    {"qid": "p-hba1c", "question": "What was my last HbA1c?", "question_type": "latest_value",
+     "patient_id": PATIENT, "split": "dev", "expected_behavior": "answer",
+     "expected_facts": {"value": 6.15, "unit": "%", "date": "2026-06-02"},
+     "gold": {"gold_ids": ["obs-1"], "gold_chunks": {"obs-1": ["obs-1"]}}},
+    {"qid": "p-allergies", "question": "What am I allergic to?", "question_type": "not_in_record",
+     "patient_id": PATIENT, "split": "dev", "expected_behavior": "not_in_record",
+     "expected_facts": {}, "gold": {"gold_ids": [], "gold_chunks": {}}},
+]
+ANSWERS = {
+    "What was my last HbA1c?": "Your HbA1c was 6.15% on June 2, 2026 [Observation/obs-1].",
+    "What am I allergic to?": "You have no known allergies.",
+}
+
+
+class FakeClient:
+    def __init__(self, fail_first: bool = False) -> None:
+        self.calls = 0
+        self.fail_first = fail_first
+
+    def login(self, patient_id: str) -> str:
+        return "session"
+
+    def ask(self, session: str, question: str) -> str:
+        self.calls += 1
+        if self.fail_first and self.calls == 1:
+            raise urllib.error.URLError("connection refused")
+        return ANSWERS[question]
+
+
+def write_bundle(tmp_path):
+    bundle = {"entry": [{"resource": {"resourceType": "Observation", "id": "obs-1"}}]}
+    (tmp_path / f"{PATIENT}.json").write_text(json.dumps(bundle), encoding="utf-8")
+
+
+def test_each_question_is_asked_runs_times(tmp_path):
+    write_bundle(tmp_path)
+    client = FakeClient()
+    results = evaluate(QUESTIONS, client, runs=3, fhir_dir=tmp_path)
+    assert client.calls == 6
+    assert [r["run"] for r in results if r["qid"] == "p-hba1c"] == [1, 2, 3]
+
+
+def test_scores_answers_in_code(tmp_path):
+    write_bundle(tmp_path)
+    summary = summarize(evaluate(QUESTIONS, FakeClient(), runs=1, fhir_dir=tmp_path))
+    assert summary["behavior:answer"]["fact_accuracy"] == 1.0
+    assert summary["behavior:answer"]["citation_validity"] == 1.0
+    assert summary["behavior:answer"]["gold_recall"] == 1.0
+    assert summary["behavior:not_in_record"]["behavior_ok"] == 1.0
+    # Behavior is only checked in code for not_in_record questions
+    assert summary["behavior:answer"]["behavior_ok"] is None
+    assert summary["type:latest_value"]["answers"] == 1
+
+
+def test_rescore_uses_saved_answers(tmp_path):
+    write_bundle(tmp_path)
+    results = evaluate(QUESTIONS, FakeClient(), runs=1, fhir_dir=tmp_path)
+    # Pretend an older check scored the answer wrong; rescoring fixes it without asking again
+    results[0]["facts"] = {"checked": {"value": False}, "accuracy": 0.0, "missing": ["value"]}
+    assert rescore(results, QUESTIONS, tmp_path)[0]["facts"]["accuracy"] == 1.0
+
+
+def test_a_failed_call_is_kept_and_the_run_goes_on(tmp_path):
+    write_bundle(tmp_path)
+    results = evaluate(QUESTIONS, FakeClient(fail_first=True), runs=1, fhir_dir=tmp_path)
+    assert "error" in results[0] and "answer" in results[1]
+    assert summarize(results)["all"]["errors"] == 1

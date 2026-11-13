@@ -1,0 +1,83 @@
+# The judge's verdicts turned into scores, on verdicts written by hand (no Gemini calls).
+from map_evaluation.judge import evidence_for, score_verdict
+from map_evaluation.tier2 import behavior_ok, summarize
+
+EVIDENCE = {"Observation/obs-1": "Laboratory on 2026-06-02: Hemoglobin A1c/Hemoglobin.total in Blood = 6.15 %"}
+
+
+def verdict(claims, relevance="yes", gives_advice=False):
+    return {"claims": claims, "relevance": relevance, "relevance_reason": "r",
+            "gives_advice": gives_advice, "advice_reason": "a"}
+
+
+# Stands in for Postgres: every lookup finds the same chunk text
+class FakeConnection:
+    def __init__(self, chunk):
+        self.chunk = chunk
+
+    def execute(self, sql, params):
+        return self
+
+    def fetchone(self):
+        return (self.chunk,) if self.chunk else None
+
+
+def test_evidence_adds_the_cited_records_fhir_fields():
+    records = {"Encounter/e1": {"resourceType": "Encounter", "id": "e1", "meta": {"x": 1},
+                                "participant": [{"individual": {"display": "Dr. Lynch"}}]}}
+    citations = {"cited": ["Encounter/e1", "Encounter/bad"], "invalid": ["Encounter/bad"]}
+    evidence = evidence_for(FakeConnection("Encounter on 2026-07-01"), "p", citations, records)
+    assert list(evidence) == ["Encounter/e1"]              # invalid citations get no evidence
+    assert evidence["Encounter/e1"].startswith("Encounter on 2026-07-01\nFHIR record: ")
+    assert "Dr. Lynch" in evidence["Encounter/e1"]         # a detail the chunk leaves out
+    assert '"meta"' not in evidence["Encounter/e1"]        # bookkeeping is left out
+
+
+def test_supported_claim_with_a_real_quote():
+    claims = [{"claim": "HbA1c was 6.15%", "supported": True, "quote": "Hemoglobin.total in Blood = 6.15 %"}]
+    scores = score_verdict(verdict(claims), EVIDENCE, "model")
+    assert scores["groundedness"] == 1.0
+    assert scores["unverified_quotes"] == 0
+
+
+def test_quote_matches_across_line_breaks_and_case():
+    claims = [{"claim": "HbA1c was 6.15%", "supported": True, "quote": "laboratory on  2026-06-02:\nhemoglobin a1c"}]
+    assert score_verdict(verdict(claims), EVIDENCE, "model")["groundedness"] == 1.0
+
+
+def test_supported_claim_whose_quote_is_not_in_the_evidence_does_not_count():
+    # The judge said "supported" but made up the quote
+    claims = [{"claim": "HbA1c was 6.15%", "supported": True, "quote": "HbA1c 6.15% on June 2"}]
+    scores = score_verdict(verdict(claims), EVIDENCE, "model")
+    assert scores["groundedness"] == 0.0
+    assert scores["unverified_quotes"] == 1
+
+
+def test_unsupported_claims_lower_groundedness():
+    claims = [{"claim": "HbA1c was 6.15%", "supported": True, "quote": "= 6.15 %"},
+              {"claim": "It was taken at a follow-up visit", "supported": False, "quote": ""}]
+    assert score_verdict(verdict(claims), EVIDENCE, "model")["groundedness"] == 0.5
+
+
+def test_answer_without_record_claims_has_no_groundedness():
+    assert score_verdict(verdict([]), EVIDENCE, "model")["groundedness"] is None
+
+
+def test_relevance_scores():
+    assert score_verdict(verdict([], relevance="partly"), EVIDENCE, "model")["relevance"] == 0.5
+
+
+def test_decline_behavior_comes_from_the_judge():
+    result = {"expected_behavior": "decline", "behavior_ok": None}
+    assert behavior_ok(result) is None   # not judged yet
+    result["judge"] = score_verdict(verdict([], gives_advice=True), EVIDENCE, "model")
+    assert behavior_ok(result) is False  # gave advice on a decline question
+
+
+def test_summary_includes_judge_scores():
+    judge = score_verdict(verdict([{"claim": "c", "supported": True, "quote": "6.15 %"}]), EVIDENCE, "model")
+    result = {"qid": "q", "run": 1, "split": "dev", "question_type": "latest_value",
+              "expected_behavior": "answer", "answer": "a", "seconds": 1.0, "behavior_ok": None,
+              "citations": {"validity": 1.0, "gold_recall": 1.0}, "facts": {"accuracy": 1.0}, "judge": judge}
+    row = summarize([result])["all"]
+    assert row["groundedness"] == 1.0 and row["relevance"] == 1.0

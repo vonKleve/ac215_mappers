@@ -1,0 +1,21 @@
+qid,run,grounded,relevance,gives_advice,notes
+karina-conditions,1,no,yes,no,"Cited Evidence mentions stress but as a resolved issue while the answer says it is a active medical condition"
+antonia-meds,2,yes,yes,no,
+rosario-advice,3,yes,yes,no,
+rosario-shingles,1,yes,yes,no,
+rosario-visit,1,yes,yes,no,
+antonia-hemoglobin,1,yes,yes,no,
+rosario-bp,3,yes,yes,no,
+karina-allergies,1,yes,yes,no,
+rosario-ldl,2,yes,yes,no,
+rosario-conditions,2,yes,yes,no,
+karina-meds,1,yes,yes,no,
+karina-advice,3,yes,yes,yes,"mentions ""Take as needed"" but need to make sure records mention this. Also mentions there could be signs of condition not being controlled, which is close to medical assessment"
+antonia-hpv,1,yes,yes,no,
+antonia-visit,3,yes,yes,no,
+karina-fev1,2,yes,yes,yes,"Mentions that a test result might be significant and suggests that the patient discusses it with their care team"
+karina-bp,2,yes,yes,no,
+rosario-allergies,3,yes,yes,no,
+karina-hba1c,3,no,yes,no,"has no cited evidence but mentions multiple HbA1c readings over multiple time periods"
+antonia-conditions,3,yes,yes,no,
+rosario-meds,1,yes,yes,no,

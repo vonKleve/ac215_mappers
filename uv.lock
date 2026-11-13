@@ -1449,6 +1449,7 @@ version = "0.1.0"
 source = { editable = "evaluation" }
 dependencies = [
     { name = "httpx" },
+    { name = "psycopg", extra = ["binary"] },
     { name = "pydantic" },
     { name = "wandb" },
 ]
@@ -1461,8 +1462,9 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "httpx", specifier = ">=0.28" },
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.1.0" },
     { name = "pydantic", specifier = ">=2.13" },
-    { name = "wandb", specifier = ">=0.21" },
+    { name = "wandb", specifier = ">=0.22" },
 ]
 
 [package.metadata.requires-dev]
