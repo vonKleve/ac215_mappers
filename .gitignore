@@ -231,3 +231,6 @@ __marimo__/
 
 # Weights & Biases local run files (evaluation/)
 wandb/
+
+# Cached chunk embeddings of the embedding-model comparison
+evaluation/.cache/
