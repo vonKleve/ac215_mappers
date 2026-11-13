@@ -1,4 +1,10 @@
 # The judge's verdicts turned into scores, on verdicts written by hand (no Gemini calls).
+import json
+import urllib.error
+
+import pytest
+
+import map_evaluation.judge as judge
 from map_evaluation.judge import evidence_for, score_correctness, score_verdict, without_citations
 from map_evaluation.tier2 import behavior_ok, summarize
 
@@ -114,3 +120,35 @@ def test_summary_includes_correctness():
     row = summarize([result])["all"]
     assert row["correct"] == 0.0 and row["key_facts"] == 0.5
     assert row["groundedness"] is None    # not judged on groundedness
+
+
+def test_the_judge_saves_as_it_goes_and_resumes_where_it_stopped(tmp_path, monkeypatch):
+    rows = [{"qid": f"q{n}", "question": "What was my last HbA1c?", "question_type": "latest_value",
+             "patient_id": "p", "split": "dev", "expected_behavior": "answer", "expected_facts": {},
+             "gold": {"gold_ids": [], "gold_chunks": {}}, "response": "6.15% on June 2, 2026."} for n in (1, 2)]
+    questions = tmp_path / "qa.jsonl"
+    questions.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+    run = tmp_path / "run.json"
+    run.write_text(json.dumps({"config": {}, "results": [
+        {"qid": f"q{n}", "run": 1, "split": "dev", "question_type": "latest_value", "expected_behavior": "answer",
+         "answer": "6.15%", "seconds": 1.0, "behavior_ok": None,
+         "citations": {"validity": None, "gold_recall": None}, "facts": {"accuracy": None}} for n in (1, 2)]}))
+    out = tmp_path / "judged.json"
+    calls = []
+
+    def gemini(model, instructions, prompt, schema):
+        calls.append(prompt)
+        if len(calls) == 2:
+            raise urllib.error.URLError("rate limited")
+        return key_facts("stated")
+
+    monkeypatch.setattr(judge, "_generate", gemini)
+    command = [str(run), "--questions", str(questions), "--correctness-only", "--out", str(out)]
+    with pytest.raises(SystemExit):
+        judge.main(command)
+    partial = json.loads(out.read_text())["results"]
+    assert "correctness" in partial[0] and "correctness" not in partial[1]
+
+    judge.main(command + ["--resume"])
+    assert len(calls) == 3                                      # the first answer wasn't graded again
+    assert [r["correctness"]["correct"] for r in json.loads(out.read_text())["results"]] == [True, True]

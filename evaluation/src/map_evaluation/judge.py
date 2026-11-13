@@ -17,11 +17,15 @@
 #
 #   DATABASE_URL=... uv run --env-file ../secrets/secrets.env python -m map_evaluation.judge \
 #       tier2-dev.json --out tier2-dev-judged.json [--questions <the run's question file>]
+#
+# --out is saved after every answer. If the judge stops (e.g. Gemini's limits), run the same command
+# with --resume: it continues --out and skips the answers already scored.
 import argparse
 import contextlib
 import json
 import os
 import re
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -81,16 +85,20 @@ You grade an answer that a medical-record assistant gave a patient, against an a
 the patient's question, the assistant's answer, and the answer key: a correct answer to the same
 question, written from the patient's record and checked against it.
 
-1. key_facts: list the facts in the answer key that answer the question: values with their units,
-   dates, medicine and condition names, counts, statuses (active, resolved, stopped), and each item
-   of a list as its own fact. Leave out general medical explanations, suggestions to talk to the
-   care team, and details that don't answer the question.
+1. key_facts: list the facts in the answer key that answer the question as asked: values with
+   their units, dates, medicine and condition names, statuses (active, resolved, stopped), and each
+   item of a list as its own fact. A count is a key fact only when the question asks how many.
+   Leave out general medical explanations, suggestions to talk to the care team, and details the
+   answer key adds beyond the question, for example weights when the question asks about BMI, a
+   medicine's dose or start date when the question asks which medicine, or other results from the
+   same day.
 2. For each key fact, status is:
    "stated" if the answer states the same fact, in any words. A value rounded to fewer decimals
-   counts. A date counts if it is the same day, or the same month or year when the answer key gives
-   only that. A number of items counts if the answer lists that many.
-   "contradicted" if the answer states something different instead (another value, date, count or
-   status), or says the record doesn't have it.
+   counts. A date counts if it is the same day, or if the answer gives only the month or year and
+   that is still enough to tell which reading, visit or episode it means. A count counts if the
+   answer gives that number or lists that many items.
+   "contradicted" if the answer states something different instead (another value, date, count,
+   status, visit or episode), or says the record doesn't have it.
    "missing" if the answer doesn't mention it.
 3. reason: one sentence on what the answer gets right or wrong compared with the answer key.
 Facts in the answer that the answer key doesn't mention don't count against it, unless they
@@ -229,6 +237,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--correctness-only", action="store_true",
                         help="keep the saved groundedness, relevance and advice scores and only grade "
                              "against the answer key (needs no database)")
+    parser.add_argument("--resume", action="store_true",
+                        help="continue an --out file that stopped partway, skipping answers already scored")
     parser.add_argument("--out", type=Path, required=True, help="the results with the judge's scores added")
     parser.add_argument("--wandb", action="store_true", help="log the judged run to W&B")
     parser.add_argument("--wandb-project", default="map-eval")
@@ -236,7 +246,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--name", help="run name shown in W&B")
     args = parser.parse_args(argv)
 
-    saved = json.loads(args.results.read_text(encoding="utf-8"))
+    if args.resume and not args.out.exists():
+        parser.error(f"--resume continues {args.out}, which doesn't exist yet")
+    saved = json.loads((args.out if args.resume else args.results).read_text(encoding="utf-8"))
     questions = {q["qid"]: q for q in load_questions(args.questions, "all")}
     results = saved["results"]
     unknown = sorted({r["qid"] for r in results} - questions.keys())
@@ -244,6 +256,14 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(f"{len(unknown)} of the run's questions are not in {args.questions} (e.g. {unknown[0]}): "
                      "pass the run's question file with --questions")
     dataset = args.dataset or saved["config"].get("dataset") or DEFAULT_DATASET
+    config = saved["config"] | {"judge_model": args.judge_model}
+    if not args.correctness_only:
+        config["judge_dataset"] = dataset
+
+    def save(summary: dict | None = None) -> None:
+        args.out.write_text(json.dumps({"config": config, "summary": summary, "results": results}, indent=2),
+                            encoding="utf-8")
+
     records = {}  # each patient's bundle, read once
     # Grading against the answer key alone reads no evidence, so it needs no database
     database = contextlib.nullcontext() if args.correctness_only else psycopg.connect(os.environ["DATABASE_URL"])
@@ -252,28 +272,36 @@ def main(argv: list[str] | None = None) -> None:
             if "answer" not in result:
                 continue
             question = questions[result["qid"]]
-            if not args.correctness_only:
-                patient_id = question["patient_id"]
-                if patient_id not in records:
-                    records[patient_id] = bundle_records(fhir_dir_for(question, args.fhir_dir) / f"{patient_id}.json")
-                evidence = evidence_for(conn, patient_id, result["citations"], records[patient_id], dataset)
-                verdict = ask_judge(args.judge_model, question["question"], result["answer"], evidence)
-                result["judge"] = score_verdict(verdict, evidence, args.judge_model)
-            if question.get("response"):
-                verdict = ask_correctness(args.judge_model, question["question"], result["answer"],
-                                          question["response"])
-                result["correctness"] = score_correctness(verdict, args.judge_model)
+            # With --resume, the scores an answer already has are kept
+            needs_judge = not args.correctness_only and not (args.resume and "judge" in result)
+            needs_grade = bool(question.get("response")) and not (args.resume and "correctness" in result)
+            if not (needs_judge or needs_grade):
+                continue
+            try:
+                if needs_judge:
+                    patient_id = question["patient_id"]
+                    if patient_id not in records:
+                        records[patient_id] = bundle_records(fhir_dir_for(question, args.fhir_dir) / f"{patient_id}.json")
+                    evidence = evidence_for(conn, patient_id, result["citations"], records[patient_id], dataset)
+                    verdict = ask_judge(args.judge_model, question["question"], result["answer"], evidence)
+                    result["judge"] = score_verdict(verdict, evidence, args.judge_model)
+                if needs_grade:
+                    verdict = ask_correctness(args.judge_model, question["question"], result["answer"],
+                                              question["response"])
+                    result["correctness"] = score_correctness(verdict, args.judge_model)
+            except (urllib.error.URLError, TimeoutError) as error:
+                save()
+                sys.exit(f"stopped at {result['qid']} run {result['run']} ({number}/{len(results)}): {error}\n"
+                         f"what was judged so far is saved in {args.out}; "
+                         "run the same command with --resume to go on")
+            save()
             print(f"[{number}/{len(results)}] {result['qid']} run {result['run']}", flush=True)
 
-    config = saved["config"] | {"judge_model": args.judge_model}
-    if not args.correctness_only:
-        config["judge_dataset"] = dataset
     summary = summarize(results)
     print(f"{'':26}" + "".join(f"{column:>18}" for column in COLUMNS))
     for name, row in summary.items():
         print(f"{name:26}" + "".join(f"{'-' if row[c] is None else row[c]:>18}" for c in COLUMNS))
-    args.out.write_text(json.dumps({"config": config, "summary": summary, "results": results}, indent=2),
-                        encoding="utf-8")
+    save(summary)
     print("wrote", args.out)
     if args.wandb:
         log_to_wandb(config, summary, results, args.wandb_project, args.wandb_entity, args.name)

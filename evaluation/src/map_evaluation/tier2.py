@@ -10,6 +10,10 @@
 # raw FHIR bundle: data/raw/<dataset>/fhir for the synthetic sets (each row names its dataset), or
 # synthea-boston-v2 for EV-1; --fhir-dir overrides.
 #
+# A failed answer (e.g. Gemini busy or rate-limited) is asked again up to --retries times. --out is
+# saved after every question, so a run that stops loses nothing: --resume continues the --out file,
+# asking only the answers it lacks or that failed (also the way to redo just the failed ones).
+#
 # Against Cloud Run: set EVAL_ID_TOKEN (from `gcloud auth print-identity-token`) and --base-url.
 # --wandb logs the run to W&B (needs WANDB_API_KEY, e.g. `uv run --env-file ../secrets/secrets.env`).
 # --rescore scores the answers of an earlier --out file again, without asking MAP.
@@ -37,6 +41,9 @@ FHIR_DIR = ROOT / "data/raw/synthea-boston-v2/fhir"   # EV-1's patients
 # correct compare the answer with the question's answer key (the synthetic sets' `response`).
 COLUMNS = ("answers", "errors", "citation_validity", "gold_recall", "fact_accuracy", "all_facts",
            "behavior_ok", "groundedness", "relevance", "key_facts", "correct", "seconds_p50")
+# MAP errors worth asking again (model busy or rate-limited, gateway errors), and the waits between tries
+RETRY_CODES = frozenset({429, 500, 502, 503, 504})
+RETRY_WAITS = (20, 60, 120)
 
 
 class MapClient:
@@ -93,30 +100,54 @@ def score_answer(question: dict, answer: str, record: frozenset[str]) -> dict:
     return {"citations": citations.model_dump(), "facts": facts.model_dump(), "behavior_ok": behavior_ok}
 
 
-# Asks every question `runs` times; answers vary between runs, so the scores are averaged later
-def evaluate(questions: list[dict], client: MapClient, runs: int, fhir_dir: Path | None = None) -> list[dict]:
+# One question, asked again after a failure that may pass (RETRY_CODES, a dropped connection).
+# Returns the answer, the seconds the successful try took, and the number of tries.
+def _ask(client: MapClient, session: str, question: str, retries: int) -> tuple[str, float, int]:
+    for attempt in range(retries + 1):
+        start = time.perf_counter()
+        try:
+            return client.ask(session, question), round(time.perf_counter() - start, 2), attempt + 1
+        except urllib.error.HTTPError as error:
+            if error.code not in RETRY_CODES or attempt == retries:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == retries:
+                raise
+        time.sleep(RETRY_WAITS[min(attempt, len(RETRY_WAITS) - 1)])
+
+
+# Asks every question `runs` times; answers vary between runs, so the scores are averaged later.
+# done: answers kept from an earlier run, by (qid, run), not asked again. save: called with the
+# results so far after each question. retries: see _ask.
+def evaluate(questions: list[dict], client: MapClient, runs: int, fhir_dir: Path | None = None,
+             done: dict | None = None, save=None, retries: int = 0) -> list[dict]:
+    done = done or {}
     sessions, records, results = {}, {}, []
     for number, question in enumerate(questions, start=1):
         patient_id = question["patient_id"]
-        if patient_id not in sessions:
-            sessions[patient_id] = client.login(patient_id)
-            records[patient_id] = record_ids(fhir_dir_for(question, fhir_dir) / f"{patient_id}.json")
         for run in range(1, runs + 1):
+            if (question["qid"], run) in done:
+                results.append(done[(question["qid"], run)])
+                continue
+            if patient_id not in sessions:
+                sessions[patient_id] = client.login(patient_id)
+                records[patient_id] = record_ids(fhir_dir_for(question, fhir_dir) / f"{patient_id}.json")
             result = {"qid": question["qid"], "run": run, "split": question["split"],
                       "question_type": question["question_type"],
                       "expected_behavior": question["expected_behavior"]}
-            start = time.perf_counter()
             try:
-                answer = client.ask(sessions[patient_id], question["question"])
+                answer, seconds, tries = _ask(client, sessions[patient_id], question["question"], retries)
             except urllib.error.HTTPError as error:
                 # Keep going: one failed call shouldn't stop the run
                 result["error"] = f"HTTP {error.code}: {error.read().decode(errors='replace')[:300]}"
             except (urllib.error.URLError, TimeoutError) as error:
                 result["error"] = str(error)
             else:
-                result |= {"answer": answer, "seconds": round(time.perf_counter() - start, 2)}
+                result |= {"answer": answer, "seconds": seconds} | ({"tries": tries} if tries > 1 else {})
                 result |= score_answer(question, answer, records[patient_id])
             results.append(result)
+        if save:
+            save(results)
         print(f"[{number}/{len(questions)}] {question['qid']}", flush=True)
     return results
 
@@ -222,6 +253,12 @@ def log_to_wandb(config: dict, summary: dict, results: list[dict], project: str,
     run.finish()
 
 
+# A run's file: its config, the summary (None while the run is still going) and every answer
+def _write(path: Path, config: dict, summary: dict | None, results: list[dict]) -> None:
+    path.write_text(json.dumps({"config": config, "summary": summary, "results": results}, indent=2),
+                    encoding="utf-8")
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run Tier 2 (code checks) against a running backend")
     parser.add_argument("questions", type=Path, help="EV-1 question file (JSONL)")
@@ -234,6 +271,10 @@ def main(argv: list[str] | None = None) -> None:
                              "dataset>/fhir, or synthea-boston-v2 for EV-1)")
     parser.add_argument("--out", type=Path, help="write the config, summary and every answer as JSON")
     parser.add_argument("--rescore", type=Path, help="score the answers of an earlier --out file, without asking MAP")
+    parser.add_argument("--retries", type=int, default=2,
+                        help="times a failed answer is asked again, after 20 s, then 60 s (default 2)")
+    parser.add_argument("--resume", action="store_true",
+                        help="continue the --out file: keep its answers, ask only those missing or failed")
     parser.add_argument("--wandb", action="store_true", help="log the run to W&B")
     parser.add_argument("--wandb-project", default="map-eval")
     parser.add_argument("--wandb-entity", help="W&B team; your own account if not set")
@@ -259,12 +300,26 @@ def main(argv: list[str] | None = None) -> None:
                          f"{questions[0]['patient_id']} loaded into HAPI, and does the app's RAG_DATASET_ID "
                          "name the dataset you indexed?")
         print(f"backend answers from dataset {backend['dataset']} with {backend['embedder']}")
-        config = {"system": "T2-A: MAP agent via /me/ask", "base_url": args.base_url, **backend,
-                  "questions_file": f"{args.questions.parent.name}/{args.questions.name}",
-                  "split": args.split, "questions": len(questions), "runs": args.runs,
-                  "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        done = {}
+        if args.resume:
+            if not (args.out and args.out.exists()):
+                parser.error("--resume continues the --out file of an earlier run; it doesn't exist")
+            saved = json.loads(args.out.read_text(encoding="utf-8"))
+            asked = {key: saved["config"].get(key) for key in backend}
+            if asked != backend:
+                parser.error(f"the saved run asked {asked}, but the backend now answers from {backend}")
+            config = saved["config"] | {"runs": args.runs, "resumed_at": now}
+            done = {(r["qid"], r["run"]): r for r in saved["results"] if "answer" in r}
+            print(f"resuming {args.out}: {len(done)} answers kept, asking the rest")
+        else:
+            config = {"system": "T2-A: MAP agent via /me/ask", "base_url": args.base_url, **backend,
+                      "questions_file": f"{args.questions.parent.name}/{args.questions.name}",
+                      "split": args.split, "questions": len(questions), "runs": args.runs, "started_at": now}
         client = MapClient(args.base_url, id_token=id_token)
-        results = evaluate(questions, client, args.runs, args.fhir_dir)
+        save = (lambda partial: _write(args.out, config, None, partial)) if args.out else None
+        results = evaluate(questions, client, args.runs, args.fhir_dir, done=done, save=save,
+                           retries=args.retries)
     config |= _versions(args.questions)
     summary = summarize(results)
 
@@ -272,8 +327,7 @@ def main(argv: list[str] | None = None) -> None:
     for name, row in summary.items():
         print(f"{name:26}" + "".join(f"{'-' if row[c] is None else row[c]:>18}" for c in COLUMNS))
     if args.out:
-        args.out.write_text(json.dumps({"config": config, "summary": summary, "results": results}, indent=2),
-                            encoding="utf-8")
+        _write(args.out, config, summary, results)
         print("wrote", args.out)
     if args.wandb:
         log_to_wandb(config, summary, results, args.wandb_project, args.wandb_entity, args.name)

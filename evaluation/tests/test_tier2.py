@@ -4,6 +4,7 @@ import urllib.error
 
 import httpx
 
+import map_evaluation.tier2 as tier2
 from map_evaluation.client import SearchClient
 from map_evaluation.tier2 import FHIR_DIR, ROOT, backend_index, evaluate, fhir_dir_for, rescore, summarize
 
@@ -96,3 +97,28 @@ def test_backend_reports_its_dataset_and_embedder():
     search = SearchClient("http://backend", transport=httpx.MockTransport(backend))
     assert backend_index(search, QUESTIONS[0]) == {"dataset": "synthea-boston-1k-test",
                                                   "embedder": "sentence-transformers/all-MiniLM-L6-v2"}
+
+
+def test_resume_asks_only_the_answers_that_are_missing_or_failed(tmp_path):
+    write_bundle(tmp_path)
+    first = evaluate(QUESTIONS, FakeClient(fail_first=True), runs=1, fhir_dir=tmp_path)
+    kept = {(r["qid"], r["run"]): r for r in first if "answer" in r}
+    client = FakeClient()
+    results = evaluate(QUESTIONS, client, runs=1, fhir_dir=tmp_path, done=kept)
+    assert client.calls == 1                                    # only the failed one
+    assert [r["qid"] for r in results] == [q["qid"] for q in QUESTIONS]
+    assert all("answer" in r for r in results)
+
+
+def test_a_failed_answer_is_asked_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(tier2, "RETRY_WAITS", (0,))
+    write_bundle(tmp_path)
+    result = evaluate(QUESTIONS[:1], FakeClient(fail_first=True), runs=1, fhir_dir=tmp_path, retries=1)[0]
+    assert "answer" in result and result["tries"] == 2
+
+
+def test_progress_is_saved_after_each_question(tmp_path):
+    write_bundle(tmp_path)
+    saved = []
+    evaluate(QUESTIONS, FakeClient(), runs=2, fhir_dir=tmp_path, save=lambda results: saved.append(len(results)))
+    assert saved == [2, 4]
