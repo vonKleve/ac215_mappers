@@ -6,7 +6,7 @@ These steps deploy MAP into any Google Cloud project. One `pulumi up` creates al
 - the images
 - the `app` service and the `ingestion` job on Cloud Run
 
-Three things are set up by hand, once: the project, a bucket for Pulumi's state, and the Gemini key. Below, replace `PROJECT` and `REGION` with your own values, for example `my-map` and `us-east1`.
+Two things are set up by hand, once: the project and a bucket for Pulumi's state. The app calls Gemini on Vertex AI as its service account, so the cloud needs no Gemini key. Below, replace `PROJECT` and `REGION` with your own values, for example `my-map` and `us-east1`.
 
 **The team's stack is already set up.** To deploy to `ac215-map`, skip steps 2 and 3, and select the existing stack instead:
 
@@ -20,7 +20,6 @@ cd infra && pulumi install && pulumi stack select dev
 - **Tools:** gcloud, Pulumi, uv, and Docker with buildx.
   - Docker needs a few GB of free disk, because Pulumi builds the images on your machine.
 - **A project:** a Google Cloud project with billing, where you have the Owner role.
-- **A Gemini API key.**
 - **The FHIR bundles in `data/raw/synthea-boston-v2`.** Either:
   - pull them: `docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-v2`, which needs read access to the team's DVC bucket
   - or generate them with the `synthea-generator` service (see `../README.md`)
@@ -37,18 +36,10 @@ gcloud auth application-default set-quota-project PROJECT
 ## 2. Prepare the project (once)
 
 ```bash
-gcloud services enable secretmanager.googleapis.com storage.googleapis.com
+gcloud services enable storage.googleapis.com
 gcloud storage buckets create gs://PROJECT-pulumi --location=REGION
 gcloud storage buckets update gs://PROJECT-pulumi --versioning
-gcloud secrets create gemini-api-key --data-file=-
 ```
-
-The last command reads the key from the terminal:
-
-1. Paste the key.
-2. Press Ctrl-D twice. Don't press Enter: a newline would become part of the key.
-
-The secret must exist before `pulumi up`, because the stack gives `app` access to it.
 
 ## 3. Create a stack (once)
 
@@ -121,7 +112,7 @@ Run the second command from the repo root, while the proxy runs.
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `pulumi up` fails on `app-reads-gemini-key` | The `gemini-api-key` secret is missing. Create it (step 2). |
+| A question fails with `model_error`, and the log shows HTTP 403 or 404 from Vertex AI | `map-app` lacks `roles/aiplatform.user`, or the model isn't served at `GOOGLE_CLOUD_LOCATION` (`env/app.yaml`). `gemini-3.1-flash-lite` is served at `global` only. |
 | `pulumi up` fails because an API is not enabled | Enabling an API takes a minute to propagate. Wait, then rerun `pulumi up`. |
 | The image build fails with `no space left on device` | Free Docker's disk, or give its VM a larger disk. |
 | `curl` gets a 403 | Your account can't call `app`. Add it to `appInvokers`, then run `pulumi up`. |

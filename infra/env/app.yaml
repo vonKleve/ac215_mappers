@@ -1,6 +1,6 @@
 # Environment of the app service on Cloud Run (cloud_run.py). cloud_run.py adds
-# FHIR_SERVER_URL (the HAPI VM's IP), and DATABASE_URL, GEMINI_API_KEY and SESSION_SECRET from
-# Secret Manager. Same values as backend/.env.local-docker. Cloud Run takes strings only, so
+# FHIR_SERVER_URL (the HAPI VM's IP), GOOGLE_CLOUD_PROJECT, and DATABASE_URL and SESSION_SECRET
+# from Secret Manager. Same values as backend/.env.local-docker. Cloud Run takes strings only, so
 # every value is quoted.
 EMBEDDING_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
 MODEL_CACHE_DIR: "/models"                # where backend/Dockerfile puts the model
@@ -17,3 +17,8 @@ PYTHONUNBUFFERED: "1"
 # GOOGLE_CLOUD_PROJECT
 LOG_LEVEL: "INFO"
 OTEL_TRACES_EXPORTER: "gcp_trace"
+# The chat model: Gemini on Vertex AI, called as the service account map-app
+# (roles/aiplatform.user), so the app needs no API key. Vertex AI serves gemini-3.1-flash-lite
+# at the global location only, not in us-east1
+LANGUAGE_MODEL: "google-cloud:gemini-3.1-flash-lite"
+GOOGLE_CLOUD_LOCATION: "global"

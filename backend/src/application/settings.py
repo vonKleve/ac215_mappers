@@ -10,6 +10,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from pydantic_ai.exceptions import UserError
+from pydantic_ai.providers import infer_provider, infer_provider_class
+
 from domains.retrieval.errors import ConfigurationError
 
 # What the ingestion job reads
@@ -20,6 +23,10 @@ RAG_ENV = ("DATABASE_URL", "EMBEDDING_MODEL", "MODEL_CACHE_DIR", "RAG_DATASET_ID
            "RAG_TOP_K", "RAG_MIN_SCORE", "RAG_CONTEXT_CHAR_BUDGET")
 # pydantic-ai takes the Gemini key under either name
 GEMINI_KEY_ENV = ("GEMINI_API_KEY", "GOOGLE_API_KEY")
+# The agent's model (agent/map_agent.py) is "<provider>:<model>", as pydantic-ai names models.
+# "google:<model>" calls the Gemini API with a key
+# (Compose), "google-cloud:<model>" calls Vertex AI as the service account (Cloud Run)
+GOOGLE_PROVIDERS = ("google", "google-cloud")
 # The key that signs session tokens (application/sessions.py). RFC 7518 section 3.2 requires
 # an HS256 key of at least 256 bits, so at least 32 characters.
 SESSION_SECRET_MIN_LENGTH = 32
@@ -50,14 +57,52 @@ def check_telemetry_env(env: Mapping[str, str] | None = None) -> None:
         raise ConfigurationError("The otlp exporter needs OTEL_EXPORTER_OTLP_ENDPOINT.")
 
 
+def language_model_env(values: Mapping[str, str]) -> list[str]:
+    """What a Google model needs: on Vertex AI the project and location, on the Gemini API a key.
+    Other providers check their own variables (check_language_model)."""
+    provider = values.get("LANGUAGE_MODEL", "").partition(":")[0]
+    if provider == "google-cloud":
+        return ["GOOGLE_CLOUD_PROJECT", "GOOGLE_CLOUD_LOCATION"]
+    if provider == "google" and not any(values.get(name, "").strip() for name in GEMINI_KEY_ENV):
+        return ["GEMINI_API_KEY"]   # neither name is set: report the one the README uses
+    return []
+
+
+def check_language_model(values: Mapping[str, str]) -> None:
+    """Check LANGUAGE_MODEL: "<provider>:<model>" with a provider pydantic-ai knows.
+
+    For a provider other than Google's, this builds the provider once, so a variable it needs
+    (for example VLLM_BASE_URL) is missed at start-up, not at the first question. Building it makes
+    no network call, but it reads os.environ, not `values`."""
+    provider, _, model_name = values["LANGUAGE_MODEL"].partition(":")
+    if not model_name.strip():
+        raise ConfigurationError("LANGUAGE_MODEL must be <provider>:<model>, as pydantic-ai names "
+                                 "models, for example google-cloud:gemini-3.1-flash-lite.")
+    try:
+        infer_provider_class(provider)
+    except ValueError:
+        raise ConfigurationError(f"LANGUAGE_MODEL names a provider that pydantic-ai doesn't know: "
+                                 f"{provider}.") from None
+    except ImportError as error:   # the provider's SDK isn't installed
+        raise ConfigurationError(f"LANGUAGE_MODEL={values['LANGUAGE_MODEL']}: {error}") from None
+    if provider == "google-cloud" and any(values.get(name, "").strip() for name in GEMINI_KEY_ENV):
+        # pydantic-ai would send the key to Vertex AI (Express Mode) instead of using the service account
+        raise ConfigurationError("LANGUAGE_MODEL=google-cloud:... calls Vertex AI as the service account: "
+                                 "unset GEMINI_API_KEY and GOOGLE_API_KEY.")
+    if provider not in GOOGLE_PROVIDERS:
+        try:
+            infer_provider(provider)
+        except UserError as error:
+            raise ConfigurationError(f"LANGUAGE_MODEL={values['LANGUAGE_MODEL']}: {error}") from None
+
+
 def check_api_env(env: Mapping[str, str] | None = None) -> None:
-    """The API's start-up check: the RAG settings, HAPI's address (the agent reads it), a Gemini
-    key and the key that signs session tokens."""
+    """The API's start-up check: the RAG settings, HAPI's address (the agent reads it), the
+    language model and what it needs, and the key that signs session tokens."""
     values = os.environ if env is None else env
-    names = [*RAG_ENV, "FHIR_SERVER_URL", "SESSION_SECRET"]
-    if not any(values.get(name, "").strip() for name in GEMINI_KEY_ENV):
-        names.append("GEMINI_API_KEY")   # neither name is set: report the one the README uses
+    names = [*RAG_ENV, "FHIR_SERVER_URL", "SESSION_SECRET", "LANGUAGE_MODEL", *language_model_env(values)]
     require_env(names, values)
+    check_language_model(values)
     check_telemetry_env(values)
     if len(values["SESSION_SECRET"]) < SESSION_SECRET_MIN_LENGTH:
         # A short HS256 key can be brute-forced offline from any token, so anyone could sign in as anyone

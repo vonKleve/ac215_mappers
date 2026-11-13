@@ -1,10 +1,10 @@
-%% Cloud request flow: log in, then one question, on Cloud Run (cloud-deployment)
+%% Cloud request flow: log in, then one question, on Cloud Run (cloud-infrastructure)
 %%{init: {"sequence": {"mirrorActors": false}}}%%
 sequenceDiagram
   participant C as Caller<br/>(laptop)
   participant FE as Cloud Run<br/>front end
   participant APP as app<br/>(Cloud Run)
-  participant G as Gemini API
+  participant G as Gemini on<br/>Vertex AI
   participant SQL as Cloud SQL<br/>ehr_db
   participant H as HAPI VM
 

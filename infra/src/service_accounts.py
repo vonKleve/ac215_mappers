@@ -4,7 +4,7 @@ import pulumi_gcp as gcp
 
 from apis import after_apis
 from config import project, region
-from secret_store import GEMINI_KEY, database_url, hapi_db_password, session_secret
+from secret_store import database_url, hapi_db_password, session_secret
 from storage import data_bucket, image_registry, pipeline_bucket
 
 def get_create_service_account(account_id: str, description: str) -> gcp.serviceaccount.Account:
@@ -28,7 +28,6 @@ secret_access = [
     )
     for name, secret_id, account in [
         ("app-reads-database-url", database_url.id, app_sa),
-        ("app-reads-gemini-key", GEMINI_KEY, app_sa),
         ("app-reads-session-secret", session_secret.id, app_sa),
         ("ingestion-reads-database-url", database_url.id, ingestion_sa),
         ("hapi-reads-db-password", hapi_db_password.id, hapi_sa)
@@ -47,6 +46,8 @@ bucket_access = [
 
 # hapi writes logs and pulls the image
 gcp.projects.IAMMember("hapi-writes-logs", project=project, role="roles/logging.logWriter", member=hapi_sa.member)
+# app calls Gemini on Vertex AI (LANGUAGE_MODEL in env/app.yaml); app waits for this grant
+vertex_access = gcp.projects.IAMMember("app-calls-vertex-ai", project=project, role="roles/aiplatform.user", member=app_sa.member)
 # app sends its traces to Cloud Trace (OTEL_TRACES_EXPORTER in env/app.yaml)
 gcp.projects.IAMMember("app-writes-traces", project=project, role="roles/cloudtrace.agent", member=app_sa.member)
 gcp.artifactregistry.RepositoryIamMember(
