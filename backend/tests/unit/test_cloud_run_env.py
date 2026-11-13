@@ -13,7 +13,7 @@ from application.settings import INGESTION_ENV, check_api_env, require_env
 ENV_DIR = Path(__file__).resolve().parents[3] / "infra" / "env"
 
 # What infra/src/cloud_run.py adds to the files: HAPI's URL, the project, and the secrets from
-# Secret Manager
+# Secret Manager (DATABASE_URL here; SESSION_SECRET in each test)
 ADDED_BY_CLOUD_RUN = {
     "FHIR_SERVER_URL": "http://10.10.0.2:8080/fhir",
     "GOOGLE_CLOUD_PROJECT": "ac215-map",
@@ -28,10 +28,15 @@ def load(name: str) -> dict[str, str]:
 
 
 def test_app_settings_pass_the_start_up_check() -> None:
-    # The infra stack generates a 64-character session secret
-    env = {**load("app"), **ADDED_BY_CLOUD_RUN, "GEMINI_API_KEY": "key", "SESSION_SECRET": "s" * 64}
+    # The infra stack generates a 64-character session secret. There is no Gemini key: the app
+    # calls Gemini on Vertex AI as its service account
+    env = {**load("app"), **ADDED_BY_CLOUD_RUN, "SESSION_SECRET": "s" * 64}
     check_api_env(env)
     RAGSettings.from_env(env)
+
+
+def test_app_calls_gemini_on_vertex_ai() -> None:
+    assert load("app")["LANGUAGE_MODEL"].startswith("google-cloud:")
 
 
 def test_ingestion_settings_pass_the_start_up_check() -> None:

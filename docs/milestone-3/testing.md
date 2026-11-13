@@ -18,7 +18,7 @@ flowchart LR
 
 | Kind | Folder | Tests | Real | Mocked |
 |---|---|---|---|---|
-| Unit | `backend/tests/unit`, `evaluation/tests` | 184 | one module | what it calls |
+| Unit | `backend/tests/unit`, `evaluation/tests` | 199 | one module | what it calls |
 | Integration | `backend/tests/integration` | 97 | routes, sessions, agent, tools, RAG engine, adapters | Postgres, HAPI, Gemini, embedding model |
 
 Both kinds run on every `uv run pytest`, in about a second, without a network.

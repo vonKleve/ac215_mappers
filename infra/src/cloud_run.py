@@ -15,8 +15,8 @@ from config import app_invokers, project, region
 from hapi_vm import fhir_server_url
 from images import app_image, ingestion_image
 from network import network, subnet
-from secret_store import GEMINI_KEY_ID, database_url, session_secret
-from service_accounts import app_sa, bucket_access, ingestion_sa, secret_access
+from secret_store import database_url, session_secret
+from service_accounts import app_sa, bucket_access, ingestion_sa, secret_access, vertex_access
 from storage import data_bucket
 
 ENV_DIR = Path(__file__).parent.parent / "env"
@@ -30,7 +30,7 @@ def env_vars(name: str, secrets: dict[str, pulumi.Input[str]]) -> list[dict]:
             + [{"name": key, "value_source": {"secret_key_ref": {"secret": secret_id, "version": "latest"}}}
                for key, secret_id in secrets.items()])
 
-# Direct VPC egress: HAPI and Cloud SQL are reached over private IPs, the rest (Gemini) as usual
+# Direct VPC egress: HAPI and Cloud SQL are reached over private IPs, the rest (Vertex AI) as usual
 vpc_access = {
     "network_interfaces": [{"network": network.name, "subnetwork": subnet.name}],
     "egress": "PRIVATE_RANGES_ONLY",
@@ -53,7 +53,6 @@ app_service = gcp.cloudrunv2.Service(
             "resources": {"limits": {"cpu": "1", "memory": "1Gi"}},
             "envs": env_vars("app", {
                 "DATABASE_URL": database_url.secret_id,
-                "GEMINI_API_KEY": GEMINI_KEY_ID,
                 "SESSION_SECRET": session_secret.secret_id,
             }),
             # /health answers as soon as the app runs; 12 tries, 5 s apart, cover a cold start
@@ -64,7 +63,7 @@ app_service = gcp.cloudrunv2.Service(
             },
         }],
     },
-    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access]),
+    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, vertex_access]),
 )
 
 # IAM only: there is no allUsers member, so Cloud Run refuses a caller without the invoker role

@@ -52,7 +52,8 @@ patient's records.
 - Explain medical terms simply. You are not a doctor: for treatment decisions or worrying
   results, suggest talking to their care team."""
 
-LANGUAGE_MODEL = "google:gemini-3.1-flash-lite"
+
+LANGUAGE_MODEL = os.getenv("LANGUAGE_MODEL")
 # The most model requests one question may take; more ends the run as step_limit
 MODEL_REQUEST_LIMIT = 50
 USAGE_LIMITS = UsageLimits(request_limit=MODEL_REQUEST_LIMIT)
@@ -61,8 +62,8 @@ map_agent = Agent(
     LANGUAGE_MODEL,
     deps_type=PatientContext,
     instructions=INSTRUCTIONS,
-    # Resolve the Gemini model on first run, not at import, so the app and its
-    # tests can start without GOOGLE_API_KEY
+    # Resolve the model on the first question, not at import, so the app and its tests can
+    # start without a Gemini key or Google credentials
     defer_model_check=True,
 )
 

@@ -2,7 +2,7 @@
 
 This document shows how MAP works today. It describes the code on `master` at commit
 `7b0cfb9`, not the target design. The data itself is described in [`DATA.md`](DATA.md), and the
-Google Cloud deployment in [`milestone-3/cloud-deployment.md`](milestone-3/cloud-deployment.md).
+Google Cloud deployment in [`milestone-3/cloud-infrastructure.md`](milestone-3/cloud-infrastructure.md).
 
 There are three diagrams:
 
@@ -31,7 +31,8 @@ Everything runs with Docker Compose ([`compose.yaml`](../compose.yaml)) on one m
 
 The agent calls the Gemini API (`gemini-3.1-flash-lite`). The API key and the GCS
 service-account key are in `../secrets/`, outside the repository. Compose passes them to the
-`app` and `dvc` containers.
+`app` and `dvc` containers. On Cloud Run, the agent calls the same model on Vertex AI instead,
+without a key ([cloud infrastructure](milestone-3/cloud-infrastructure.md#language-model)).
 
 ## 2. Data pipeline
 

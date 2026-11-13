@@ -6,6 +6,7 @@ from domains.retrieval.errors import ConfigurationError
 from main import app
 
 SESSION_SECRET = "test-session-secret-of-at-least-32-chars"
+LANGUAGE_MODEL = "google:gemini-3.1-flash-lite"
 
 
 def test_health_answers_200_without_calling_anything() -> None:
@@ -20,6 +21,7 @@ def test_app_refuses_to_start_when_a_variable_is_missing(monkeypatch: pytest.Mon
     for name in {*RAG_ENV, "FHIR_SERVER_URL", *GEMINI_KEY_ENV}:
         monkeypatch.setenv(name, "set")
     monkeypatch.setenv("SESSION_SECRET", SESSION_SECRET)
+    monkeypatch.setenv("LANGUAGE_MODEL", LANGUAGE_MODEL)
     monkeypatch.delenv("DATABASE_URL")
 
     with pytest.raises(ConfigurationError, match="DATABASE_URL"):
@@ -31,6 +33,7 @@ def test_app_refuses_to_start_with_a_short_session_secret(monkeypatch: pytest.Mo
     for name in {*RAG_ENV, "FHIR_SERVER_URL", "GEMINI_API_KEY"}:
         monkeypatch.setenv(name, "set")
     monkeypatch.setenv("SESSION_SECRET", "too-short")
+    monkeypatch.setenv("LANGUAGE_MODEL", LANGUAGE_MODEL)
 
     with pytest.raises(ConfigurationError, match="SESSION_SECRET"):
         with TestClient(app):
@@ -41,6 +44,7 @@ def test_app_starts_when_every_variable_is_set(monkeypatch: pytest.MonkeyPatch) 
     for name in {*RAG_ENV, "FHIR_SERVER_URL", "GEMINI_API_KEY"}:
         monkeypatch.setenv(name, "set")
     monkeypatch.setenv("SESSION_SECRET", SESSION_SECRET)
+    monkeypatch.setenv("LANGUAGE_MODEL", LANGUAGE_MODEL)
 
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200

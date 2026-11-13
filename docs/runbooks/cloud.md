@@ -1,0 +1,111 @@
+# Run MAP on Google Cloud
+
+This runbook deploys MAP into a Google Cloud project with one `pulumi up`, loads the demo patients, and checks that `app` answers. Replace `PROJECT` and `REGION` with your values, for example `my-map` and `us-east1`. Pausing, tearing down and redeploying are not covered yet.
+
+## Prerequisites
+
+- gcloud, Pulumi, uv, jq, and Docker with buildx. Docker needs a few GB of free disk, because Pulumi builds the images on your machine.
+- A Google Cloud project with billing, where you have the Owner role.
+- The FHIR bundles in `data/raw/synthea-boston-v2`. Pull them with `docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-v2`, which needs read access to the team's DVC bucket. Or generate them with `docker compose --profile seed run --rm synthea-generator`.
+
+## 1. Sign in
+
+```bash
+gcloud auth login
+gcloud auth application-default login   # Pulumi uses these credentials
+gcloud config set project PROJECT
+gcloud auth application-default set-quota-project PROJECT
+```
+
+## 2. Create the state bucket and the stack (once per project)
+
+`STACK` is any name, for example `dev`. The passphrase encrypts the stack's secrets: Pulumi asks for it on every run, or reads `PULUMI_CONFIG_PASSPHRASE`. To use a Cloud KMS key instead, pass `--secrets-provider gcpkms://projects/PROJECT/locations/REGION/keyRings/<ring>/cryptoKeys/<key>`. Two settings are optional: `zone`, the HAPI VM's zone (default `REGION-b`), and `hapiMachineType` (default `e2-medium`).
+
+```bash
+gcloud services enable storage.googleapis.com
+gcloud storage buckets create gs://PROJECT-pulumi --location=REGION
+gcloud storage buckets update gs://PROJECT-pulumi --versioning
+pulumi login gs://PROJECT-pulumi
+cd infra && pulumi install
+pulumi stack init STACK --secrets-provider passphrase
+pulumi config set gcp:project PROJECT
+pulumi config set gcp:region REGION
+```
+
+**The team's stack already exists.** For stack `dev` in project `ac215-map`, run step 1 with `PROJECT=ac215-map`, then replace step 2 with:
+
+```bash
+pulumi login gs://ac215-map-pulumi
+cd infra && pulumi install && pulumi stack select dev
+```
+
+## 3. Deploy
+
+Run this and every later command from `infra/`. `pulumi up` builds the `app`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run changes. [If something fails](#if-something-fails) lists common errors.
+
+```bash
+pulumi preview   # builds nothing; a changed image shows as [unknown]
+pulumi up
+```
+
+## 4. Give access
+
+Add each caller to `appInvokers`, then apply. Project Owners can call `app` without this. `pulumi config get appInvokers` shows the list, so use the next free index. Reading logs and traces also needs `roles/logging.viewer` and `roles/cloudtrace.user`, which Pulumi doesn't grant.
+
+```bash
+pulumi config set --path 'appInvokers[0]' user:<tf-email>
+pulumi up
+```
+
+## 5. Load the data
+
+Upload the bundles, then run the `ingestion` job. It loads 5 demo patients into HAPI and the record index in Cloud SQL, as dataset `synthea-boston-v2-demo`. A failed run can be started again: it skips what is already loaded.
+
+```bash
+gcloud storage rsync -r ../data/raw/synthea-boston-v2 \
+  gs://$(pulumi stack output data_bundles_bucket)/synthea-boston-v2
+gcloud run jobs execute ingestion --region REGION --wait
+```
+
+## 6. Check that it works
+
+Start a local proxy that adds your identity token to each call, and keep it running. If its first run fails with `cloud-run-proxy binary not installed`, run it again.
+
+```bash
+gcloud run services proxy app --region REGION --port 8090
+```
+
+In a second terminal, log in as a demo patient and ask one question. The answer can take a few minutes. [api.md](../milestone-3/api.md#examples-with-curl) has more calls, which work through the same proxy.
+
+```bash
+API=http://localhost:8090
+SESSION=$(curl -s -H 'Content-Type: application/json' \
+  -d '{"role": "patient", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}' \
+  $API/api/v1/auth/login | jq -r .token)
+curl -s -i -H "X-MAP-Session: $SESSION" -H 'Content-Type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "What is my latest LDL cholesterol?"}]}' \
+  $API/api/v1/me/ask
+```
+
+## 7. Optional: run the frontend against the cloud
+
+The frontend isn't deployed to the cloud. To use it with the deployed `app`, run it on your machine through the proxy from step 6. In another terminal, from the repo root, run the command below. Then open http://localhost:8501 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`. Stop the local Compose frontend first if it runs, because it uses the same port.
+
+```bash
+API_BASE_URL=http://localhost:8090/api/v1 uv run --package map-frontend streamlit run frontend/src/app.py
+```
+
+## Where to look
+
+- **Logs:** Logs Explorer, with `resource.type="cloud_run_revision" resource.labels.service_name="app"` for `app`, or `resource.type="cloud_run_job"` for `ingestion`.
+- **Traces:** Trace Explorer, filtered by the `X-Trace-ID` header of a response. [observability-cloud.md](../milestone-3/observability-cloud.md#how-to-access-logs-and-traces) has the queries and console links.
+
+## If something fails
+
+| Symptom | Cause and fix |
+|---|---|
+| `pulumi up` fails because an API is not enabled | Enabling an API takes a minute to propagate. Wait, then run `pulumi up` again. |
+| The image build fails with `no space left on device` | Free Docker's disk, or give its VM a larger disk. |
+| `curl` gets a 403 | Your account can't call `app`. Add it to `appInvokers` (step 4). |
+| `/api/v1/auth/patients` is empty, or a question finds no records | The data isn't loaded yet (step 5). |
+| A question fails with `model_error`, and the log shows HTTP 403 or 404 from Vertex AI | A new IAM grant can take a few minutes to apply, so retry first. Otherwise `map-app` lacks `roles/aiplatform.user`, or the model isn't served at `GOOGLE_CLOUD_LOCATION` in `infra/env/app.yaml`. `gemini-3.1-flash-lite` needs `global`. |

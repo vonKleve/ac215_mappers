@@ -1,11 +1,10 @@
-"""The secrets, in Secret Manager. Pulumi generates every value except the Gemini key, so nobody
-types or sees them. (Not named secrets.py, which would hide Python's own secrets module.)"""
+"""The secrets, in Secret Manager. Pulumi generates every value, so nobody types or sees them.
+(Not named secrets.py, which would hide Python's own secrets module.)"""
 import pulumi
 import pulumi_gcp as gcp
 import pulumi_random as random
 
 from apis import after_apis
-from config import project
 from database import database, ehr_password, hapi_password
 
 def get_create_secret(secret_id: str, value: pulumi.Input[str]) -> gcp.secretmanager.Secret:
@@ -32,5 +31,3 @@ database_url = get_create_secret(
 session_secret = get_create_secret(
     "session-secret", random.RandomPassword("session-secret", length=64, special=False).result
 )
-GEMINI_KEY_ID = "gemini-api-key"
-GEMINI_KEY = f"projects/{project}/secrets/{GEMINI_KEY_ID}" # in the project, manually created

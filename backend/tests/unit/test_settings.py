@@ -14,7 +14,11 @@ INGESTION_VALUES = {
 }
 # What the API's start-up check needs, except the Gemini key
 API_VALUES = {name: "set" for name in RAG_ENV} | {
-    "FHIR_SERVER_URL": "set", "SESSION_SECRET": "x" * SESSION_SECRET_MIN_LENGTH}
+    "FHIR_SERVER_URL": "set", "SESSION_SECRET": "x" * SESSION_SECRET_MIN_LENGTH,
+    "LANGUAGE_MODEL": "google:gemini-3.1-flash-lite"}
+# The same model on Vertex AI, as Cloud Run calls it: a project and a location instead of a key
+VERTEX_VALUES = API_VALUES | {"LANGUAGE_MODEL": "google-cloud:gemini-3.1-flash-lite",
+                              "GOOGLE_CLOUD_PROJECT": "ac215-map", "GOOGLE_CLOUD_LOCATION": "global"}
 
 
 @pytest.fixture
@@ -44,11 +48,16 @@ def test_ingestion_settings_name_every_missing_variable(clean_env: pytest.Monkey
         get_settings()
 
 
-def test_api_check_reports_hapi_the_session_key_and_the_gemini_key() -> None:
+def test_api_check_reports_hapi_the_session_key_and_the_model() -> None:
     env = {name: "set" for name in RAG_ENV}
 
-    with pytest.raises(ConfigurationError, match="FHIR_SERVER_URL, SESSION_SECRET, GEMINI_API_KEY"):
+    with pytest.raises(ConfigurationError, match="FHIR_SERVER_URL, SESSION_SECRET, LANGUAGE_MODEL$"):
         check_api_env(env)
+
+
+def test_api_check_reports_the_gemini_key() -> None:
+    with pytest.raises(ConfigurationError, match="Missing environment variables: GEMINI_API_KEY"):
+        check_api_env(API_VALUES)
 
 
 @pytest.mark.parametrize("key_name", ["GEMINI_API_KEY", "GOOGLE_API_KEY"])
@@ -63,3 +72,57 @@ def test_api_check_refuses_a_short_session_secret() -> None:
 
     with pytest.raises(ConfigurationError, match="SESSION_SECRET must be at least 32 characters"):
         check_api_env(env)
+
+
+def test_api_check_accepts_vertex_ai_without_a_key() -> None:
+    check_api_env(VERTEX_VALUES)
+
+
+def test_api_check_reports_what_vertex_ai_needs() -> None:
+    env = {name: value for name, value in VERTEX_VALUES.items() if not name.startswith("GOOGLE_CLOUD_")}
+
+    with pytest.raises(ConfigurationError, match="GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION"):
+        check_api_env(env)
+
+
+@pytest.mark.parametrize("key_name", ["GEMINI_API_KEY", "GOOGLE_API_KEY"])
+def test_api_check_refuses_a_key_with_vertex_ai(key_name: str) -> None:
+    # pydantic-ai would send the key to Vertex AI instead of using the service account
+    with pytest.raises(ConfigurationError, match="unset GEMINI_API_KEY and GOOGLE_API_KEY"):
+        check_api_env(VERTEX_VALUES | {key_name: "key"})
+
+
+@pytest.mark.parametrize("model", ["gemini-3.1-flash-lite", "google:", "google-cloud: ", "vllm:"])
+def test_api_check_refuses_a_model_without_provider_or_name(model: str) -> None:
+    # Every other variable is set, so only the model name is wrong
+    with pytest.raises(ConfigurationError, match="LANGUAGE_MODEL must be <provider>:<model>"):
+        check_api_env(VERTEX_VALUES | {"GEMINI_API_KEY": "key", "LANGUAGE_MODEL": model})
+
+
+def test_api_check_refuses_an_unknown_provider() -> None:
+    with pytest.raises(ConfigurationError, match="provider that pydantic-ai doesn't know: nonsense"):
+        check_api_env(API_VALUES | {"LANGUAGE_MODEL": "nonsense:some-model"})
+
+
+# Other providers read their own variables from the environment, such as a self-hosted model
+# behind vLLM or an OpenAI-compatible server; none of them needs a Gemini key
+OTHER_PROVIDERS = [("vllm:qwen3-8b", "VLLM_BASE_URL", "http://vllm:8000/v1"),
+                   ("openai:gpt-5", "OPENAI_API_KEY", "key")]
+
+
+@pytest.mark.parametrize(("model", "variable", "value"), OTHER_PROVIDERS)
+def test_api_check_accepts_another_provider(monkeypatch: pytest.MonkeyPatch, model: str,
+                                            variable: str, value: str) -> None:
+    monkeypatch.setenv(variable, value)
+
+    check_api_env(API_VALUES | {"LANGUAGE_MODEL": model})
+
+
+@pytest.mark.parametrize(("model", "variable", "value"), OTHER_PROVIDERS)
+def test_api_check_reports_what_another_provider_needs(monkeypatch: pytest.MonkeyPatch, model: str,
+                                                       variable: str, value: str) -> None:
+    for name in ("VLLM_BASE_URL", "OPENAI_API_KEY", "OPENAI_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+
+    with pytest.raises(ConfigurationError, match=variable):
+        check_api_env(API_VALUES | {"LANGUAGE_MODEL": model})

@@ -1,4 +1,4 @@
-%% Cloud architecture: MAP on Google Cloud, as infra/ deploys it (cloud-deployment)
+%% Cloud architecture: MAP on Google Cloud, as infra/ deploys it (cloud-infrastructure)
 %%{init: {"flowchart": {"nodeSpacing": 40, "rankSpacing": 60, "padding": 12, "wrappingWidth": 260}}}%%
 flowchart TB
   CALLER(["Caller<br/>staff laptop<br/>Google identity + session token"])
@@ -10,7 +10,7 @@ flowchart TB
     ING["ingestion job<br/>started by hand<br/>service account map-ingestion"]
   end
 
-  GEMINI["Gemini API<br/>outside the project<br/>API key"]
+  VERTEX["Gemini 3.1 Flash-Lite<br/>on Vertex AI, global location"]
 
   subgraph VPC["VPC map-vpc · subnet 10.10.0.0/24 · no public IPs"]
     HAPI["HAPI VM<br/>e2-medium · port 8080, subnet only<br/>SSH only through IAP"]
@@ -24,14 +24,14 @@ flowchart TB
 
   subgraph APIS["Google APIs · each workload uses its own service account"]
     direction LR
-    SM["Secret Manager<br/>database-url, session-secret,<br/>hapi-db-password, gemini-api-key"]
+    SM["Secret Manager<br/>database-url, session-secret,<br/>hapi-db-password"]
     AR["Artifact Registry<br/>app, ingestion, hapi images"]
     GCS["Cloud Storage<br/>FHIR bundles, pipeline artifacts"]
     LOG["Cloud Logging<br/>app, job and HAPI output"]
   end
 
   CALLER -->|"HTTPS"| FE --> APP
-  APP -->|"HTTPS"| GEMINI
+  APP -->|"HTTPS, as map-app"| VERTEX
   APP -->|"HTTP :8080<br/>Direct VPC egress"| HAPI
   APP -->|"SQL :5432"| EDB
   ING -->|"HTTP :8080"| HAPI
