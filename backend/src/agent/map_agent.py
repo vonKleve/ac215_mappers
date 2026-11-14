@@ -67,7 +67,7 @@ map_agent = Agent(
     defer_model_check=True,
 )
 
-EVIDENCE_PER_SEARCH = 8
+EVIDENCE_PER_SEARCH = 20   # chunks per record search (the most the engine allows); was 8
 FHIR_PAGE_SIZE = "50"            # default _count, so one search can't return a whole record
 FHIR_MAX_CHARS = 80_000  # a full page of 50 lab results is ~55k characters          # cap on what one FHIR search hands back to the model
 _RESOURCE_TYPE = re.compile(r"[A-Z][A-Za-z]{1,63}")

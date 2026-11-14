@@ -22,6 +22,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from adapters.fhir.hapi_client import HapiFhirClient
 from adapters.store import chunk_store
+from agent.map_agent import EVIDENCE_PER_SEARCH
 from application import sessions, wiring
 from main import app
 
@@ -224,7 +225,7 @@ def test_a_question_reaches_both_tools_for_the_session_patient_only(
     assert response.status_code == 200
     assert response.json() == {"response": "Your LDL was 120 mg/dL [Observation/obs-1]."}
     # The record index: searched for this patient in this dataset only, 8 results at most
-    assert database.searches() == [(PATIENT, DATASET, 8)]
+    assert database.searches() == [(PATIENT, DATASET, EVIDENCE_PER_SEARCH)]
     assert "LDL = 120 mg/dL" in gemini.tool_results["search_patient_records"]
     # HAPI: the model's own patient filter was replaced by the session's
     [search] = hapi.searches("Observation")
