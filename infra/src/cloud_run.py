@@ -50,7 +50,7 @@ app_service = gcp.cloudrunv2.Service(
         "containers": [{
             "image": app_image.ref, # by digest
             "ports": {"container_port": 8000},
-            "resources": {"limits": {"cpu": "1", "memory": "1Gi"}},
+            "resources": {"limits": {"cpu": "2", "memory": "4Gi"}},
             "envs": env_vars("app", {
                 "DATABASE_URL": database_url.secret_id,
                 "SESSION_SECRET": session_secret.secret_id,
