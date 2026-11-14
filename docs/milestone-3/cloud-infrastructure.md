@@ -13,9 +13,10 @@ The following components are deployed:
 | HAPI FHIR | Compute Engine VM |  Pre-built FHIR application for CRUD operations on structured medical data |
 | Database | Cloud SQL for PostgreSQL | Holds `hapi_db` for HAPI, and `ehr_db`, the record index |
 | Language model | Vertex AI | Gemini 3.1 Flash-Lite, served by Google; `app` calls it as its service account |
+| Evaluation pipeline | Vertex AI Pipelines | Tier 1 search evaluation, started by hand: runs `ingestion`, scores the search through `app`, logs to W&B ([evaluation-pipeline.md](evaluation-pipeline.md)) |
 | Supporting services | Secret Manager | Holds credentials, encryption keys |
 | Supporting services | Artifact Registry | Holds docker images which are deployed in Cloud Run or Compute Engine VM |
-| Supporting services | Cloud Storage | Buckets storage - data bundles, `pulumi` state |
+| Supporting services | Cloud Storage | Buckets storage - data bundles, the pipeline's outputs, `pulumi` state |
 | Supporting services | Cloud Logging | Collecting logs |
 | Supporting services | Cloud Trace | Collecting traces |
 
@@ -97,18 +98,18 @@ The setting `LANGUAGE_MODEL` controls the target:
 
 ## Deployment
 
-`pulumi up` in `infra/` deploys everything: the infrastructure, the three images, and both Cloud
+`pulumi up` in `infra/` deploys everything: the infrastructure, the four images, and both Cloud
 Run workloads.
 
 1. **Preview.** `pulumi preview` lists the changes. It doesn't build the images, so an image that
    may have changed shows its digest as unknown.
-2. **Apply.** `pulumi up` builds the `app`, `ingestion` and `hapi` images for amd64, pushes them,
+2. **Apply.** `pulumi up` builds the `app`, `ingestion`, `hapi` and `evaluation` images for amd64, pushes them,
    and applies the changes. A failed build stops it before Cloud Run changes. Cloud Run runs each
    image by digest, so `app` gets a new revision only when its image changes.
 3. **Load the data (by hand).** Upload the bundles to the bundles bucket, then run
    `gcloud run jobs execute ingestion --region us-east1 --wait`.
 
-[`infra/runbooks/cloud.md`](../../infra/runbooks/cloud.md) has full instructions for 1st deployment.
+The [cloud runbook](../runbooks/cloud.md) has the full steps, from a new project to a running stack.
 
 ## Resources in the console
 
@@ -124,8 +125,9 @@ the links. Pulumi adds a suffix to some names (shown as `-*`), so those links op
 | VPC, subnet, Cloud SQL peering range | `map-vpc-*`, `map-subnet-*`, `map-psa-range-*` | [VPC networks](https://console.cloud.google.com/networking/networks/list?project=ac215-map) |
 | Firewall rules | `allow-hapi-from-subnet-*`, `allow-ssh-from-iap-*` | [firewall](https://console.cloud.google.com/networking/firewalls/list?project=ac215-map) |
 | Buckets | `ac215-map-data-bundles`, `ac215-map-pipeline-artifacts` | [buckets](https://console.cloud.google.com/storage/browser?project=ac215-map) |
-| Image registry | `map` (`app`, `ingestion`, `hapi`) | [Artifact Registry](https://console.cloud.google.com/artifacts/docker/ac215-map/us-east1/map?project=ac215-map) |
-| Secrets | `database-url`, `session-secret`, `hapi-db-password` | [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=ac215-map) |
+| Image registry | `map` (`app`, `ingestion`, `hapi`, `evaluation`) | [Artifact Registry](https://console.cloud.google.com/artifacts/docker/ac215-map/us-east1/map?project=ac215-map) |
+| Secrets | `database-url`, `session-secret`, `hapi-db-password`, `wandb-api-key` | [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=ac215-map) |
+| Pipeline runs | `map-eval-tier1-*` | [Vertex AI Pipelines](https://console.cloud.google.com/vertex-ai/pipelines/runs?project=ac215-map) |
 | Service accounts | `map-app`, `map-ingestion`, `map-hapi-vm`, `map-pipeline` | [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts?project=ac215-map) |
 | Project roles of the service accounts | — | [IAM](https://console.cloud.google.com/iam-admin/iam?project=ac215-map) |
 | Enabled APIs | — | [APIs](https://console.cloud.google.com/apis/dashboard?project=ac215-map) |

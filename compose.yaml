@@ -126,7 +126,7 @@ services:
       - ./data:/app/data      # reads data/raw, writes data/processed
     # The demo: 5 of synthea-boston-v2's 20 patients, as dataset synthea-boston-v2-demo (about
     # 2,600 chunks instead of 15,000, so it loads fast). Loads HAPI (skips patients already there),
-    # chunks, and embeds into pgvector. All 20: see DEMO.md.
+    # chunks, and embeds into pgvector. All 20: see docs/runbooks/local.md.
     command:
       - python
       - -m

@@ -1,7 +1,7 @@
 # Ingestion
 
 Turns raw FHIR bundles (Synthea / Coherent) into the two stores MAP reads from. What the
-dataset is, its quirks, and why it is built this way: [`docs/DATA.md`](../docs/DATA.md).
+dataset is, its quirks, and why it is built this way: [`docs/DATA.md`](../../../docs/DATA.md).
 
 ```text
 data/raw/<dataset>/fhir/*.json

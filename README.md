@@ -8,17 +8,43 @@ All patients come from [Synthea](https://synthea.mitre.org/). No real people are
 
 ---
 
+## Milestone 3 at a glance
+
+In Milestone 3 we deployed MAP to Google Cloud, added logs and traces, documented and tested the API,
+evaluated the search and the answers, and ran the search evaluation as a Vertex AI pipeline.
+The changes since Milestone 2:
+
+| Deliverable | Where |
+|---|---|
+| Cloud deployment: one `pulumi up` from `infra/` deploys the Cloud Run service `app`, the Cloud Run job `ingestion`, Cloud SQL (PostgreSQL with pgvector) and a VM for HAPI, in project `ac215-map`, `us-east1` | [Cloud runbook](docs/runbooks/cloud.md), [cloud architecture](docs/milestone-3/cloud-infrastructure.md) |
+| Access for the teaching staff: `app` accepts only callers with `roles/run.invoker`, which we grant with the stack setting `appInvokers` | [Cloud runbook, step 4](docs/runbooks/cloud.md#4-give-access) |
+| Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model) |
+| Pause, resume, tear down and redeploy the stack with the settings `paused` and `protect` | [Cloud runbook](docs/runbooks/cloud.md#pause-and-resume) |
+| Frontend against the cloud: the Streamlit chat runs locally and calls the cloud `app` through `gcloud run services proxy` | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud) |
+| Login and sessions: login with a patient ID returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
+| Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
+| Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-3/error-handling.md) |
+| Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md) |
+| Tests: 375 (278 unit, 97 integration), plus 9 tests of the Pulumi program | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
+| Evaluation with W&B tracking: Tier 1 scores the record search (266 questions), Tier 2 scores the answers to the 50 EV-1 questions with code checks and an LLM judge | [evaluation/](evaluation/README.md), [Tier 2 results](docs/milestone-3/evaluation-tier2.md), W&B screenshots: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
+| Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-3/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
+| Data: `dataset_v4` to `dataset_v6` add 1,000 living Boston patients and 1,943 synthetic question-answer pairs | [Data versioning](#data-versioning) |
+
+![Cloud architecture](docs/milestone-3/diagrams/cloud-architecture.png)
+
+---
+
 ## Milestone 2 at a glance
 
 | Deliverable | Where |
 |---|---|
-| Environment setup and one-command run | [Run the demo](#run-the-demo-5-patients): `docker compose --profile seed up -d` |
+| Environment setup and run | [Local runbook](docs/runbooks/local.md) |
 | Dockerfiles | `backend/Dockerfile`, `frontend/Dockerfile`, `synthea/Dockerfile.generator`, `data-versioning/Dockerfile` |
 | Data versioning | DVC, tags `dataset_v1` to `dataset_v3`: [Data versioning](#data-versioning) |
 | RAG pipeline: collection, chunking, vector database | [Ingestion](backend/src/ingestion/README.md), [data guide](docs/DATA.md) |
-   | One retrieval, input and output | [Using the app](#4-using-the-app) |
+| One retrieval, input and output | [Using the app](#using-the-app) |
 | Logs from a pipeline run | [docs/evidence/seed-job.log](docs/evidence/seed-job.log) |
-| App skeleton | Streamlit chat and FastAPI agent: [Use it](#4-use-it), [DEMO.md](DEMO.md) |
+| App skeleton | Streamlit chat and FastAPI agent: [Using the app](#using-the-app) |
 | Architecture | [How it fits together](#how-it-fits-together), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Tests | [Run the tests](#run-the-tests) |
 
@@ -26,46 +52,33 @@ All patients come from [Synthea](https://synthea.mitre.org/). No real people are
 
 ---
 
-## Run the demo (5 patients)
+## Run MAP
 
-The demo loads 5 synthetic patients and starts the chat.
-It runs on a laptop with Docker. Nothing else needs to be installed.
-
-### What you need
-
-* [Git](https://git-scm.com/)
-* [Docker Desktop](https://www.docker.com/products/docker-desktop/), running
-* A bash shell: Terminal on macOS or Linux, Git Bash on Windows (it comes with Git)
-* A Gemini API key for the chat. A free key from Google AI Studio works.
-
-### 1. Get the code
+Clone the repo, then follow one of the two runbooks. They have the full steps, and they are the
+reference for running and deploying MAP.
 
 ```bash
 git clone https://github.com/vonKleve/ac215_mappers.git
 cd ac215_mappers
 ```
 
-### 2. Add the Gemini key
+| Where | Runbook | What it covers |
+|---|---|---|
+| A laptop, with Docker Compose | [docs/runbooks/local.md](docs/runbooks/local.md) | Start the stack, load the 5 demo patients, open the chat, start the trace viewer |
+| Google Cloud | [docs/runbooks/cloud.md](docs/runbooks/cloud.md) | Deploy with one `pulumi up`, give access, load the data, check `app` with curl, run the frontend against the cloud, redeploy, pause, tear down |
 
-The key goes in `../secrets/secrets.env`. This folder is next to the repo, not inside it. Replace your-key-here with your key, then run these commands to create the folder and the file:
+Locally, `app` calls the Gemini API with a key in `../secrets/secrets.env`.
+In the cloud, it calls Vertex AI as its service account, so it needs no key.
 
-```bash
-mkdir -p ../secrets
-echo 'GEMINI_API_KEY=your-key-here' > ../secrets/secrets.env
-```
+### The demo patients
 
-### 3. Start and load the demo
-
-```bash
-docker compose --profile seed up -d
-```
-
-This one command builds the images and starts every container.
-Two of them are one-off jobs that prepare the demo data:
+The seed jobs prepare the demo data:
 
 1. `synthea-generator` generates the 20 patients of the `synthea-boston-v2` dataset.
 2. `ingestion` loads 5 of them, the demo set `synthea-boston-v2-demo`.
    Their records go into HAPI, and their chunks and embeddings go into the search index.
+
+In the cloud, the `ingestion` job loads the same 5 patients.
 
 **Why generate 20 patients but load only 5?**
 Generating 20 shows the data generation step and gives us a range of test cases.
@@ -73,17 +86,15 @@ Loading all 20 takes much longer, so the demo loads 5.
 They were chosen to cover different cases: a lab trend, several chronic conditions,
 a child, a thin record, and a lung condition.
 To try other patients, change the patient IDs in `compose.yaml`,
-or load all 20 as shown in [DEMO.md](DEMO.md).
+or load all 20 as shown in [Load other data](#load-other-data).
 
-The first run takes a few minutes. To watch it: `docker compose --profile seed logs -f ingestion`.
-Running the command again is safe: it skips anything already loaded.
-
-### 4. Using the app
+### Using the app
 
 * **Chat:** http://localhost:8501. Log in as a patient by typing a patient ID from the table below,
   or as an admin by picking any patient from the list. Neither needs a password.
   The patients appear once they are loaded into HAPI; refresh the page if it shows an error.
   After login, **Chat** answers questions and **Records** lists the patient's records by type, newest first.
+  To use the chat with the cloud `app`, follow [step 7 of the cloud runbook](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud).
 * **API docs (Swagger):** http://localhost:8000/docs
 * **HAPI, the raw records:** http://localhost:8080/fhir/swagger-ui/
 
@@ -94,8 +105,6 @@ Running the command again is safe: it skips anything already loaded.
 | Antonia Garibay | `aee7bbe1-0c45-c028-1e62-1f4cdb30c273` | Do I have any cholesterol results? |
 | Herschel Greenfelder | `c86c400e-ff88-a1e3-2e23-caa4d8311f47` | Summarize my health. |
 | Karina Runolfsson | `35b353dd-402b-571a-d67a-af0a104d0854` | What is emphysema, and how is mine being treated? |
-
-[DEMO.md](DEMO.md) lists the answers to expect.
 
 ![The chat answers with citations](docs/images/chat-ui.png)
 
@@ -118,7 +127,7 @@ which opens in HAPI at `http://localhost:8080/fhir/<source_reference>`.
 
 ![One retrieval in Swagger](docs/images/retrieval-swagger.png)
 
-### 5. Call the API
+### Call the API
 
 Every call after login sends the session token in the `X-MAP-Session` header.
 The patient comes from the token, so the patient endpoints take no patient ID.
@@ -133,7 +142,13 @@ The patient comes from the token, so the patient endpoints take no patient ID.
 | `POST /api/v1/rag/query`, `POST /api/v1/rag/search` | admin | Search the index for any patient, without the LLM |
 | `GET /health` | none | 200 while the app runs |
 
-Log in, then browse and ask (needs `jq`):
+Every response except `/health` has an `X-Trace-ID` header.
+A classified failure returns `{detail, error_class, trace_id}` ([error handling](docs/milestone-3/error-handling.md)).
+[api.md](docs/milestone-3/api.md) is the full contract, and `test_api_contract.py` checks the app against it.
+On Cloud Run, each call also needs a Google identity token; `gcloud run services proxy` adds it.
+[docs/runbooks/api.md](docs/runbooks/api.md) has calls for both the local stack and Cloud Run.
+
+On the local stack, log in, then browse and ask (needs `jq`):
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8000/api/v1/auth/login -H 'content-type: application/json' \
@@ -149,17 +164,28 @@ curl -s -X POST localhost:8000/api/v1/me/ask -H "X-MAP-Session: $TOKEN" -H 'cont
 
 ![System architecture](docs/diagrams/system-architecture.png)
 
+The diagram shows the local stack. In the cloud, the same `app` and `ingestion` images run on
+Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
+([cloud architecture](docs/milestone-3/cloud-infrastructure.md)).
+
 * **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
-* **Frontend:** Streamlit chat.
+* **Agent:** `pydantic-ai`, with two tools. `search_patient_records` searches the record index,
+  and `query_patient_fhir` queries HAPI. Both are limited to the patient of the session.
+* **Frontend:** Streamlit chat. We don't deploy it to the cloud.
 * **Patient records:** HAPI FHIR server (HL7 FHIR R4).
 * **Search index:** PostgreSQL 18 with `pgvector`.
-* **Embedding model:** `all-MiniLM-L6-v2` through fastembed. It runs locally.
-* **Chat model:** Gemini, through `pydantic-ai`.
+* **Embedding model:** `all-MiniLM-L6-v2` through fastembed. It runs inside the container; the `app` and `ingestion` images include it.
+* **Chat model:** Gemini 3.1 Flash-Lite. Locally through the Gemini API with a key, in the cloud through Vertex AI.
+  `LANGUAGE_MODEL` takes any pydantic-ai `provider:model`.
+* **Logs and traces:** JSON logs on stdout and OpenTelemetry traces. Locally, `compose.observability.yaml`
+  adds Grafana to view both. In the cloud, they go to Cloud Logging and Cloud Trace.
 * **Containers:** Docker and Docker Compose.
+* **Cloud:** Google Cloud, deployed with a Pulumi program in Python (`infra/`).
+* **Evaluation:** `evaluation/`, its own uv project, tracked in Weights & Biases.
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the diagram, the data pipeline, and the request flow.
 
-Not built yet (Milestone 3): a citation gate that checks every cited record,
+Not built yet: a citation gate that checks every cited record,
 Health Math tools for trends and calculations, and an LLM veracity checker.
 
 ---
@@ -172,16 +198,20 @@ ac215_mappers/
 │   ├── Dockerfile         # Two images: "app" (the API) and "ingestion" (the data job)
 │   ├── pyproject.toml     # Backend dependencies (uv), with "api" and "ingestion" groups
 │   ├── src/               # The backend code. See "Backend layers" below.
-│   └── tests/             # Unit, API and integration tests
+│   └── tests/             # Unit and integration tests
 ├── frontend/              # Streamlit chat: Dockerfile, pyproject.toml, src/app.py
+├── evaluation/            # Tier 1 and Tier 2 evaluation, question sets, W&B tracking
+├── infra/                 # Pulumi program for Google Cloud, the HAPI image, the Cloud Run environment
 ├── synthea/               # Generates the synthetic patients: Dockerfile.generator, generate.sh
 ├── data-versioning/       # The DVC container and how we version the data
 ├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
 ├── docs/                  # Architecture, data guide, diagrams, screenshots, run logs
-├── data/                  # Generated data (not in git); data/raw.dvc is the DVC pointer
+│   ├── milestone-3/       # API, cloud architecture, error handling, observability, testing, Tier 2
+│   └── runbooks/          # How to run MAP locally and on Google Cloud
+├── data/                  # Generated data (not in git); raw.dvc and synth-qa.dvc are the DVC pointers
 ├── compose.yaml           # Every container, the seed jobs, and the DVC tool
-├── DEMO.md                # How to run and use the chat demo
-├── pyproject.toml         # uv workspace (backend, frontend) and pytest settings
+├── compose.observability.yaml  # The local trace viewer (Grafana)
+├── pyproject.toml         # uv workspace (backend, frontend, evaluation) and pytest settings
 └── uv.lock                # Exact versions of all dependencies
 
 ```
@@ -214,7 +244,7 @@ The code in `backend/src` has five layers:
 ### How the rules are checked
 
 import-linter checks them, with the contracts in `[tool.importlinter]` in `backend/pyproject.toml`.
-The test `backend/tests/test_architecture.py` runs it, so a wrong import fails the test suite.
+The test `backend/tests/unit/test_architecture.py` runs it, so a wrong import fails the test suite.
 By hand: `cd backend && uv run lint-imports`.
 
 ---
@@ -223,7 +253,7 @@ By hand: `cd backend && uv run lint-imports`.
 ## Data versioning
 
 The raw data in `data/raw` is versioned with [DVC](https://dvc.org).
-Git holds only the pointer file `data/raw.dvc`.
+Git holds only the pointer files `data/raw.dvc` and `data/synth-qa.dvc`.
 The files are in the Google Cloud Storage bucket `gs://map-ac215-dvc/dvc_store`.
 Each version is a Git tag.
 
@@ -232,6 +262,12 @@ Each version is a Git tag.
 | `dataset_v1` | Coherent: 171 patients (FHIR, DICOM, DNA) | 516 | 6.65 GB |
 | `dataset_v2` | v1 + `synthea-boston-v1`: 109 Boston patients | 628 | 6.99 GB |
 | `dataset_v3` | v2 + `synthea-boston-v2`: 20 patients, the source of the demo | 651 | 7.04 GB |
+| `dataset_v4` | v3 + `synthea-boston-1k`: 1,000 living and 123 deceased Boston patients | 1,777 | 10.56 GB |
+| `dataset_v5` | v4 + `synthea-boston-1k-mini` (60 patients), and `data/synth-qa`: 1,943 synthetic question-answer pairs | 1,840 + 10 | 10.62 GB + 14 MB |
+| `dataset_v6` | v5 split by patient into test (100) and dev (900); the mini set cut to 50 dev patients | 1,830 + 10 | 10.61 GB + 14 MB |
+
+[data-versioning/README.md](data-versioning/README.md) describes each version.
+The synthetic question-answer pairs are for evaluation: [evaluation/datasets/synth/README.md](evaluation/datasets/synth/README.md).
 
 Which data each container uses:
 
@@ -239,7 +275,7 @@ Which data each container uses:
 |---|---|
 | `synthea-generator` | Writes `data/raw/synthea-boston-v2`, byte-identical to the copy in `dataset_v3` |
 | `ingestion` | Reads `data/raw/synthea-boston-v2` and loads 5 patients as `synthea-boston-v2-demo` |
-| `app` | Serves `synthea-boston-v2-demo` (`RAG_DATASET_ID` in `backend/.env.local-docker`) |
+| `app` | Serves `synthea-boston-v2-demo` (`RAG_DATASET_ID` in `backend/.env.local-docker`, and in `infra/env/app.yaml` for the cloud) |
 | `dvc` | Pushes and pulls `data/raw` |
 
 You do not need DVC to run the demo: the seed job generates the same files.
@@ -259,7 +295,8 @@ and `frontend` uses `frontend/pyproject.toml` (both locked in `uv.lock`).
 ## Secrets and credentials
 
 No key is in the repository or in an image.
-Keys live in `../secrets/`, next to the repository, outside the Docker build context.
+
+Locally, keys live in `../secrets/`, next to the repository, outside the Docker build context.
 
 | File | Used by | How the container gets it |
 |---|---|---|
@@ -272,17 +309,26 @@ The other settings are in `backend/.env.local-docker`.
 None of them has a default in the code, so the app and the ingestion job stop at start-up and name any variable that is missing.
 One of them, `SESSION_SECRET`, is the key that signs session tokens; the value in that file is for local use only.
 
+In the cloud, Pulumi generates the secrets `database-url`, `session-secret` and `hapi-db-password`
+and stores them in Secret Manager. Cloud Run passes `database-url` to `app` and `ingestion`,
+and `session-secret` to `app`. The HAPI VM reads `hapi-db-password` at boot.
+`app` calls Vertex AI as its service account `map-app`, so the cloud has no Gemini API key.
+The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.yaml`.
+
 ---
 
 ## Limits
 
 * The search uses text only. It does not read images (DICOM) or genomic data.
 * The search answer copies sentences from the evidence. It is not a diagnosis or treatment advice.
-* The login has no password. Anyone can log in as admin and open any patient, and
+* The login has no password. Anyone who can reach `app` can log in as admin and open any patient, and
   `GET /api/v1/auth/patients` lists every patient. That is acceptable only because every record is synthetic.
+  In the cloud, only callers with `roles/run.invoker` (or project Owners) reach `app`.
 * A session can't be ended early. Logging out forgets the token in the frontend,
   but the token stays valid until it expires, 8 hours after login.
 * Two datasets with the same FHIR IDs overwrite each other in `chunks`.
+* Answers to list and "latest" questions, such as current medicines or the last visit, often miss facts
+  ([Tier 2 results](docs/milestone-3/evaluation-tier2.md)).
 
 ---
 
@@ -296,6 +342,7 @@ This part is for the team: setting up a machine, loading other data, and everyda
 * [uv](https://astral.sh/uv), to run the code and the tests outside Docker.
   Run `uv sync` once. It installs the exact versions from `uv.lock`.
 * For DVC: your GCS key at `../secrets/data-service-account.json`, then `docker compose build dvc`.
+* For the cloud: gcloud and Pulumi, as listed in the [cloud runbook](docs/runbooks/cloud.md#prerequisites).
 
 ### Everyday commands
 
@@ -338,7 +385,7 @@ docker compose up -d app
 DVC runs in its own container, so it does not need to be installed.
 
 ```bash
-docker compose run --rm -T dvc dvc pull                             # all data for this version (~7 GB)
+docker compose run --rm -T dvc dvc pull                             # all data for this version (~10.6 GB)
 docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-v1  # one folder only
 docker compose run --rm -T dvc dvc status                           # does data/raw match the pointer?
 ```
@@ -376,15 +423,16 @@ docker compose exec app python -m cli.ingest search "blood pressure" --patient R
 
 ### Run the tests
 
-Start Postgres first. The integration tests use it.
+The tests need no Docker and no network: the integration tests mock Postgres, HAPI, Gemini and the
+embedding model. `uv run pytest` runs 375 tests (278 unit, 97 integration) in a few seconds.
+The Pulumi program is its own uv project, so its 9 tests run from `infra/`, with every Google Cloud call mocked.
 
 ```bash
-docker compose up -d postgres
-uv run pytest -q
+uv run pytest -q                       # backend and evaluation
+(cd infra && uv run pytest -q)         # the Pulumi program
 ```
 
-The integration test creates its own schema and drops it at the end.
-It does not change your data.
+[docs/milestone-3/testing.md](docs/milestone-3/testing.md) describes what each kind of test covers.
 
 ---
 
