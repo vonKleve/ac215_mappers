@@ -3,10 +3,12 @@ import json
 import urllib.error
 
 import httpx
+import pytest
 
 import map_evaluation.tier2 as tier2
 from map_evaluation.client import SearchClient
-from map_evaluation.tier2 import FHIR_DIR, ROOT, backend_index, evaluate, fhir_dir_for, rescore, summarize
+from map_evaluation.tier2 import (FHIR_DIR, ROOT, EmptyIndex, backend_index, evaluate, fhir_dir_for, rescore,
+                                  summarize)
 
 PATIENT = "patient-1"
 QUESTIONS = [
@@ -86,17 +88,29 @@ def test_fhir_dir_comes_from_the_questions_dataset(tmp_path):
     assert fhir_dir_for(synthetic, tmp_path) == tmp_path  # --fhir-dir overrides
 
 
-def test_backend_reports_its_dataset_and_embedder():
+def search_client(evidence: list[dict]) -> SearchClient:
+    """A backend whose index searches in synthea-boston-1k-test and finds `evidence`."""
     def backend(request):
         if request.url.path == "/api/v1/auth/login":
             return httpx.Response(200, json={"token": "t"})
         return httpx.Response(200, json={
-            "evidence": [], "delivered_chunk_ids": [],
+            "evidence": evidence, "delivered_chunk_ids": [],
             "query_metadata": {"dataset_id": "synthea-boston-1k-test",
                                "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2"}})
-    search = SearchClient("http://backend", transport=httpx.MockTransport(backend))
-    assert backend_index(search, QUESTIONS[0]) == {"dataset": "synthea-boston-1k-test",
-                                                  "embedder": "sentence-transformers/all-MiniLM-L6-v2"}
+    return SearchClient("http://backend", transport=httpx.MockTransport(backend))
+
+
+def test_backend_reports_its_dataset_and_embedder():
+    chunk = {"chunk_id": "c1", "patient_id": QUESTIONS[0]["patient_id"],
+             "dataset_id": "synthea-boston-1k-test", "resource_id": "Condition/1"}
+    assert backend_index(search_client([chunk]), QUESTIONS[0]) == {
+        "dataset": "synthea-boston-1k-test", "embedder": "sentence-transformers/all-MiniLM-L6-v2"}
+
+
+def test_a_backend_that_finds_nothing_for_the_patient_stops_the_run():
+    # The app searched another dataset than the patient's: MAP would never search successfully
+    with pytest.raises(EmptyIndex, match="RAG_DATASET_ID"):
+        backend_index(search_client([]), QUESTIONS[0])
 
 
 def test_resume_asks_only_the_answers_that_are_missing_or_failed(tmp_path):

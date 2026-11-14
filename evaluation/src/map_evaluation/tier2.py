@@ -84,11 +84,22 @@ def fhir_dir_for(question: dict, fhir_dir: Path | None = None) -> Path:
     return ROOT / "data/raw" / question["dataset"] / "fhir" if question.get("dataset") else FHIR_DIR
 
 
+class EmptyIndex(Exception):
+    """The backend's index has no records for the patient: MAP would never find anything by search."""
+
+
 # What the backend answers from, as it reports it (one admin search, as Tier 1 does): its dataset
 # and embedding model. The search also loads the embedding model, so no timed answer pays for that.
+# An empty search stops the run: the app searches another dataset than the questions' patients are
+# in, and MAP would answer from FHIR lookups alone (the first test run did, with the mini index).
 def backend_index(search: SearchClient, question: dict) -> dict:
     search.login(question["patient_id"])
-    metadata = search.search(question["question"], question["patient_id"], 1).query_metadata
+    response = search.search(question["question"], question["patient_id"], 1)
+    metadata = response.query_metadata
+    if not response.evidence:
+        raise EmptyIndex(f"the backend's index (dataset {metadata.dataset_id}) has no records for patient "
+                         f"{question['patient_id']}. Check RAG_DATASET_ID in backend/.env.local-docker, "
+                         "then recreate the app")
     return {"dataset": metadata.dataset_id, "embedder": metadata.embedding_model_id}
 
 
@@ -299,6 +310,8 @@ def main(argv: list[str] | None = None) -> None:
             parser.error(f"{error.request.url.path} returned {error.response.status_code}. Is patient "
                          f"{questions[0]['patient_id']} loaded into HAPI, and does the app's RAG_DATASET_ID "
                          "name the dataset you indexed?")
+        except EmptyIndex as error:
+            parser.error(str(error))
         print(f"backend answers from dataset {backend['dataset']} with {backend['embedder']}")
         now = datetime.now(timezone.utc).isoformat(timespec="seconds")
         done = {}
