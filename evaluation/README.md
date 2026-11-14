@@ -25,7 +25,9 @@ evaluation/
 │   ├── citations.py  # Tier 2: citation validity and gold recall
 │   ├── facts.py      # Tier 2: expected values, dates and list items in the answer
 │   ├── judge.py      # Tier 2: LLM judge for groundedness, relevance and advice
-│   └── labels.py     # Tier 2: hand-label sheet, and agreement with the judge
+│   ├── labels.py     # Tier 2: hand-label sheet, and agreement with the judge
+│   ├── offline.py    # the backend's search, in memory, for any embedding model
+│   └── compare_embedders.py  # run Tier 1 for several embedding models
 ├── datasets/         # question sets: Tier 1 (tier1.v2.jsonl), EV-1 for Tier 2 (ev-1.jsonl), and their builders
 ├── labels/           # the 20 hand labels that check the judge
 ├── results/          # saved Tier 2 runs
@@ -135,6 +137,28 @@ uv run --project evaluation python -m map_evaluation.labels agree \
 - For Cloud Run, add `--base-url <service URL>` and `EVAL_ID_TOKEN=$(gcloud auth print-identity-token)`.
 - The judge reads the cited records' chunks from Postgres and their FHIR fields from
   `data/raw/synthea-boston-v2/fhir`.
+
+## Compare embedding models
+
+The backend's vector table holds one embedding model at a time, so comparing models through it
+would mean re-indexing the shared database for each. `compare_embedders` instead repeats the
+backend's search in memory from the same `chunks.jsonl`: exact cosine distance over one patient's
+chunks, top K, then the context builder's character budget. It needs no backend or database.
+
+```bash
+uv run python -m map_evaluation.compare_embedders evaluation/datasets/tier1.v2.jsonl --k 5 8 12 20 \
+    --wandb --wandb-entity <team> --group embedder-sweep
+```
+
+- Models (all CPU, through fastembed like the backend): MiniLM (the backend's), `BAAI/bge-small-en-v1.5`,
+  `snowflake/snowflake-arctic-embed-s`, `BAAI/bge-base-en-v1.5`, `nomic-ai/nomic-embed-text-v1.5`.
+  `--models` picks some. Each gets the query and document prefixes it was trained with (`offline.MODELS`).
+- Chunk embeddings are cached in `evaluation/.cache/embeddings/` (git-ignored), by model and chunk texts.
+- W&B runs are named `tier1-<split>-<model>-k<K>` and tagged `offline-search`; the config adds the
+  prefixes and the chunk file's SHA-256.
+- Checked against the backend: MiniLM offline returns the same chunks, in the same order, as
+  `/api/v1/rag/search` for all 188 dev questions at K = 5, 8, 12 and 20.
+- Needs the `offline` dependency group (fastembed, numpy), installed by a plain `uv sync` from the root.
 
 ## Run the tests
 

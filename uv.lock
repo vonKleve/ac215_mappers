@@ -1458,6 +1458,10 @@ dependencies = [
 dev = [
     { name = "pytest" },
 ]
+offline = [
+    { name = "fastembed" },
+    { name = "numpy" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1469,6 +1473,10 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8.3" }]
+offline = [
+    { name = "fastembed", specifier = ">=0.7" },
+    { name = "numpy", specifier = ">=2.3" },
+]
 
 [[package]]
 name = "map-frontend"
