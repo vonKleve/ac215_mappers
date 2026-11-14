@@ -87,6 +87,8 @@ curl -s -i -H "X-MAP-Session: $SESSION" -H 'Content-Type: application/json' \
   $API/api/v1/me/ask
 ```
 
+A working stack answers with HTTP 200 and an answer that cites a record. Example screenshots: [the proxy](../milestone-3/images/curl-cloud-setup-proxy.png), [login and question](../milestone-3/images/curl-cloud-via-local-proxy.png).
+
 ## 7. Optional: run the frontend against the cloud
 
 The frontend isn't deployed to the cloud. To use it with the deployed `app`, run it on your machine through the proxy from step 6. In another terminal, from the repo root, run the command below. Then open http://localhost:8501 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`. Stop the local Compose frontend first if it runs, because it uses the same port.
