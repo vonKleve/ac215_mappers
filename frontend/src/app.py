@@ -106,7 +106,7 @@ def show_login() -> None:
             st.error(f"Could not reach the backend: {error}")
             return
         if not patients:
-            st.error("There are no patients on the record server. Load them first, see DEMO.md.")
+            st.error("There are no patients on the record server. Load them first, see docs/runbooks/local.md.")
             return
         patient = st.selectbox("Patient", patients, format_func=lambda p: p["label"])
         st.caption(f"Patient ID: {patient['patient_id']}")

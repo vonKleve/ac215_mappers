@@ -18,7 +18,7 @@ This one-off job (the `seed` profile; a plain `docker compose up` skips it) runs
 1. `synthea-generator` runs `generate.sh` and writes the dataset to `./data`.
 2. `ingestion` loads 5 of the 20 patients, the demo set `synthea-boston-v2-demo` (see
    [The demo set](#the-demo-set)), into HAPI, chunks them, and embeds the chunks into pgvector.
-   It exits when done. [`DEMO.md`](../DEMO.md) shows how to load all 20.
+   It exits when done. [Load all 20 patients](../docs/runbooks/local.md#load-all-20-patients) shows how to load all 20.
 
 Safe to re-run: the generator writes the same files again, and ingestion skips patients already
 in HAPI and chunks already embedded. HAPI must not hold patients loaded some other way (e.g. by

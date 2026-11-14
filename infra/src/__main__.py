@@ -8,23 +8,28 @@ service on Cloud Run. One module per part, each creating its resources when impo
     secret_store.py      the secrets in Secret Manager
     storage.py           Artifact Registry and the buckets
     service_accounts.py  one service account per workload, and what each may read
-    images.py            the app, ingestion and HAPI images, built and pushed
+    images.py            the app, ingestion, HAPI and evaluation images, built and pushed
     hapi_vm.py           the HAPI VM
     cloud_run.py         the app service and the ingestion job
 """
 import pulumi
 
 from cloud_run import app_service, ingestion_job
+from config import project, region
 from database import database
 from hapi_vm import fhir_server_url
+from images import evaluation_image
 from network import network, subnet
 from service_accounts import app_sa, hapi_sa, ingestion_sa, pipeline_sa
 from storage import data_bucket, pipeline_bucket, registry_url
 
 # ------- outputs -------
-# analogous to CloudFormation outputs
+# analogous to CloudFormation outputs. The evaluation pipeline's `submit` reads them
 
+pulumi.export("project", project)
+pulumi.export("region", region)
 pulumi.export("app_url", app_service.uri)
+pulumi.export("evaluation_image", evaluation_image.ref)
 pulumi.export("ingestion_job", ingestion_job.name)
 pulumi.export("network", network.name)
 pulumi.export("subnet", subnet.name)

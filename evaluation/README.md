@@ -5,7 +5,8 @@ so they don't carry evaluation-only dependencies. The method is in the team doc
 ("MAP Evaluation Method" and the "MS3 - Evaluation (Tier 1)" tab).
 
 **Tier 1** checks the record search: for each question, which of the top K chunks hold the
-gold FHIR IDs. Code only, no LLM.
+gold FHIR IDs. Code only, no LLM. Results, the embedding model comparison and a handbook:
+[docs/milestone-3/evaluation-tier1.md](../docs/milestone-3/evaluation-tier1.md).
 
 **Tier 2** checks MAP's answers from `/me/ask`: citations and facts in code, groundedness,
 relevance and advice with an LLM judge. Results: [docs/milestone-3/evaluation-tier2.md](../docs/milestone-3/evaluation-tier2.md).
@@ -25,7 +26,11 @@ evaluation/
 │   ├── citations.py  # Tier 2: citation validity and gold recall
 │   ├── facts.py      # Tier 2: expected values, dates and list items in the answer
 │   ├── judge.py      # Tier 2: LLM judge for groundedness, relevance and advice
-│   └── labels.py     # Tier 2: hand-label sheet, and agreement with the judge
+│   ├── labels.py     # Tier 2: hand-label sheet, and agreement with the judge
+│   ├── offline.py    # the backend's search, in memory, for any embedding model
+│   ├── compare_embedders.py  # run Tier 1 for several embedding models
+│   └── pipeline/     # Tier 1 on Vertex AI Pipelines: the steps, and `submit` to start a run
+├── Dockerfile        # the image of the pipeline's steps
 ├── datasets/         # question sets: Tier 1 (tier1.v2.jsonl), EV-1 for Tier 2 (ev-1.jsonl), and their builders
 ├── labels/           # the 20 hand labels that check the judge
 ├── results/          # saved Tier 2 runs
@@ -66,7 +71,8 @@ Social history and admin Conditions (education, employment, "medication review d
 gold for "what conditions do I have" (decision 7); the codes are listed in `build_questions.py`.
 
 To evaluate against it, the backend must serve all 20 patients: index them as `synthea-boston-v2`
-(see the builder's docstring) and set `RAG_DATASET_ID=synthea-boston-v2` for `app`. To rebuild the
+and set `RAG_DATASET_ID=synthea-boston-v2` for `app` ([Load all 20 patients](../docs/runbooks/local.md#load-all-20-patients)).
+The dev split then gives Recall@8 0.82 on 188 questions. If every metric is 0, the backend still serves the demo dataset. To rebuild the
 file after a data or chunker change, run the builder with `DATABASE_URL` set, and bump the version.
 
 ## Run
@@ -78,6 +84,8 @@ With the backend and HAPI up. `/api/v1/rag/search` serves admins only, so the CL
 ```bash
 uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --out results.json
 ```
+
+On the demo stack this gives Recall@8 0.57 and no out-of-scope chunks.
 
 For the backend on Cloud Run, pass its URL and an identity token (your account needs permission
 to invoke the service):
@@ -106,6 +114,17 @@ uv run python -m map_evaluation.cli questions.jsonl --k 5 8 12 --wandb --wandb-e
   `dataset` (the run's input) and the results JSON.
 - `--wandb-project` defaults to `$WANDB_PROJECT` or `map-eval`; `--wandb-entity` to `$WANDB_ENTITY`.
 - Without network, set `WANDB_MODE=offline` and upload later with `wandb sync`.
+- `--config KEY=VALUE` adds to the run's config; the pipeline adds its job name and the data's hashes.
+
+## Run Tier 1 on Vertex AI Pipelines
+
+The same Tier 1 run, against the cloud stack, as a pipeline:
+1. Run the `ingestion` job.
+2. Keep the questions of `tier1.v2.jsonl` whose patients `app` serves.
+3. Run the evaluation and log it to W&B, in group `vertex-pipeline`.
+4. Fail the run when Recall@8 on dev is under 0.7.
+
+How to start a run: [Run the evaluation pipeline](../docs/runbooks/cloud.md#run-the-evaluation-pipeline).
 
 ## Tier 2 (answer quality)
 
@@ -135,6 +154,31 @@ uv run --project evaluation python -m map_evaluation.labels agree \
 - For Cloud Run, add `--base-url <service URL>` and `EVAL_ID_TOKEN=$(gcloud auth print-identity-token)`.
 - The judge reads the cited records' chunks from Postgres and their FHIR fields from
   `data/raw/synthea-boston-v2/fhir`.
+
+## Compare embedding models
+
+The backend's vector table holds one embedding model at a time, so comparing models through it
+would mean re-indexing the shared database for each. `compare_embedders` instead repeats the
+backend's search in memory from the same `chunks.jsonl`: exact cosine distance over one patient's
+chunks, top K, then the context builder's character budget. It needs no backend or database.
+
+```bash
+uv run python -m map_evaluation.compare_embedders evaluation/datasets/tier1.v2.jsonl --k 5 8 12 20 \
+    --wandb --wandb-entity <team> --group embedder-sweep
+```
+
+- Models (all CPU, through fastembed like the backend): MiniLM (the backend's), `BAAI/bge-small-en-v1.5`,
+  `snowflake/snowflake-arctic-embed-s`, `BAAI/bge-base-en-v1.5`, `nomic-ai/nomic-embed-text-v1.5`.
+  `--models` picks some. Each gets the query and document prefixes it was trained with (`offline.MODELS`).
+- Chunk embeddings are cached in `evaluation/.cache/embeddings/` (git-ignored), by model and chunk texts.
+- W&B runs are named `tier1-<split>-<model>-k<K>` and tagged `offline-search`; the config adds the
+  prefixes and the chunk file's SHA-256.
+- Checked against the backend: MiniLM offline returns the same chunks, in the same order, as
+  `/api/v1/rag/search` for all 188 dev questions at K = 5, 8, 12 and 20.
+- Needs the `offline` dependency group (fastembed, numpy), installed by a plain `uv sync` from the root.
+- For the [Tier 1 results](../docs/milestone-3/evaluation-tier1.md), we sampled 200 dev patients of the
+  synthetic set over `synthea-boston-1k` with `random.Random(215)`, leaving out the mini patients, and pulled
+  and chunked only their bundles.
 
 ## Run the tests
 

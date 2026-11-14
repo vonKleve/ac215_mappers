@@ -3,3 +3,6 @@ encryptedkey: CiQAe+jDfTImsu3ncnPjzZmme3kWwFQXMByXXKJUZo7gRRPAbA8SSQCoRqMzoNqQBE
 config:
   gcp:project: ac215-map
   gcp:region: us-east1
+  map-infra:paused: "false"
+  map-infra:wandbApiKey:
+    secure: v1:4YCLCdkgjVU226/p:5FkQ1dow/81vfEudEomvqlLqRBOcG9xDqws4w9bqqj7YCDt1EQrie3/eAI8a5akH1aMU7D0pEo+opzHyvtCWTKfzWv3X61o8TPtiRomsanZWe6ARmyOV1e/nDjK1a0AwKV6CMsu+

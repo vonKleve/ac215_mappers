@@ -27,8 +27,8 @@ docker compose --profile seed up --build ingestion
 ## 3. Open MAP
 
 - Frontend: http://localhost:8501. Log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`.
-- API docs (Swagger): http://localhost:8000/docs. [api.md](../milestone-3/api.md#examples-with-curl) has curl calls for the same API.
-- HAPI, the raw records: http://localhost:8080/fhir/swagger-ui/
+- API docs (Swagger): http://localhost:8000/docs. [api.md](api.md) has curl calls for the same API.
+- HAPI, the raw records: http://localhost:8080/fhir/swagger-ui/. A cited record opens at `http://localhost:8080/fhir/<Type>/<id>`, for example `/fhir/Observation/<id>`.
 
 ## 4. Optional: start the trace viewer
 
@@ -43,5 +43,15 @@ docker compose -f compose.yaml -f compose.observability.yaml up -d
 The data is kept. If you started the trace viewer, add the same `-f` flags as in step 4.
 
 ```bash
-docker compose down
+docker compose down      # stop; the data is kept
+docker compose down -v   # stop and delete all data; then load the patients again (step 2)
+```
+
+## Load all 20 patients
+
+Step 2 loads 5 of the 20 patients, so it is quick. The other 15 include Jona Spinka, whose very long record (about half of all 20 patients' chunks) tests long lab histories. Loading all 20 takes several times longer, mostly for the embedding.
+
+```bash
+docker compose --profile seed run --rm --no-deps ingestion \
+  python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v2/fhir --dataset synthea-boston-v2
 ```

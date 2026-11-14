@@ -16,7 +16,7 @@ from hapi_vm import fhir_server_url
 from images import app_image, ingestion_image
 from network import network, subnet
 from secret_store import database_url, session_secret
-from service_accounts import app_sa, bucket_access, ingestion_sa, secret_access, vertex_access
+from service_accounts import app_sa, bucket_access, ingestion_sa, pipeline_sa, secret_access, vertex_access
 from storage import data_bucket
 
 ENV_DIR = Path(__file__).parent.parent / "env"
@@ -50,7 +50,7 @@ app_service = gcp.cloudrunv2.Service(
         "containers": [{
             "image": app_image.ref, # by digest
             "ports": {"container_port": 8000},
-            "resources": {"limits": {"cpu": "1", "memory": "1Gi"}},
+            "resources": {"limits": {"cpu": "2", "memory": "4Gi"}},
             "envs": env_vars("app", {
                 "DATABASE_URL": database_url.secret_id,
                 "SESSION_SECRET": session_secret.secret_id,
@@ -72,6 +72,11 @@ for member in app_invokers:
         f"app-invoker-{re.sub(r'[^a-z0-9]+', '-', member.lower())}",
         name=app_service.name, location=region, role="roles/run.invoker", member=member
     )
+# the evaluation pipeline lists the patients and runs the record search
+gcp.cloudrunv2.ServiceIamMember(
+    "pipeline-calls-app", name=app_service.name, location=region, role="roles/run.invoker",
+    member=pipeline_sa.member
+)
 
 # ------- the ingestion job -------
 
@@ -113,4 +118,11 @@ ingestion_job = gcp.cloudrunv2.Job(
         }],
     }},
     opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, *bucket_access]),
+)
+
+# the evaluation pipeline starts the job as defined here; Invoker can't pass overrides, so a run
+# never adds --force or --reset
+gcp.cloudrunv2.JobIamMember(
+    "pipeline-runs-ingestion", name=ingestion_job.name, location=region, role="roles/run.invoker",
+    member=pipeline_sa.member
 )

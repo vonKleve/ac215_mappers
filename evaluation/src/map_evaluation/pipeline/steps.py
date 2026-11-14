@@ -1,0 +1,145 @@
+"""The pipeline's four steps, one command each, run in the evaluation image (evaluation/Dockerfile).
+
+    python -m map_evaluation.pipeline.steps ingest   --project P --region R --job ingestion
+    python -m map_evaluation.pipeline.steps select   --app-url URL --questions Q --out OUT
+    python -m map_evaluation.pipeline.steps evaluate --app-url URL --questions OUT --results R ...
+    python -m map_evaluation.pipeline.steps gate     --results R --threshold 0.7
+
+ingest writes to the live Cloud SQL and HAPI: the job only adds what is missing, and the step never
+passes overrides, so it can't add --force or --reset.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+from collections.abc import Iterable
+from pathlib import Path
+
+import httpx
+
+from map_evaluation import cli
+from map_evaluation.pipeline import gcp
+
+# W&B names the question artifact after the file: the cloud patients' part of tier1.v2.jsonl
+SELECTED_FILE_NAME = "tier1.v2-cloud.jsonl"
+MANIFEST = "synthea-boston-v2/manifest.json"
+
+
+def select_questions(lines: Iterable[str], patients: set[str]) -> list[str]:
+    """The questions of the patients app serves. A question without gold IDs has nothing to score."""
+    kept = []
+    for line in lines:
+        if line.strip():
+            question = json.loads(line)
+            if question["patient_id"] in patients and question["gold"]["gold_ids"]:
+                kept.append(line.strip())
+    return kept
+
+
+def served_patients(app_url: str, token: str) -> set[str]:
+    response = httpx.get(f"{app_url}/api/v1/auth/patients", headers={"Authorization": f"Bearer {token}"},
+                         timeout=60.0)
+    response.raise_for_status()
+    return {patient["patient_id"] for patient in response.json()}
+
+
+def passes(summary: dict[str, float], metric: str, threshold: float) -> bool:
+    return summary[metric] >= threshold
+
+
+def ingest(args: argparse.Namespace) -> None:
+    with gcp.client() as http:
+        execution = gcp.run_job(http, args.project, args.region, args.job)
+    print("Finished", execution.get("name"), flush=True)
+
+
+def select(args: argparse.Namespace) -> None:
+    patients = served_patients(args.app_url, gcp.id_token(args.app_url))
+    kept = select_questions(args.questions.read_text(encoding="utf-8").splitlines(), patients)
+    if not kept:
+        raise SystemExit(f"no question in {args.questions.name} is about the {len(patients)} patients app serves")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    splits = [json.loads(line)["split"] for line in kept]
+    print(f"{len(kept)} questions for {len(patients)} patients:",
+          {split: splits.count(split) for split in sorted(set(splits))}, flush=True)
+
+
+def evaluate(args: argparse.Namespace) -> None:
+    token = gcp.id_token(args.app_url)
+    with gcp.client() as http:
+        wandb_key = gcp.read_secret(http, args.project, args.wandb_secret)
+        manifest = gcp.read_object(http, args.data_bucket, MANIFEST)
+    os.environ.update({"EVAL_ID_TOKEN": token, "WANDB_API_KEY": wandb_key, "WANDB_DIR": tempfile.gettempdir()})
+    args.results.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        questions = Path(tmp) / SELECTED_FILE_NAME
+        shutil.copyfile(args.questions, questions)
+        cli.main([
+            str(questions), "--base-url", args.app_url, "--k", str(args.k), "--split", args.split,
+            "--out", str(args.results),
+            "--wandb", "--wandb-entity", args.wandb_entity, "--wandb-project", args.wandb_project,
+            "--group", "vertex-pipeline", "--tags", "vertex-pipeline",
+            "--config", f"pipeline_job={args.pipeline_job}",
+            "--config", f"source_question_file={args.source_questions.name}",
+            "--config", f"source_question_file_sha256={hashlib.sha256(args.source_questions.read_bytes()).hexdigest()}",
+            "--config", f"manifest_sha256={hashlib.sha256(manifest).hexdigest()}",
+        ])
+
+
+def gate(args: argparse.Namespace) -> None:
+    summary = json.loads(args.results.read_text(encoding="utf-8"))["summary"]["all"]
+    verdict = "passes" if passes(summary, args.metric, args.threshold) else "fails"
+    print(f"{args.metric} = {summary[args.metric]:.3f}: {verdict} the threshold {args.threshold}", flush=True)
+    if verdict == "fails":
+        raise SystemExit(1)
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    steps = parser.add_subparsers(dest="step", required=True)
+
+    p = steps.add_parser("ingest", help="run the ingestion job and wait for it")
+    p.add_argument("--project", required=True)
+    p.add_argument("--region", required=True)
+    p.add_argument("--job", default="ingestion")
+    p.set_defaults(run=ingest)
+
+    p = steps.add_parser("select", help="keep the questions of the patients app serves")
+    p.add_argument("--app-url", required=True)
+    p.add_argument("--questions", type=Path, required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.set_defaults(run=select)
+
+    p = steps.add_parser("evaluate", help="run Tier 1 against app and log it to W&B")
+    p.add_argument("--project", required=True)
+    p.add_argument("--app-url", required=True)
+    p.add_argument("--data-bucket", required=True, help="the bundles bucket, for the manifest's SHA-256")
+    p.add_argument("--questions", type=Path, required=True)
+    p.add_argument("--source-questions", type=Path, required=True, help="the file the questions came from")
+    p.add_argument("--results", type=Path, required=True)
+    p.add_argument("--k", type=int, default=8)
+    p.add_argument("--split", choices=["dev", "test", "all"], default="dev")
+    p.add_argument("--wandb-entity", required=True)
+    p.add_argument("--wandb-project", default="map-eval")
+    p.add_argument("--wandb-secret", default="wandb-api-key")
+    p.add_argument("--pipeline-job", default="")
+    p.set_defaults(run=evaluate)
+
+    p = steps.add_parser("gate", help="fail when the metric is under the threshold")
+    p.add_argument("--results", type=Path, required=True)
+    p.add_argument("--metric", default="found.recall")
+    p.add_argument("--threshold", type=float, required=True)
+    p.set_defaults(run=gate)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

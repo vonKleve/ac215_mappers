@@ -1,0 +1,40 @@
+# The evaluation image: map_evaluation and the Tier 1 question set, for the steps of the Vertex AI
+# pipeline (python -m map_evaluation.pipeline.steps). Built from the repo root:
+#   docker build -f evaluation/Dockerfile .
+# Pulumi builds and pushes it (infra/src/images.py). kfp is not in it: only `submit` needs kfp.
+
+FROM python:3.14-slim-bookworm AS build
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /uvx /bin/
+
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1
+ENV UV_LINK_MODE=copy
+
+# uv needs every workspace member's pyproject.toml to read the shared lockfile
+COPY pyproject.toml uv.lock ./
+COPY backend/pyproject.toml backend/pyproject.toml
+COPY frontend/pyproject.toml frontend/pyproject.toml
+COPY evaluation/pyproject.toml evaluation/pyproject.toml
+
+# Dependencies first (better layer caching), then the package itself, not editable
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --package map-evaluation --no-default-groups --no-install-workspace
+COPY evaluation/src evaluation/src
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --package map-evaluation --no-default-groups --no-editable
+
+
+FROM python:3.14-slim-bookworm
+
+WORKDIR /app
+ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONUNBUFFERED=1
+
+COPY --from=build /app/.venv /app/.venv
+COPY evaluation/datasets/tier1.v2.jsonl datasets/tier1.v2.jsonl
+
+# The commit the image was built from, for the W&B runs (map_evaluation.tracking.git_commit). Last,
+# because it changes with every commit
+ARG GIT_COMMIT=""
+ENV MAP_GIT_COMMIT=${GIT_COMMIT}

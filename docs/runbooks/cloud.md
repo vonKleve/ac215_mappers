@@ -87,6 +87,8 @@ curl -s -i -H "X-MAP-Session: $SESSION" -H 'Content-Type: application/json' \
   $API/api/v1/me/ask
 ```
 
+A working stack answers with HTTP 200 and an answer that cites a record. Example screenshots: [the proxy](../milestone-3/images/curl-cloud-setup-proxy.png), [login and question](../milestone-3/images/curl-cloud-via-local-proxy.png).
+
 ## 7. Optional: run the frontend against the cloud
 
 The frontend isn't deployed to the cloud. To use it with the deployed `app`, run it on your machine through the proxy from step 6. In another terminal, from the repo root, run the command below. Then open http://localhost:8501 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`. Stop the local Compose frontend first if it runs, because it uses the same port.
@@ -94,6 +96,32 @@ The frontend isn't deployed to the cloud. To use it with the deployed `app`, run
 ```bash
 API_BASE_URL=http://localhost:8090/api/v1 uv run --package map-frontend streamlit run frontend/src/app.py
 ```
+
+## Run the evaluation pipeline
+
+The pipeline runs on Vertex AI Pipelines in 4 steps:
+1. Run the `ingestion` job, which only adds missing data to the live Cloud SQL and HAPI.
+2. Keep the Tier 1 questions of the patients `app` serves.
+3. Score the record search through `app`, and log the run to W&B.
+4. Fail the run when Recall@8 on the dev questions is under 0.7.
+
+The stack must not be paused.
+
+Once, add the W&B API key and deploy:
+
+```bash
+pulumi config set --secret wandbApiKey <key>
+pulumi up
+```
+
+Start a run from `infra/`. The command prints the run's link. `--wait` waits for the end, and fails unless the run succeeds:
+
+```bash
+pulumi stack output --json | uv run --project ../evaluation \
+  python -m map_evaluation.pipeline submit --stack-outputs - --wait
+```
+
+The W&B run is in project `map-eval` of the team `hkdubu-harvard-university`, group `vertex-pipeline`. The step `3 evaluate search` logs its link. A run costs $0.03, plus a few minutes of a small machine for each step, and calls no LLM. Each step's machine stops when the step ends.
 
 ## Redeploy
 

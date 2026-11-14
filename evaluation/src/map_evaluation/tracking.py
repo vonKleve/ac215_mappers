@@ -7,6 +7,7 @@ What a run records, so runs can be compared and reproduced:
   artifacts the question file as a versioned dataset (input), and the results JSON (output)
 """
 import hashlib
+import os
 import re
 import subprocess
 from collections.abc import Sequence
@@ -29,7 +30,11 @@ def _git(*args: str) -> str:
 
 
 def git_commit() -> str | None:
-    """The evaluated code's commit, if this runs in a git checkout; "+dirty" when tracked files changed."""
+    """The evaluated code's commit, if this runs in a git checkout; "+dirty" when tracked files changed.
+
+    The evaluation image has no .git: its build sets MAP_GIT_COMMIT (evaluation/Dockerfile)."""
+    if commit := os.environ.get("MAP_GIT_COMMIT"):
+        return commit
     try:
         commit = _git("rev-parse", "--short", "HEAD")
         return f"{commit}+dirty" if commit and _git("status", "--porcelain", "--untracked-files=no") else commit or None

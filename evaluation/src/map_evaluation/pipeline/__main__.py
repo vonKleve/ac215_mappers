@@ -1,0 +1,163 @@
+"""Build the Tier 1 evaluation pipeline and start a run on Vertex AI Pipelines.
+
+    cd infra && pulumi stack output --json | uv run --project ../evaluation \
+        python -m map_evaluation.pipeline submit --stack-outputs - --wait
+    uv run python -m map_evaluation.pipeline compile --image IMAGE --out pipeline.json
+
+Each step is a container of the evaluation image that runs one command of steps.py, as the service
+account map-pipeline. No step is cached, so each run measures the stack as it is.
+"""
+import argparse
+import json
+import re
+import sys
+import tempfile
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+from kfp import compiler, dsl
+
+from map_evaluation.pipeline import gcp
+
+STEPS = ["python", "-m", "map_evaluation.pipeline.steps"]
+QUESTIONS_IN_IMAGE = "/app/datasets/tier1.v2.jsonl"
+WANDB_ENTITY = "hkdubu-harvard-university"
+DONE = {"PIPELINE_STATE_SUCCEEDED", "PIPELINE_STATE_FAILED", "PIPELINE_STATE_CANCELLED"}
+
+
+def build_pipeline(image: str):
+    """The pipeline, with every step in `image` (the image is fixed when the pipeline is compiled)."""
+
+    @dsl.container_component
+    def ingest(project: str, region: str, job: str):
+        return dsl.ContainerSpec(image=image, command=STEPS,
+                                 args=["ingest", "--project", project, "--region", region, "--job", job])
+
+    @dsl.container_component
+    def select_questions(app_url: str, questions: dsl.Output[dsl.Dataset]):
+        return dsl.ContainerSpec(image=image, command=STEPS,
+                                 args=["select", "--app-url", app_url, "--questions", QUESTIONS_IN_IMAGE,
+                                       "--out", questions.path])
+
+    @dsl.container_component
+    def evaluate_search(project: str, app_url: str, data_bucket: str, k: int, split: str, wandb_entity: str,
+                        wandb_project: str, questions: dsl.Input[dsl.Dataset], results: dsl.Output[dsl.Artifact]):
+        return dsl.ContainerSpec(image=image, command=STEPS, args=[
+            "evaluate", "--project", project, "--app-url", app_url, "--data-bucket", data_bucket,
+            "--k", k, "--split", split, "--wandb-entity", wandb_entity, "--wandb-project", wandb_project,
+            "--pipeline-job", dsl.PIPELINE_JOB_NAME_PLACEHOLDER, "--questions", questions.path,
+            "--source-questions", QUESTIONS_IN_IMAGE, "--results", results.path])
+
+    @dsl.container_component
+    def gate(threshold: float, results: dsl.Input[dsl.Artifact]):
+        return dsl.ContainerSpec(image=image, command=STEPS,
+                                 args=["gate", "--results", results.path, "--threshold", threshold])
+
+    @dsl.pipeline(name="map-eval-tier1",
+                  description="Load the demo data, score the record search with Tier 1, log it to W&B, gate it")
+    def pipeline(project: str, region: str, app_url: str, data_bucket: str, ingestion_job: str = "ingestion",
+                 k: int = 8, split: str = "dev", threshold: float = 0.7, wandb_entity: str = WANDB_ENTITY,
+                 wandb_project: str = "map-eval"):
+        loaded = ingest(project=project, region=region, job=ingestion_job).set_display_name("1 ingest")
+        selected = select_questions(app_url=app_url).set_display_name("2 select questions").after(loaded)
+        scored = evaluate_search(project=project, app_url=app_url, data_bucket=data_bucket, k=k, split=split,
+                                 wandb_entity=wandb_entity, wandb_project=wandb_project,
+                                 questions=selected.outputs["questions"]).set_display_name("3 evaluate search")
+        checked = gate(threshold=threshold, results=scored.outputs["results"]).set_display_name("4 gate")
+        for task in (loaded, selected, scored, checked):
+            task.set_caching_options(False)
+
+    return pipeline
+
+
+def compile_spec(image: str) -> dict:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "pipeline.json"
+        compiler.Compiler().compile(build_pipeline(image), str(path))
+        return json.loads(path.read_text())
+
+
+def by_digest(image: str) -> str:
+    """repo/name:tag@sha256:... -> repo/name@sha256:...: Vertex AI refuses a tag next to a digest."""
+    return re.sub(r":[^/@]+@", "@", image)
+
+
+def job_request(outputs: dict, args: argparse.Namespace, job_id: str) -> dict:
+    """The PipelineJob to create, from the Pulumi stack outputs."""
+    return {
+        "displayName": job_id,
+        "pipelineSpec": compile_spec(by_digest(outputs["evaluation_image"])),
+        "serviceAccount": outputs["pipeline_service_account"],
+        "runtimeConfig": {
+            "gcsOutputDirectory": f"gs://{outputs['pipeline_bucket']}/pipeline-root",
+            "parameterValues": {
+                "project": outputs["project"], "region": outputs["region"], "app_url": outputs["app_url"],
+                "data_bucket": outputs["data_bundles_bucket"], "ingestion_job": outputs["ingestion_job"],
+                "k": args.k, "split": args.split, "threshold": args.threshold,
+                "wandb_entity": args.wandb_entity, "wandb_project": args.wandb_project,
+            },
+        },
+    }
+
+
+def submit(args: argparse.Namespace) -> None:
+    source = sys.stdin if str(args.stack_outputs) == "-" else args.stack_outputs.open()
+    outputs = json.load(source)
+    project, region = outputs["project"], outputs["region"]
+    job_id = f"map-eval-tier1-{datetime.now(UTC):%Y%m%d-%H%M%S}"
+    api = f"https://{region}-aiplatform.googleapis.com/v1"
+    with gcp.client() as http:
+        response = http.post(f"{api}/projects/{project}/locations/{region}/pipelineJobs",
+                             params={"pipelineJobId": job_id}, json=job_request(outputs, args, job_id))
+        if response.is_error:
+            raise SystemExit(f"Vertex AI refused the run: {response.status_code} {response.text}")
+        name = response.json()["name"]
+        print(f"Started {job_id}: https://console.cloud.google.com/vertex-ai/locations/{region}"
+              f"/pipelines/runs/{job_id}?project={project}", flush=True)
+        if not args.wait:
+            return
+        state = ""
+        while state not in DONE:
+            time.sleep(30)
+            response = http.get(f"{api}/{name}")
+            response.raise_for_status()
+            if (new := response.json().get("state", "")) != state:
+                state = new
+                print(f"{datetime.now():%H:%M:%S} {state}", flush=True)
+    if state != "PIPELINE_STATE_SUCCEEDED":
+        raise SystemExit(1)
+
+
+def compile_command(args: argparse.Namespace) -> None:
+    args.out.write_text(json.dumps(compile_spec(args.image), indent=2))
+    print("Wrote", args.out)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    p = commands.add_parser("submit", help="start a run on Vertex AI Pipelines")
+    p.add_argument("--stack-outputs", type=Path, required=True,
+                   help="`pulumi stack output --json`, as a file, or - for standard input")
+    p.add_argument("--threshold", type=float, default=0.7, help="the lowest Recall@K that passes the gate")
+    p.add_argument("--k", type=int, default=8)
+    p.add_argument("--split", choices=["dev", "test", "all"], default="dev",
+                   help="test is for a final run only: the gate must not be tuned on it")
+    p.add_argument("--wandb-entity", default=WANDB_ENTITY)
+    p.add_argument("--wandb-project", default="map-eval")
+    p.add_argument("--wait", action="store_true", help="wait for the run; exit 1 unless it succeeds")
+    p.set_defaults(run=submit)
+
+    p = commands.add_parser("compile", help="write the pipeline spec, without starting anything")
+    p.add_argument("--image", required=True)
+    p.add_argument("--out", type=Path, required=True)
+    p.set_defaults(run=compile_command)
+
+    args = parser.parse_args(argv)
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

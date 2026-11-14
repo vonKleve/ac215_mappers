@@ -71,7 +71,8 @@ def check_language_model(values: Mapping[str, str]) -> None:
     For a provider other than Google's, this builds the provider once, so a variable it needs
     (for example VLLM_BASE_URL) is missed at start-up, not at the first question. Building it makes
     no network call, but it reads os.environ, not `values`."""
-    # Imported here: only the API installs pydantic-ai, and ingestion imports this module too
+    # Imported here: only app has pydantic-ai (the "api" group), and the ingestion job imports
+    # this module too
     from pydantic_ai.exceptions import UserError
     from pydantic_ai.providers import infer_provider, infer_provider_class
 
