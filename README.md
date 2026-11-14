@@ -21,16 +21,34 @@ The changes since Milestone 2:
 | Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model) |
 | Pause, resume, tear down and redeploy the stack with the settings `paused` and `protect` | [Cloud runbook](docs/runbooks/cloud.md#pause-and-resume) |
 | Frontend against the cloud: the Streamlit chat runs locally and calls the cloud `app` through `gcloud run services proxy` | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud) |
+| Curl calls to the cloud `app` through the local proxy: log in as a demo patient, then ask a question; `app` answers with a cited record | Screenshots: [the proxy](docs/milestone-3/images/curl-cloud-setup-proxy.png), [login and question](docs/milestone-3/images/curl-cloud-via-local-proxy.png); [Cloud runbook, step 6](docs/runbooks/cloud.md#6-check-that-it-works) |
 | Login and sessions: login with a patient ID returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
 | Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
 | Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-3/error-handling.md) |
 | Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md) |
 | Tests: 375 (278 unit, 97 integration), plus 9 tests of the Pulumi program | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
-| Evaluation with W&B tracking: Tier 1 scores the record search (266 questions), Tier 2 scores the answers to the 50 EV-1 questions with code checks and an LLM judge | [evaluation/](evaluation/README.md), [Tier 2 results](docs/milestone-3/evaluation-tier2.md), W&B screenshots: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
+| Evaluation with W&B tracking: Tier 1 scores the record search (266 questions), Tier 2 scores the answers to the 50 EV-1 questions with code checks and an LLM judge | [evaluation/](evaluation/README.md), [Tier 1 results](docs/milestone-3/evaluation-tier1.md), [Tier 2 results](docs/milestone-3/evaluation-tier2.md), W&B screenshots: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
 | Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-3/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
 | Data: `dataset_v4` to `dataset_v6` add 1,000 living Boston patients and 1,943 synthetic question-answer pairs | [Data versioning](#data-versioning) |
 
 ![Cloud architecture](docs/milestone-3/diagrams/cloud-architecture.png)
+
+### Milestone 3 documents
+
+Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
+
+| Document | What it covers |
+|---|---|
+| [cloud-infrastructure.md](docs/milestone-3/cloud-infrastructure.md) | The deployed components, the architecture, the request flow, security, the language model, and links to each resource in the console |
+| [api.md](docs/milestone-3/api.md) | Every endpoint, with its request, response and errors |
+| [error-handling.md](docs/milestone-3/error-handling.md) | The error classes, what the caller sees, and the trace ID |
+| [observability-cloud.md](docs/milestone-3/observability-cloud.md), [observability-local.md](docs/milestone-3/observability-local.md) | Logs and traces, in the cloud and locally |
+| [testing.md](docs/milestone-3/testing.md) | The unit, integration and infra tests, and how to run them |
+| [evaluation-tier1.md](docs/milestone-3/evaluation-tier1.md) | Tier 1: how well the record search finds the gold records, and the embedding models compared |
+| [evaluation-tier2.md](docs/milestone-3/evaluation-tier2.md) | Tier 2: answer quality, with code checks and an LLM judge |
+| [evaluation-pipeline.md](docs/milestone-3/evaluation-pipeline.md) | The Tier 1 evaluation pipeline on Vertex AI |
+| [images/](docs/milestone-3/images/) | Screenshots: curl calls to the cloud `app` through the local proxy, W&B runs, Tier 1 charts |
+| [diagrams/](docs/milestone-3/diagrams/) | The architecture and request-flow diagrams, with their sources |
 
 ---
 

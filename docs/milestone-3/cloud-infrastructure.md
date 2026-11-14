@@ -26,8 +26,9 @@ The following components are deployed:
 ![Cloud architecture](diagrams/cloud-architecture.png)
 
 Anyone can reach `app`'s URL, but Cloud Run lets through only callers with `roles/run.invoker`.
-The API is called directly, because the Streamlit frontend isn't deployed for MS3. Each workload reaches the Google
-APIs in the bottom box with its own service account.
+The Streamlit frontend isn't deployed: a caller uses curl, or runs the frontend on a laptop through
+`gcloud run services proxy`. The evaluation pipeline calls `app` too, as `map-pipeline`. Each workload
+reaches the shared services in the bottom box with its own service account.
 
 ## Request flow
 

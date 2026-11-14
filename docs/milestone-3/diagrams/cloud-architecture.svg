@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="816" viewBox="0 0 1120 816" font-family="Inter, Roboto, 'Helvetica Neue', Arial, sans-serif">
+  <title>MAP on Google Cloud</title>
+  <!-- The source of cloud-architecture.png. After an edit, export it: diagrams/README.md -->
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#5f6368"/>
+    </marker>
+    <style>
+      .name { font-size: 13px; font-weight: 600; fill: #202124; text-anchor: middle; }
+      .detail { font-size: 11.5px; fill: #5f6368; text-anchor: middle; }
+      .zone { font-size: 12.5px; font-weight: 600; fill: #3c4043; }
+      .edge { font-size: 11.5px; fill: #5f6368; }
+      .line { fill: none; stroke: #5f6368; stroke-width: 1.25; }
+      .box { fill: #ffffff; stroke-width: 1.5; }
+      .run { stroke: #1a73e8; }
+      .ai { stroke: #9334e6; }
+      .data { stroke: #188038; }
+      .shared { stroke: #9aa0a6; stroke-width: 1.25; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="816" fill="#ffffff"/>
+  <text x="24" y="34" font-size="17" font-weight="700" fill="#202124">MAP on Google Cloud</text>
+
+  <!-- legend -->
+  <g font-size="11.5" fill="#5f6368">
+    <rect x="790" y="66" width="12" height="12" rx="3" fill="#e8f0fe" stroke="#1a73e8" stroke-width="1.5"/>
+    <text x="808" y="76">Cloud Run</text>
+    <rect x="930" y="66" width="12" height="12" rx="3" fill="#ffffff" stroke="#9334e6" stroke-width="1.5"/>
+    <text x="948" y="76">Vertex AI</text>
+    <rect x="790" y="92" width="12" height="12" rx="3" fill="#ffffff" stroke="#188038" stroke-width="1.5"/>
+    <text x="808" y="102">Data, private IPs only</text>
+    <rect x="930" y="92" width="12" height="12" rx="3" fill="#fff8e1" stroke="#e37400" stroke-width="1.5" stroke-dasharray="3 2"/>
+    <text x="948" y="102">Outside Google Cloud</text>
+  </g>
+
+  <!-- outside Google Cloud -->
+  <rect x="64" y="64" width="240" height="56" rx="8" fill="#fff8e1" stroke="#e37400" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text class="name" x="184" y="88">W&amp;B</text>
+  <text class="detail" x="184" y="104">evaluation runs, project map-eval</text>
+
+  <rect x="470" y="56" width="260" height="72" rx="8" fill="#ffffff" stroke="#5f6368" stroke-width="1.5"/>
+  <text class="name" x="600" y="80">Caller</text>
+  <text class="detail" x="600" y="96">curl, or the frontend on a laptop</text>
+  <text class="detail" x="600" y="112">through gcloud run services proxy</text>
+
+  <!-- Google Cloud -->
+  <rect x="24" y="156" width="1072" height="636" rx="12" fill="none" stroke="#4285f4" stroke-width="1.5"/>
+  <text class="zone" x="1080" y="178" text-anchor="end" fill="#1967d2">Google Cloud · project ac215-map · us-east1</text>
+
+  <!-- evaluation pipeline -->
+  <rect class="box ai" x="64" y="196" width="240" height="72" rx="8"/>
+  <text class="name" x="184" y="220">Vertex AI Pipelines</text>
+  <text class="detail" x="184" y="236">Tier 1 evaluation, 4 steps</text>
+  <text class="detail" x="184" y="252">as map-pipeline</text>
+
+  <!-- Cloud Run -->
+  <rect x="44" y="304" width="640" height="120" rx="10" fill="#f1f6fe" stroke="#aecbfa"/>
+  <text class="zone" x="60" y="324">Cloud Run</text>
+
+  <rect class="box run" x="64" y="336" width="240" height="72" rx="8"/>
+  <text class="name" x="184" y="360">ingestion job</text>
+  <text class="detail" x="184" y="376">chunks and embeds bundles</text>
+  <text class="detail" x="184" y="392">as map-ingestion</text>
+
+  <rect x="400" y="336" width="260" height="72" rx="8" fill="#e8f0fe" stroke="#1a73e8" stroke-width="2.5"/>
+  <text class="name" x="530" y="360">app</text>
+  <text class="detail" x="530" y="376">FastAPI, agent, MiniLM</text>
+  <text class="detail" x="530" y="392">as map-app</text>
+
+  <!-- Gemini -->
+  <rect class="box ai" x="760" y="344" width="300" height="56" rx="8"/>
+  <text class="name" x="910" y="368">Gemini 3.1 Flash-Lite</text>
+  <text class="detail" x="910" y="384">Vertex AI, location global</text>
+
+  <!-- private network -->
+  <rect x="44" y="468" width="1032" height="164" rx="10" fill="#f2f8f3" stroke="#a8dab5"/>
+  <text class="zone" x="60" y="488">Private network · VPC map-vpc and peered Cloud SQL · no public IPs</text>
+
+  <rect class="box data" x="200" y="532" width="260" height="56" rx="8"/>
+  <text class="name" x="330" y="556">HAPI FHIR</text>
+  <text class="detail" x="330" y="572">VM e2-medium, port 8080</text>
+
+  <rect x="600" y="500" width="456" height="116" rx="8" fill="#ffffff" stroke="#a8dab5"/>
+  <text class="zone" x="616" y="520">Cloud SQL · PostgreSQL 18</text>
+  <!-- database cylinders -->
+  <g class="box data">
+    <path d="M630 538 a90 9 0 0 1 180 0 v46 a90 9 0 0 1 -180 0 z"/>
+    <path d="M630 538 a90 9 0 0 0 180 0" fill="none"/>
+    <path d="M850 538 a90 9 0 0 1 180 0 v46 a90 9 0 0 1 -180 0 z"/>
+    <path d="M850 538 a90 9 0 0 0 180 0" fill="none"/>
+  </g>
+  <text class="name" x="720" y="566">hapi_db</text>
+  <text class="detail" x="720" y="582">FHIR records</text>
+  <text class="name" x="940" y="566">ehr_db</text>
+  <text class="detail" x="940" y="582">record chunks, pgvector</text>
+
+  <!-- shared services -->
+  <rect x="44" y="664" width="1032" height="108" rx="10" fill="#f8f9fa" stroke="#dadce0"/>
+  <text class="zone" x="60" y="684">Shared services · each workload uses its own service account</text>
+  <g>
+    <rect class="box shared" x="64" y="700" width="184" height="56" rx="8"/>
+    <text class="name" x="156" y="724">Secret Manager</text>
+    <text class="detail" x="156" y="740">passwords and keys</text>
+    <rect class="box shared" x="266" y="700" width="184" height="56" rx="8"/>
+    <text class="name" x="358" y="724">Artifact Registry</text>
+    <text class="detail" x="358" y="740">4 images</text>
+    <rect class="box shared" x="468" y="700" width="184" height="56" rx="8"/>
+    <text class="name" x="560" y="724">Cloud Storage</text>
+    <text class="detail" x="560" y="740">bundles, pipeline outputs</text>
+    <rect class="box shared" x="670" y="700" width="184" height="56" rx="8"/>
+    <text class="name" x="762" y="724">Cloud Logging</text>
+    <text class="detail" x="762" y="740">every workload</text>
+    <rect class="box shared" x="872" y="700" width="184" height="56" rx="8"/>
+    <text class="name" x="964" y="724">Cloud Trace</text>
+    <text class="detail" x="964" y="740">spans of app</text>
+  </g>
+
+  <!-- connectors -->
+  <g class="line" marker-end="url(#arrow)">
+    <path d="M600 128V336"/>
+    <path d="M184 196V120"/>
+    <path d="M184 268V336"/>
+    <path d="M304 232H460V336"/>
+    <path d="M660 372H760"/>
+    <path d="M184 408V468"/>
+    <path d="M530 408V468"/>
+    <path d="M460 560H630"/>
+  </g>
+
+  <!-- connector labels -->
+  <text class="edge" x="608" y="214">HTTPS · invoker role checked</text>
+  <text class="edge" x="192" y="144">runs, metrics</text>
+  <text class="edge" x="192" y="292">runs the job</text>
+  <text class="edge" x="316" y="224">scores the search</text>
+  <text class="edge" x="694" y="364">prompts</text>
+  <text class="edge" x="357" y="451" text-anchor="middle">Direct VPC egress: HAPI :8080 and ehr_db :5432</text>
+  <text class="edge" x="476" y="552">SQL :5432</text>
+</svg>
