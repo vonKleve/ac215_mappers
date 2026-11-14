@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from adapters.embeddings.fastembed_embedder import MODELS as EMBEDDING_MODELS
 from application.settings import RAG_ENV, require_env
 from domains.retrieval.errors import ConfigurationError
 
@@ -25,16 +26,16 @@ class RAGSettings:
     def from_env(cls, env: Mapping[str, str] | None = None) -> "RAGSettings":
         values = os.environ if env is None else env
         require_env(RAG_ENV, values)   # no defaults: a missing variable is an error
-        # Query embeddings must live in the same vector space as the ingested chunks.
-        expected = ("sentence-transformers/all-MiniLM-L6-v2", "unrecorded", 384)
+        # Query embeddings must live in the same vector space as the ingested chunks: a model MAP
+        # supports, with that model's dimension
         shared_model = values["EMBEDDING_MODEL"]
         model_id = values.get("RAG_EMBEDDING_MODEL_ID", shared_model)
         revision = values["RAG_EMBEDDING_REVISION"]
         dimension = _integer(values, "RAG_EMBEDDING_DIMENSION")
-        if (model_id, revision, dimension) != expected:
-            raise ConfigurationError(
-                "The embedding configuration must be all-MiniLM-L6-v2 with 384 dimensions."
-            )
+        model = EMBEDDING_MODELS.get(model_id)
+        if model is None or revision != "unrecorded" or dimension != model.dim:
+            supported = ", ".join(f"{name} ({m.dim} dimensions)" for name, m in EMBEDDING_MODELS.items())
+            raise ConfigurationError(f"The embedding configuration must be one of: {supported}.")
         if shared_model != model_id:
             raise ConfigurationError("The retrieval embedding model must match ingestion EMBEDDING_MODEL.")
         dataset_id = values["RAG_DATASET_ID"].strip()

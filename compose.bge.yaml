@@ -1,0 +1,18 @@
+# bge-base-en-v1.5 next to MiniLM. The app and ingestion embed with bge and use their own database
+# (ehr_db_bge), so the MiniLM indexes in ehr_db stay as they are. Add this file to a compose command
+# to run on bge; leave it out to run on MiniLM, as before:
+#
+#   docker compose -f compose.yaml -f compose.bge.yaml up -d --force-recreate --wait app
+#
+# Create the database once (the app makes its tables on the first index):
+#   docker compose exec -T postgres psql -U postgres -c "CREATE DATABASE ehr_db_bge;"
+x-bge: &bge
+  DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db_bge
+  EMBEDDING_MODEL: BAAI/bge-base-en-v1.5
+  RAG_EMBEDDING_DIMENSION: "768"
+
+services:
+  app:
+    environment: *bge
+  ingestion:
+    environment: *bge

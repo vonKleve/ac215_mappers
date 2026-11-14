@@ -122,14 +122,13 @@ class Rows(list):
 
 
 class FixedEmbedding:
-    """The MiniLM backend's interface, without the model."""
-    model_name, dim = MODEL, 384
+    """The embedding backend's interface, without the model."""
 
-    def __init__(self, cache_dir: str | None = None) -> None:
-        pass
+    def __init__(self, model_name: str, dim: int, cache_dir: str | None = None) -> None:
+        self.model_name, self.dim = model_name, dim
 
     def embed_query(self, text: str) -> list[float]:
-        return [1.0] + [0.0] * 383
+        return [1.0] + [0.0] * (self.dim - 1)
 
 
 class ScriptedGemini:
@@ -170,7 +169,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDatabase]:
     fake = FakeDatabase()
     monkeypatch.setattr(chunk_store.psycopg, "connect", fake.connect)
     monkeypatch.setattr(chunk_store, "register_vector", lambda connection: None)
-    monkeypatch.setattr(wiring, "LazyMiniLMBackend", FixedEmbedding)
+    monkeypatch.setattr(wiring, "LazyFastEmbedBackend", FixedEmbedding)
     # The engine and its store are built once per process: build them on the fakes, then drop them
     wiring.build_rag_engine.cache_clear()
     wiring._pg_store.cache_clear()
