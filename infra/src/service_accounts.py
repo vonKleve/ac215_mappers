@@ -4,7 +4,7 @@ import pulumi_gcp as gcp
 
 from apis import after_apis
 from config import project, region
-from secret_store import database_url, hapi_db_password, session_secret
+from secret_store import database_url, hapi_db_password, session_secret, wandb_secret
 from storage import data_bucket, image_registry, pipeline_bucket
 
 def get_create_service_account(account_id: str, description: str) -> gcp.serviceaccount.Account:
@@ -56,3 +56,17 @@ gcp.artifactregistry.RepositoryIamMember(
 )
 
 gcp.projects.IAMMember("pipeline-runs-vertex", project=project, role="roles/aiplatform.user", member=pipeline_sa.member)
+# The evaluation pipeline (evaluation/src/map_evaluation/pipeline). Calling app and running the
+# ingestion job are granted in cloud_run.py, next to them
+if wandb_secret is not None:
+    gcp.secretmanager.SecretIamMember(
+        "pipeline-reads-wandb-key", secret_id=wandb_secret.id, role="roles/secretmanager.secretAccessor",
+        member=pipeline_sa.member
+    )
+# follows the ingestion job's execution until it ends (read-only)
+gcp.projects.IAMMember("pipeline-follows-run-jobs", project=project, role="roles/run.viewer", member=pipeline_sa.member)
+# signs its own identity token for app, in case Vertex AI's metadata server serves none
+gcp.serviceaccount.IAMMember(
+    "pipeline-signs-id-tokens", service_account_id=pipeline_sa.name,
+    role="roles/iam.serviceAccountTokenCreator", member=pipeline_sa.member
+)

@@ -6,6 +6,7 @@ requires-python = ">=3.14"
 # Kept out of backend/ so the services do not carry evaluation-only dependencies.
 # Evaluation talks to the backend over HTTP, like the frontend does.
 dependencies = [
+    "google-auth>=2.40",
     "httpx>=0.28",
     "psycopg[binary]>=3.1.0",
     "pydantic>=2.13",
@@ -20,6 +21,10 @@ dev = [
 offline = [
     "fastembed>=0.7",
     "numpy>=2.3",
+]
+# Only `python -m map_evaluation.pipeline` (compile, submit) needs this; the image doesn't
+pipeline = [
+    "kfp>=2.18",
 ]
 
 [build-system]

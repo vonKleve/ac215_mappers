@@ -34,7 +34,15 @@ def parse_args(argv: list[str] | None) -> tuple[argparse.ArgumentParser, argpars
     wandb.add_argument("--group", help="groups the runs of one experiment, e.g. k-sweep")
     wandb.add_argument("--run-name", help="default: tier1-<split>-k<K>")
     wandb.add_argument("--tags", nargs="*", default=[])
+    wandb.add_argument("--config", action="append", default=[], metavar="KEY=VALUE",
+                       help="add to the run's config, e.g. pipeline_job=<id>; repeat for more")
     return parser, parser.parse_args(argv)
+
+
+def extra_config(pairs: list[str], parser: argparse.ArgumentParser) -> dict[str, str]:
+    if bad := [pair for pair in pairs if "=" not in pair]:
+        parser.error(f"--config takes KEY=VALUE, not {bad[0]}")
+    return dict(pair.split("=", 1) for pair in pairs)
 
 
 def out_path(out: Path, k: int, several: bool) -> Path:
@@ -57,6 +65,7 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(f"no {args.split} questions in {args.questions}")
     if args.run_name and len(args.k) > 1:
         parser.error("--run-name names one run; with several K, leave it out")
+    extra = extra_config(args.config, parser)
     wandb = None
     if args.wandb:
         import wandb   # only when asked: plain runs and the tests work without a W&B login
@@ -89,7 +98,7 @@ def main(argv: list[str] | None = None) -> None:
                     wandb, project=args.wandb_project, entity=args.wandb_entity,
                     name=args.run_name or f"tier1-{args.split}-k{k}", group=args.group, tags=args.tags,
                     config=tracking.wandb_config(config, questions_path=args.questions, split=args.split,
-                                                 commit=commit),
+                                                 commit=commit) | extra,
                     summary=summary, results=results, questions_path=args.questions, results_path=results_path)
             print("W&B run:", url)
 

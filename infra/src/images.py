@@ -6,6 +6,8 @@ pushes: a changed image shows as an update, and its digest as unknown. An image 
 when its build context changes, and Cloud Run runs it by digest (`ref`), so a new revision starts
 only when the image does.
 """
+import subprocess
+
 import pulumi
 import pulumi_docker_build as docker_build
 import pulumi_gcp as gcp
@@ -48,6 +50,28 @@ hapi_image = docker_build.Image(
     build_args={"HAPI_VERSION": HAPI_VERSION},
     platforms=[docker_build.Platform.LINUX_AMD64],
     tags=[hapi_image_name],
+    push=True,
+    registries=registries,
+)
+
+
+def git_commit() -> str:
+    """The working tree's commit, "+dirty" with uncommitted changes, so W&B runs name the code they ran."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], capture_output=True, text=True, timeout=5).stdout.strip()
+    commit = git("rev-parse", "--short", "HEAD")
+    return f"{commit}+dirty" if commit and git("status", "--porcelain", "--untracked-files=no") else commit
+
+
+# The evaluation pipeline's steps (evaluation/Dockerfile). Vertex AI runs it by digest (`ref`), which
+# `submit` reads from the stack outputs. A new commit rebuilds it, because the commit is a build arg
+evaluation_image = docker_build.Image(
+    "evaluation-image",
+    context=docker_build.BuildContextArgs(location="../.."),
+    dockerfile=docker_build.DockerfileArgs(location="../../evaluation/Dockerfile"),
+    build_args={"GIT_COMMIT": git_commit()},
+    platforms=[docker_build.Platform.LINUX_AMD64],
+    tags=[pulumi.Output.concat(registry_url, "/evaluation:latest")],
     push=True,
     registries=registries,
 )

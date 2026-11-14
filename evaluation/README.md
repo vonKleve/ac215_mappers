@@ -27,7 +27,9 @@ evaluation/
 │   ├── judge.py      # Tier 2: LLM judge for groundedness, relevance and advice
 │   ├── labels.py     # Tier 2: hand-label sheet, and agreement with the judge
 │   ├── offline.py    # the backend's search, in memory, for any embedding model
-│   └── compare_embedders.py  # run Tier 1 for several embedding models
+│   ├── compare_embedders.py  # run Tier 1 for several embedding models
+│   └── pipeline/     # Tier 1 on Vertex AI Pipelines: the steps, and `submit` to start a run
+├── Dockerfile        # the image of the pipeline's steps
 ├── datasets/         # question sets: Tier 1 (tier1.v2.jsonl), EV-1 for Tier 2 (ev-1.jsonl), and their builders
 ├── labels/           # the 20 hand labels that check the judge
 ├── results/          # saved Tier 2 runs
@@ -108,6 +110,17 @@ uv run python -m map_evaluation.cli questions.jsonl --k 5 8 12 --wandb --wandb-e
   `dataset` (the run's input) and the results JSON.
 - `--wandb-project` defaults to `$WANDB_PROJECT` or `map-eval`; `--wandb-entity` to `$WANDB_ENTITY`.
 - Without network, set `WANDB_MODE=offline` and upload later with `wandb sync`.
+- `--config KEY=VALUE` adds to the run's config; the pipeline adds its job name and the data's hashes.
+
+## Run Tier 1 on Vertex AI Pipelines
+
+The same Tier 1 run, against the cloud stack, as a pipeline:
+1. Run the `ingestion` job.
+2. Keep the questions of `tier1.v2.jsonl` whose patients `app` serves.
+3. Run the evaluation and log it to W&B, in group `vertex-pipeline`.
+4. Fail the run when Recall@8 on dev is under 0.7.
+
+How to start a run: [Run the evaluation pipeline](../docs/runbooks/cloud.md#run-the-evaluation-pipeline).
 
 ## Tier 2 (answer quality)
 
