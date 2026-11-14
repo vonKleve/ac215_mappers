@@ -48,6 +48,7 @@ records and never from the search index, and every chunk that holds one of them 
 | `--wandb` (#21) | Logs one W&B run per K: config, every metric, a per-question table, the question file and the results. |
 | `tier1.v2.jsonl` (#22) | 266 template questions over the 20 `synthea-boston-v2` patients. |
 | `map_evaluation.compare_embedders` (#38) | Runs Tier 1 for several embedding models with the offline search, with no backend. |
+| Vertex AI pipeline (#40) | Runs Tier 1 against the deployed `app` in the cloud, and fails when Recall@8 drops under 0.7: [evaluation-pipeline.md](evaluation-pipeline.md). |
 
 The offline search repeats the backend's search in memory, from the same `chunks.jsonl`:
 - it searches only the asking patient's chunks;
