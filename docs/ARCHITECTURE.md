@@ -10,8 +10,7 @@ There are three diagrams:
 2. [Data pipeline](#2-data-pipeline): how synthetic patients become a searchable index.
 3. [Request flow](#3-request-flow): what happens when a patient asks a question.
 
-The Mermaid sources are in [`diagrams/`](diagrams/). To change a diagram, see
-[Update the diagrams](#update-the-diagrams).
+The Mermaid sources (`.mmd`) are in [`diagrams/`](diagrams/), next to the PNGs rendered from them.
 
 ## 1. System architecture
 

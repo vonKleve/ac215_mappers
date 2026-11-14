@@ -11,7 +11,8 @@ All patients come from [Synthea](https://synthea.mitre.org/). No real people are
 ## Milestone 3 at a glance
 
 In Milestone 3 we deployed MAP to Google Cloud, added logs and traces, documented and tested the API,
-and evaluated the answers. The changes since Milestone 2:
+evaluated the search and the answers, and ran the search evaluation as a Vertex AI pipeline.
+The changes since Milestone 2:
 
 | Deliverable | Where |
 |---|---|
@@ -24,14 +25,12 @@ and evaluated the answers. The changes since Milestone 2:
 | Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
 | Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-3/error-handling.md) |
 | Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md) |
-| Tests: 353 (256 unit, 97 integration), plus 5 tests of the Pulumi program | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
+| Tests: 375 (278 unit, 97 integration), plus 9 tests of the Pulumi program | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
 | Evaluation with W&B tracking: Tier 1 scores the record search (266 questions), Tier 2 scores the answers to the 50 EV-1 questions with code checks and an LLM judge | [evaluation/](evaluation/README.md), [Tier 2 results](docs/milestone-3/evaluation-tier2.md), W&B screenshots: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
+| Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-3/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
 | Data: `dataset_v4` to `dataset_v6` add 1,000 living Boston patients and 1,943 synthetic question-answer pairs | [Data versioning](#data-versioning) |
 
 ![Cloud architecture](docs/milestone-3/diagrams/cloud-architecture.png)
-
-Not done yet: a training job (Vertex AI or an equivalent), a pipeline (Vertex AI Pipelines or an equivalent),
-and a screenshot of a curl call to the deployed service.
 
 ---
 
@@ -425,8 +424,8 @@ docker compose exec app python -m cli.ingest search "blood pressure" --patient R
 ### Run the tests
 
 The tests need no Docker and no network: the integration tests mock Postgres, HAPI, Gemini and the
-embedding model. `uv run pytest` runs 353 tests (256 unit, 97 integration) in a few seconds.
-The Pulumi program is its own uv project, so its 5 tests run from `infra/`, with every Google Cloud call mocked.
+embedding model. `uv run pytest` runs 375 tests (278 unit, 97 integration) in a few seconds.
+The Pulumi program is its own uv project, so its 9 tests run from `infra/`, with every Google Cloud call mocked.
 
 ```bash
 uv run pytest -q                       # backend and evaluation

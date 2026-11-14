@@ -7,6 +7,7 @@ region `us-east1`. `pulumi up` creates or updates everything:
 - the secrets
 - the images, which it builds and pushes
 - the `app` service and the `ingestion` job on Cloud Run
+- the evaluation pipeline's image, secret and permissions (the pipeline itself runs on demand)
 
 The stack is `dev`. Its state is in `gs://ac215-map-pulumi`, and its secrets are encrypted with
 the KMS key `pulumi/state`.
@@ -20,10 +21,10 @@ infra/
 ├── Pulumi.yaml        the project; main: src/
 ├── Pulumi.dev.yaml    the team's stack: project, region, KMS key
 ├── pyproject.toml     the program's dependencies (uv.lock)
-├── DEPLOY.md          how to deploy
 ├── env/               the Cloud Run environment (app.yaml, ingestion.yaml)
 ├── hapi/              the HAPI image's Dockerfile
-└── src/               the program: __main__.py and the modules below
+├── src/               the program: __main__.py and the modules below
+└── tests/             the program against Pulumi mocks: `uv run pytest`
 ```
 
 ## The modules
@@ -36,16 +37,16 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 | `apis.py` | The Google APIs to enable |
 | `network.py` | The VPC `map-vpc`, the subnet `10.10.0.0/24`, the peering for Cloud SQL, and two firewall rules: 8080 to HAPI from the subnet, and SSH from IAP |
 | `database.py` | Cloud SQL (PostgreSQL 18, private IP only) with `hapi_db` and `ehr_db`, and their users |
-| `secret_store.py` | The secrets `hapi-db-password`, `database-url` and `session-secret`, all generated |
+| `secret_store.py` | The secrets `hapi-db-password`, `database-url` and `session-secret`, all generated, and `wandb-api-key` from the setting `wandbApiKey` |
 | `storage.py` | The Artifact Registry repository `map`, and the buckets `ac215-map-data-bundles` and `ac215-map-pipeline-artifacts` |
 | `service_accounts.py` | One service account each for app, the ingestion job, the pipeline and the HAPI VM, and everything each one may read |
-| `images.py` | The `app`, `ingestion` and `hapi` images, built for amd64 and pushed |
+| `images.py` | The `app`, `ingestion`, `hapi` and `evaluation` images, built for amd64 and pushed |
 | `hapi_vm.py` | The VM `hapi` (e2-medium, no public IP), which runs HAPI with the same settings as `compose.yaml` |
-| `cloud_run.py` | The `app` service (IAM only) and the `ingestion` job, with their environment from `env/*.yaml` |
+| `cloud_run.py` | The `app` service (IAM only) and the `ingestion` job, with their environment from `env/*.yaml`, and who may call or run them |
 
 ## Deploy
 
-[DEPLOY.md](DEPLOY.md) has the steps, for the team's stack or a new project. How redeploys behave:
+The [cloud runbook](../docs/runbooks/cloud.md) has the steps, for the team's stack or a new project, and how to pause, tear down and run the evaluation pipeline. How redeploys behave:
 
 - **An image is rebuilt only when its build context changes.** The context is the repo, minus `.dockerignore`.
 - **Cloud Run runs each image by digest.** So a new revision starts only when the image changes.
@@ -58,6 +59,9 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 | Setting | Default | What it changes |
 | --- | --- | --- |
 | `appInvokers` | none | The members who may call `app`, besides project Owners |
+| `paused` | `false` | `true` stops Cloud SQL and the HAPI VM; `app` stays and answers with errors |
+| `protect` | `true` | `false` turns off Cloud SQL's deletion protection and lets `pulumi destroy` empty the buckets |
+| `wandbApiKey` | none (secret) | The W&B API key of the evaluation pipeline, set with `pulumi config set --secret` |
 | `hapiMachineType` | `e2-medium` | The HAPI VM's machine type |
 | `zone` | `us-east1-b` | The HAPI VM's zone |
 
