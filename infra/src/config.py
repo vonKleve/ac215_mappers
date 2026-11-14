@@ -16,3 +16,6 @@ paused = config.get_bool("paused") or False
 # Deletion protection: Cloud SQL can't be deleted, and destroy keeps the buckets' files. On unless
 # set to false, which only a teardown does
 protect = config.get_bool("protect") is not False
+# The W&B API key of the evaluation pipeline: `pulumi config set --secret wandbApiKey <key>`.
+# Without it, Pulumi makes no wandb-api-key secret, and the pipeline's evaluate step fails
+wandb_api_key = config.get_secret("wandbApiKey")

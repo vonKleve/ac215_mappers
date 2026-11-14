@@ -10,9 +10,6 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic_ai.exceptions import UserError
-from pydantic_ai.providers import infer_provider, infer_provider_class
-
 from domains.retrieval.errors import ConfigurationError
 
 # What the ingestion job reads
@@ -74,6 +71,11 @@ def check_language_model(values: Mapping[str, str]) -> None:
     For a provider other than Google's, this builds the provider once, so a variable it needs
     (for example VLLM_BASE_URL) is missed at start-up, not at the first question. Building it makes
     no network call, but it reads os.environ, not `values`."""
+    # Imported here: only app has pydantic-ai (the "api" group), and the ingestion job imports
+    # this module too
+    from pydantic_ai.exceptions import UserError
+    from pydantic_ai.providers import infer_provider, infer_provider_class
+
     provider, _, model_name = values["LANGUAGE_MODEL"].partition(":")
     if not model_name.strip():
         raise ConfigurationError("LANGUAGE_MODEL must be <provider>:<model>, as pydantic-ai names "
