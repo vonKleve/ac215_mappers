@@ -55,7 +55,3 @@ Step 2 loads 5 of the 20 patients, so it is quick. The other 15 include Jona Spi
 docker compose --profile seed run --rm --no-deps ingestion \
   python -m cli.ingest all --fhir-dir data/raw/synthea-boston-v2/fhir --dataset synthea-boston-v2
 ```
-
-Then set `RAG_DATASET_ID=synthea-boston-v2` in `backend/.env.local-docker`, and run `docker compose up -d app`.
-
-The record index keys chunks by ID alone, so this moves the 5 demo patients out of `synthea-boston-v2-demo`. To go back, set `RAG_DATASET_ID=synthea-boston-v2-demo` and run step 2 again.

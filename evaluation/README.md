@@ -71,7 +71,8 @@ Social history and admin Conditions (education, employment, "medication review d
 gold for "what conditions do I have" (decision 7); the codes are listed in `build_questions.py`.
 
 To evaluate against it, the backend must serve all 20 patients: index them as `synthea-boston-v2`
-(see the builder's docstring) and set `RAG_DATASET_ID=synthea-boston-v2` for `app`. To rebuild the
+and set `RAG_DATASET_ID=synthea-boston-v2` for `app` ([Load all 20 patients](../docs/runbooks/local.md#load-all-20-patients)).
+The dev split then gives Recall@8 0.82 on 188 questions. If every metric is 0, the backend still serves the demo dataset. To rebuild the
 file after a data or chunker change, run the builder with `DATABASE_URL` set, and bump the version.
 
 ## Run
@@ -83,6 +84,8 @@ With the backend and HAPI up. `/api/v1/rag/search` serves admins only, so the CL
 ```bash
 uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --out results.json
 ```
+
+On the demo stack this gives Recall@8 0.57 and no out-of-scope chunks.
 
 For the backend on Cloud Run, pass its URL and an identity token (your account needs permission
 to invoke the service):
@@ -173,6 +176,9 @@ uv run python -m map_evaluation.compare_embedders evaluation/datasets/tier1.v2.j
 - Checked against the backend: MiniLM offline returns the same chunks, in the same order, as
   `/api/v1/rag/search` for all 188 dev questions at K = 5, 8, 12 and 20.
 - Needs the `offline` dependency group (fastembed, numpy), installed by a plain `uv sync` from the root.
+- For the [Tier 1 results](../docs/milestone-3/evaluation-tier1.md), we sampled 200 dev patients of the
+  synthetic set over `synthea-boston-1k` with `random.Random(215)`, leaving out the mini patients, and pulled
+  and chunked only their bundles.
 
 ## Run the tests
 
