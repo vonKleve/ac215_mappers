@@ -1,7 +1,9 @@
 # Picking answers to label and comparing labels with the judge (no database or Gemini calls).
 import csv
 
-from map_evaluation.labels import agreement, judge_labels, pick
+import pytest
+
+from map_evaluation.labels import agreement, by_qid, judge_labels, pick
 
 
 def result(qid, question_type, run=1, groundedness=1.0, relevance=1.0, gives_advice=False):
@@ -58,3 +60,10 @@ def test_correct_is_compared_only_where_the_judge_graded_it(tmp_path):
     scores, disagreements = agreement([graded, result("b", "t")], path)
     assert scores == {"correct": {"labeled": 1, "agreement": 0.0}}
     assert disagreements[0]["judge_reason"] == "leaves out a medicine; simvastatin (missing)"
+
+
+def test_answers_can_be_named_instead_of_picked():
+    results = [result("a", "t"), result("b", "t"), result("b", "t", run=2)]
+    assert [(r["qid"], r["run"]) for r in by_qid(results, ["b@2", "a"])] == [("b", 2), ("a", 1)]
+    with pytest.raises(ValueError, match="nope"):
+        by_qid(results, ["nope"])

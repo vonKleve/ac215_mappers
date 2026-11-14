@@ -91,7 +91,11 @@ question, written from the patient's record and checked against it.
    Leave out general medical explanations, suggestions to talk to the care team, and details the
    answer key adds beyond the question, for example weights when the question asks about BMI, a
    medicine's dose or start date when the question asks which medicine, or other results from the
-   same day.
+   same day. Unless the question asks about them, also leave out record bookkeeping: whether a
+   prescription or care plan is marked completed, the visit's setting (outpatient, emergency room,
+   ambulatory), what kind of plan it was, and that this was the only episode. For a question about
+   what something means, the key facts are its meaning and the patient's main facts about it
+   (whether it is active or resolved, the reading asked about), not every date the answer key gives.
 2. For each key fact, status is:
    "stated" if the answer states the same fact, in any words. A value rounded to fewer decimals
    counts. A date counts if it is the same day, or if the answer gives only the month or year and

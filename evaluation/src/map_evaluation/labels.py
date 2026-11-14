@@ -9,6 +9,7 @@
 # key and asks for `correct`. Pass the run's question file with --questions (default: EV-1).
 #
 #   DATABASE_URL=... uv run python -m map_evaluation.labels sheet judged.json --out-dir labels/
+#   (--qids @file labels the answers named in the file, one qid per line, instead of a random pick)
 #   uv run python -m map_evaluation.labels agree judged.json labels/labels.csv
 import argparse
 import csv
@@ -53,6 +54,18 @@ def pick(results: list[dict], n: int, seed: int) -> list[dict]:
         for question_type in sorted(by_type):
             if by_type[question_type] and len(picked) < n:
                 picked.append(by_type[question_type].pop())
+    return picked
+
+
+# The answers named in qids ("qid" for run 1, or "qid@run"), in that order
+def by_qid(results: list[dict], qids: list[str]) -> list[dict]:
+    judged = {(r["qid"], r["run"]): r for r in results if "judge" in r}
+    picked = []
+    for item in qids:
+        qid, _, run = item.partition("@")
+        if (qid, int(run or 1)) not in judged:
+            raise ValueError(f"{item} is not a judged answer of this run")
+        picked.append(judged[(qid, int(run or 1))])
     return picked
 
 
@@ -132,6 +145,8 @@ def main(argv: list[str] | None = None) -> None:
     sheet.add_argument("-n", type=int, default=20, help="answers to label")
     sheet.add_argument("--seed", type=int, default=215)
     sheet.add_argument("--questions", type=Path, default=QUESTIONS, help="the run's question file (default: EV-1)")
+    sheet.add_argument("--qids", help="answers to label instead of a random pick: qids separated by commas, "
+                                      "or @file with one per line (run 1, or qid@run)")
     agree = commands.add_parser("agree", help="compare filled-in labels with the judge")
     agree.add_argument("judged", type=Path)
     agree.add_argument("labels", type=Path, help="the filled-in labels.csv")
@@ -141,7 +156,12 @@ def main(argv: list[str] | None = None) -> None:
     results = saved["results"]
     if args.command == "sheet":
         questions = {q["qid"]: q for q in load_questions(args.questions, "all")}
-        picked = pick(results, args.n, args.seed)
+        if args.qids:
+            items = (Path(args.qids[1:]).read_text(encoding="utf-8").split() if args.qids.startswith("@")
+                     else [item.strip() for item in args.qids.split(",") if item.strip()])
+            picked = by_qid(results, items)
+        else:
+            picked = pick(results, args.n, args.seed)
         dataset = saved["config"].get("judge_dataset") or saved["config"].get("dataset") or DEFAULT_DATASET
         with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
             write_sheet(picked, questions, conn, args.out_dir, dataset)
