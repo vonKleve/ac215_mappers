@@ -79,7 +79,7 @@ We compared five embedding models on dev patients, to pick one candidate to test
 on CPU with fastembed, as in the backend, and each uses the query and document prefixes it was
 trained with.
 
-We used the [synthetic question set](../../evaluation/datasets/synth/README.md) over
+We used the [synthetic question set](synthetic-questions.md) over
 `synthea-boston-1k`. It has 50 "mini" patients for testing the code, 900 dev patients and 100 test
 patients. Embedding all dev patients would take many hours per model on a CPU, so we sampled 200
 dev patients at random, which gives 389 questions.

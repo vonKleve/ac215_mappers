@@ -9,7 +9,8 @@ gold FHIR IDs. Code only, no LLM. Results, the embedding model comparison and a 
 [docs/milestone-3/evaluation-tier1.md](../docs/milestone-3/evaluation-tier1.md).
 
 **Tier 2** checks MAP's answers from `/me/ask`: citations and facts in code, groundedness,
-relevance and advice with an LLM judge. Results: [docs/milestone-3/evaluation-tier2.md](../docs/milestone-3/evaluation-tier2.md).
+relevance and advice with an LLM judge. Results: [docs/milestone-3/evaluation-tier2.md](../docs/milestone-3/evaluation-tier2.md)
+(EV-1, dev) and [docs/milestone-3/evaluation-tier2-test.md](../docs/milestone-3/evaluation-tier2-test.md) (test set, MiniLM vs bge).
 
 ## Layout
 
@@ -31,7 +32,7 @@ evaluation/
 │   ├── compare_embedders.py  # run Tier 1 for several embedding models
 │   └── pipeline/     # Tier 1 on Vertex AI Pipelines: the steps, and `submit` to start a run
 ├── Dockerfile        # the image of the pipeline's steps
-├── datasets/         # question sets: Tier 1 (tier1.v2.jsonl), EV-1 for Tier 2 (ev-1.jsonl), and their builders
+├── datasets/         # question sets: Tier 1 (tier1.v2.jsonl), EV-1 for Tier 2 (ev-1.jsonl), their builders, and synth/, the synthetic set's generator (synth/REFERENCE.md)
 ├── labels/           # the 20 hand labels that check the judge
 ├── results/          # saved Tier 2 runs
 ├── smoke/            # 5 hand-picked questions for one demo patient, not the EV-1 dataset
@@ -177,7 +178,7 @@ uv run python -m map_evaluation.compare_embedders evaluation/datasets/tier1.v2.j
   `/api/v1/rag/search` for all 188 dev questions at K = 5, 8, 12 and 20.
 - Needs the `offline` dependency group (fastembed, numpy), installed by a plain `uv sync` from the root.
 - For the [Tier 1 results](../docs/milestone-3/evaluation-tier1.md), we sampled 200 dev patients of the
-  synthetic set over `synthea-boston-1k` with `random.Random(215)`, leaving out the mini patients, and pulled
+  [synthetic set](../docs/milestone-3/synthetic-questions.md) over `synthea-boston-1k` with `random.Random(215)`, leaving out the mini patients, and pulled
   and chunked only their bundles.
 
 ## Run the tests
