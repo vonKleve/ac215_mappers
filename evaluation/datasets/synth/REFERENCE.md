@@ -1,4 +1,7 @@
-# Synthetic patient Q&A (evaluation set)
+# Synthetic patient Q&A: technical reference
+
+For an overview with the results, read [docs/milestone-3/synthetic-questions.md](../../../docs/milestone-3/synthetic-questions.md).
+This file is the reference: how to run each step, every rule and check, and the output format.
 
 LLM-generated patient questions with cited reference answers, for evaluating MAP at scale: which
 embedder (and chunker) finds the right records (Tier 1), and how good MAP's answers are (Tier 2).
