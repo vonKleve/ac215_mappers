@@ -22,6 +22,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 
 from adapters.fhir.hapi_client import HapiFhirClient
 from adapters.store import chunk_store
+from agent.map_agent import EVIDENCE_PER_SEARCH
 from application import sessions, wiring
 from main import app
 
@@ -122,14 +123,13 @@ class Rows(list):
 
 
 class FixedEmbedding:
-    """The MiniLM backend's interface, without the model."""
-    model_name, dim = MODEL, 384
+    """The embedding backend's interface, without the model."""
 
-    def __init__(self, cache_dir: str | None = None) -> None:
-        pass
+    def __init__(self, model_name: str, dim: int, cache_dir: str | None = None) -> None:
+        self.model_name, self.dim = model_name, dim
 
     def embed_query(self, text: str) -> list[float]:
-        return [1.0] + [0.0] * 383
+        return [1.0] + [0.0] * (self.dim - 1)
 
 
 class ScriptedGemini:
@@ -170,7 +170,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDatabase]:
     fake = FakeDatabase()
     monkeypatch.setattr(chunk_store.psycopg, "connect", fake.connect)
     monkeypatch.setattr(chunk_store, "register_vector", lambda connection: None)
-    monkeypatch.setattr(wiring, "LazyMiniLMBackend", FixedEmbedding)
+    monkeypatch.setattr(wiring, "LazyFastEmbedBackend", FixedEmbedding)
     # The engine and its store are built once per process: build them on the fakes, then drop them
     wiring.build_rag_engine.cache_clear()
     wiring._pg_store.cache_clear()
@@ -225,7 +225,7 @@ def test_a_question_reaches_both_tools_for_the_session_patient_only(
     assert response.status_code == 200
     assert response.json() == {"response": "Your LDL was 120 mg/dL [Observation/obs-1]."}
     # The record index: searched for this patient in this dataset only, 8 results at most
-    assert database.searches() == [(PATIENT, DATASET, 8)]
+    assert database.searches() == [(PATIENT, DATASET, EVIDENCE_PER_SEARCH)]
     assert "LDL = 120 mg/dL" in gemini.tool_results["search_patient_records"]
     # HAPI: the model's own patient filter was replaced by the session's
     [search] = hapi.searches("Observation")

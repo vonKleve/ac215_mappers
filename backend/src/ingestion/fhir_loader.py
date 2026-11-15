@@ -6,13 +6,17 @@ Synthea bundles ask the server to create every resource with a new, server-chose
   - re-running the load updates records instead of duplicating them
 
 Shared bundles (hospitals, practitioners) are loaded first, because patient bundles
-point to them by identifier.
+point to them by identifier ("Practitioner?identifier=<NPI>"), which the server resolves by
+searching. Every Synthea run reuses the same NPIs for different practitioners, so once two
+datasets are loaded that search finds two and the server refuses the bundle. The loader therefore
+points each such reference at the record in the same folder's shared bundles ("Practitioner/<id>"),
+so datasets can share one server.
 """
 import copy
 import json
 import re
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,13 +48,47 @@ def patient_id_of(bundle: dict) -> str | None:
     return None
 
 
-def to_upsert_transaction(bundle: dict) -> dict:
+def shared_references(bundles: Iterable[dict]) -> dict[str, str]:
+    """What each reference by identifier means in these shared bundles:
+    "Practitioner?identifier=<system>|<value>" -> "Practitioner/<id>". An identifier that two
+    records of one type share is left out, for the server to resolve as before."""
+    references, ambiguous = {}, set()
+    for bundle in bundles:
+        for e in bundle.get("entry", []):
+            r = e.get("resource", {})
+            if not (r.get("resourceType") and r.get("id")):
+                continue
+            for identifier in r.get("identifier", []):
+                if identifier.get("system") and identifier.get("value"):
+                    query = f"{r['resourceType']}?identifier={identifier['system']}|{identifier['value']}"
+                    target = f"{r['resourceType']}/{r['id']}"
+                    if references.setdefault(query, target) != target:
+                        ambiguous.add(query)
+    return {query: target for query, target in references.items() if query not in ambiguous}
+
+
+def _point_references(node: object, references: Mapping[str, str]) -> None:
+    """Replaces, in place, every reference by identifier that `references` knows with Type/<id>."""
+    if isinstance(node, dict):
+        if node.get("reference") in references:
+            node["reference"] = references[node["reference"]]
+        for value in node.values():
+            _point_references(value, references)
+    elif isinstance(node, list):
+        for value in node:
+            _point_references(value, references)
+
+
+def to_upsert_transaction(bundle: dict, references: Mapping[str, str] | None = None) -> dict:
     """Copy of the bundle with skipped types removed and POSTs rewritten to PUT <Type>/<id>.
 
     fullUrl (urn:uuid:...) is kept, so references between entries still resolve;
-    the server replaces them with the final Type/<id>.
+    the server replaces them with the final Type/<id>. references (from shared_references):
+    references by identifier to point at those records instead of leaving them to a search.
     """
     out = copy.deepcopy(bundle)
+    if references:
+        _point_references(out, references)
     out["type"] = "transaction"
     entries = []
     for e in out.get("entry", []):
@@ -96,6 +134,8 @@ def load_directory(client: FhirClient, fhir_dir: Path, limit: int | None = None,
     if limit:
         bundles = bundles[:limit]
     report = LoadReport()
+    # Patient bundles point at this folder's own practitioners, hospitals and locations
+    references = shared_references(json.loads(path.read_text(encoding="utf-8")) for path in shared)
     print("Waiting for the FHIR server ...")
     client.wait_until_ready()
     print(f"{len(shared)} shared bundles, {len(bundles)} patient bundles from {fhir_dir}")
@@ -108,7 +148,7 @@ def load_directory(client: FhirClient, fhir_dir: Path, limit: int | None = None,
             report.skipped.append(path.name)
             print(f"{tag}: already loaded, skipped")
             continue
-        tx = to_upsert_transaction(bundle)
+        tx = to_upsert_transaction(bundle, None if path in shared else references)
         start = time.monotonic()
         try:
             client.transaction(tx)

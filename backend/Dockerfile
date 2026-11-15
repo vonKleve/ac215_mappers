@@ -25,14 +25,15 @@ COPY evaluation/pyproject.toml evaluation/pyproject.toml
 
 FROM build-base AS model
 
-# The embedding model (about 90 MB), downloaded at build time so containers never fetch it.
+# The embedding models (MiniLM about 90 MB, bge-base about 210 MB), downloaded at build time so
+# containers never fetch them; EMBEDDING_MODEL in the env picks the one that runs (compose.bge.yaml).
 # fastembed is a shared dependency, so the groups are not needed. Only a lockfile change
-# reruns this stage. Must match EMBEDDING_MODEL in the env files.
-ARG EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+# reruns this stage.
+ARG EMBEDDING_MODELS="sentence-transformers/all-MiniLM-L6-v2 BAAI/bge-base-en-v1.5"
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --package map-backend --no-default-groups --no-install-workspace
 RUN .venv/bin/python -c "import os; from fastembed import TextEmbedding; \
-TextEmbedding(os.environ['EMBEDDING_MODEL'], cache_dir='/models')"
+[TextEmbedding(name, cache_dir='/models') for name in os.environ['EMBEDDING_MODELS'].split()]"
 
 
 FROM build-base AS build-ingestion

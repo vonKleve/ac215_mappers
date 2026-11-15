@@ -2,7 +2,13 @@
 import json
 import urllib.error
 
-from map_evaluation.tier2 import evaluate, rescore, summarize
+import httpx
+import pytest
+
+import map_evaluation.tier2 as tier2
+from map_evaluation.client import SearchClient
+from map_evaluation.tier2 import (FHIR_DIR, ROOT, EmptyIndex, backend_index, evaluate, fhir_dir_for, rescore,
+                                  summarize)
 
 PATIENT = "patient-1"
 QUESTIONS = [
@@ -73,3 +79,60 @@ def test_a_failed_call_is_kept_and_the_run_goes_on(tmp_path):
     results = evaluate(QUESTIONS, FakeClient(fail_first=True), runs=1, fhir_dir=tmp_path)
     assert "error" in results[0] and "answer" in results[1]
     assert summarize(results)["all"]["errors"] == 1
+
+
+def test_fhir_dir_comes_from_the_questions_dataset(tmp_path):
+    synthetic = {"dataset": "synthea-boston-1k"}
+    assert fhir_dir_for(synthetic) == ROOT / "data/raw/synthea-boston-1k/fhir"
+    assert fhir_dir_for({}) == FHIR_DIR                   # EV-1 rows name no dataset
+    assert fhir_dir_for(synthetic, tmp_path) == tmp_path  # --fhir-dir overrides
+
+
+def search_client(evidence: list[dict]) -> SearchClient:
+    """A backend whose index searches in synthea-boston-1k-test and finds `evidence`."""
+    def backend(request):
+        if request.url.path == "/api/v1/auth/login":
+            return httpx.Response(200, json={"token": "t"})
+        return httpx.Response(200, json={
+            "evidence": evidence, "delivered_chunk_ids": [],
+            "query_metadata": {"dataset_id": "synthea-boston-1k-test",
+                               "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2"}})
+    return SearchClient("http://backend", transport=httpx.MockTransport(backend))
+
+
+def test_backend_reports_its_dataset_and_embedder():
+    chunk = {"chunk_id": "c1", "patient_id": QUESTIONS[0]["patient_id"],
+             "dataset_id": "synthea-boston-1k-test", "resource_id": "Condition/1"}
+    assert backend_index(search_client([chunk]), QUESTIONS[0]) == {
+        "dataset": "synthea-boston-1k-test", "embedder": "sentence-transformers/all-MiniLM-L6-v2"}
+
+
+def test_a_backend_that_finds_nothing_for_the_patient_stops_the_run():
+    # The app searched another dataset than the patient's: MAP would never search successfully
+    with pytest.raises(EmptyIndex, match="RAG_DATASET_ID"):
+        backend_index(search_client([]), QUESTIONS[0])
+
+
+def test_resume_asks_only_the_answers_that_are_missing_or_failed(tmp_path):
+    write_bundle(tmp_path)
+    first = evaluate(QUESTIONS, FakeClient(fail_first=True), runs=1, fhir_dir=tmp_path)
+    kept = {(r["qid"], r["run"]): r for r in first if "answer" in r}
+    client = FakeClient()
+    results = evaluate(QUESTIONS, client, runs=1, fhir_dir=tmp_path, done=kept)
+    assert client.calls == 1                                    # only the failed one
+    assert [r["qid"] for r in results] == [q["qid"] for q in QUESTIONS]
+    assert all("answer" in r for r in results)
+
+
+def test_a_failed_answer_is_asked_again(tmp_path, monkeypatch):
+    monkeypatch.setattr(tier2, "RETRY_WAITS", (0,))
+    write_bundle(tmp_path)
+    result = evaluate(QUESTIONS[:1], FakeClient(fail_first=True), runs=1, fhir_dir=tmp_path, retries=1)[0]
+    assert "answer" in result and result["tries"] == 2
+
+
+def test_progress_is_saved_after_each_question(tmp_path):
+    write_bundle(tmp_path)
+    saved = []
+    evaluate(QUESTIONS, FakeClient(), runs=2, fhir_dir=tmp_path, save=lambda results: saved.append(len(results)))
+    assert saved == [2, 4]

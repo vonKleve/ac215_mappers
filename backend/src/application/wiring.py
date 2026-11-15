@@ -7,7 +7,7 @@ import os
 from functools import lru_cache
 
 from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
-from adapters.embeddings.minilm_query_adapter import LazyMiniLMBackend, MiniLMQueryEmbedder
+from adapters.embeddings.query_embedder import FastEmbedQueryEmbedder, LazyFastEmbedBackend
 from adapters.fhir.hapi_client import HapiFhirClient
 from adapters.store.chunk_store import PgVectorStore
 from adapters.store.ingestion_adapter import IngestionEvidenceStore
@@ -28,8 +28,11 @@ def _pg_store(database_url: str) -> PgVectorStore:
 @lru_cache(maxsize=8)
 def build_rag_engine(settings: RAGSettings) -> RAGEngine:
     backend = _pg_store(settings.database_url)
-    store = IngestionEvidenceStore(backend, metadata_loader=IngestionIndexMetadata(backend))
-    embedder = MiniLMQueryEmbedder(LazyMiniLMBackend(settings.model_cache_dir))
+    # The configured model must match the index: IngestionIndexMetadata checks it per dataset
+    metadata = IngestionIndexMetadata(backend, settings.embedding_model_id, settings.embedding_dimension)
+    store = IngestionEvidenceStore(backend, metadata_loader=metadata, dimension=settings.embedding_dimension)
+    embedder = FastEmbedQueryEmbedder(LazyFastEmbedBackend(
+        settings.embedding_model_id, settings.embedding_dimension, settings.model_cache_dir))
     return RAGEngine(
         embedder=embedder, store=store, context_builder=ContextBuilder(settings.context_char_budget),
         answerer=ExtractiveDraftAnswerer(), dataset_id=settings.dataset_id,

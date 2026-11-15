@@ -58,10 +58,11 @@ class IngestionEvidenceStore(EvidenceStore):
 
     def __init__(
         self, store: DatasetScopedSearch, *,
-        metadata_loader: Callable[[str, str], IndexMetadata],
+        metadata_loader: Callable[[str, str], IndexMetadata], dimension: int,
     ) -> None:
         self._store = store
         self._metadata_loader = metadata_loader
+        self._dimension = dimension   # the configured embedding model's
 
     def get_index_metadata(self, dataset_id: str, index_version: str) -> IndexMetadata:
         try:
@@ -82,9 +83,9 @@ class IngestionEvidenceStore(EvidenceStore):
             raise ValueError("top_k must be between 1 and 20")
         if not math.isfinite(min_score) or not -1.0 <= min_score <= 1.0:
             raise ValueError("min_score must be finite and between -1 and 1")
-        if (len(query_embedding) != 384 or not any(query_embedding)
+        if (len(query_embedding) != self._dimension or not any(query_embedding)
                 or not all(math.isfinite(value) for value in query_embedding)):
-            raise ValueError("query vector must contain 384 finite values and be nonzero")
+            raise ValueError(f"query vector must contain {self._dimension} finite values and be nonzero")
 
         # Never call the old patient-only search and then filter its top-k.
         parameter = inspect.signature(self._store.search).parameters.get("dataset")

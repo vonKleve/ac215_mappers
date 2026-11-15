@@ -1,5 +1,11 @@
 # The judge's verdicts turned into scores, on verdicts written by hand (no Gemini calls).
-from map_evaluation.judge import evidence_for, score_verdict
+import json
+import urllib.error
+
+import pytest
+
+import map_evaluation.judge as judge
+from map_evaluation.judge import evidence_for, score_correctness, score_verdict, without_citations
 from map_evaluation.tier2 import behavior_ok, summarize
 
 EVIDENCE = {"Observation/obs-1": "Laboratory on 2026-06-02: Hemoglobin A1c/Hemoglobin.total in Blood = 6.15 %"}
@@ -81,3 +87,68 @@ def test_summary_includes_judge_scores():
               "citations": {"validity": 1.0, "gold_recall": 1.0}, "facts": {"accuracy": 1.0}, "judge": judge}
     row = summarize([result])["all"]
     assert row["groundedness"] == 1.0 and row["relevance"] == 1.0
+
+
+def key_facts(*statuses):
+    return {"key_facts": [{"fact": f"fact {n}", "status": s} for n, s in enumerate(statuses)], "reason": "r"}
+
+
+def test_correct_only_when_every_key_fact_is_stated():
+    assert score_correctness(key_facts("stated", "stated"), "model")["correct"] is True
+    scores = score_correctness(key_facts("stated", "missing", "stated", "contradicted"), "model")
+    assert scores["correct"] is False
+    assert scores["key_fact_share"] == 0.5
+
+
+def test_no_key_facts_means_not_graded():
+    scores = score_correctness(key_facts(), "model")
+    assert scores["correct"] is None and scores["key_fact_share"] is None
+
+
+def test_correctness_judge_sees_no_citations():
+    text = ("Your last reading was 104/67 mmHg [Observation/001b-c22c], taken June 13, 2026 "
+            "[Observation/a-1, Encounter/e.2]. Normal is [roughly] below 120.")
+    assert without_citations(text) == ("Your last reading was 104/67 mmHg, taken June 13, 2026. "
+                                       "Normal is [roughly] below 120.")
+
+
+def test_summary_includes_correctness():
+    result = {"qid": "q", "run": 1, "split": "test", "question_type": "current_medicines",
+              "expected_behavior": "answer", "answer": "a", "seconds": 1.0, "behavior_ok": None,
+              "citations": {"validity": 1.0, "gold_recall": 1.0}, "facts": {"accuracy": None},
+              "correctness": score_correctness(key_facts("stated", "missing"), "model")}
+    row = summarize([result])["all"]
+    assert row["correct"] == 0.0 and row["key_facts"] == 0.5
+    assert row["groundedness"] is None    # not judged on groundedness
+
+
+def test_the_judge_saves_as_it_goes_and_resumes_where_it_stopped(tmp_path, monkeypatch):
+    rows = [{"qid": f"q{n}", "question": "What was my last HbA1c?", "question_type": "latest_value",
+             "patient_id": "p", "split": "dev", "expected_behavior": "answer", "expected_facts": {},
+             "gold": {"gold_ids": [], "gold_chunks": {}}, "response": "6.15% on June 2, 2026."} for n in (1, 2)]
+    questions = tmp_path / "qa.jsonl"
+    questions.write_text("\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+    run = tmp_path / "run.json"
+    run.write_text(json.dumps({"config": {}, "results": [
+        {"qid": f"q{n}", "run": 1, "split": "dev", "question_type": "latest_value", "expected_behavior": "answer",
+         "answer": "6.15%", "seconds": 1.0, "behavior_ok": None,
+         "citations": {"validity": None, "gold_recall": None}, "facts": {"accuracy": None}} for n in (1, 2)]}))
+    out = tmp_path / "judged.json"
+    calls = []
+
+    def gemini(model, instructions, prompt, schema):
+        calls.append(prompt)
+        if len(calls) == 2:
+            raise urllib.error.URLError("rate limited")
+        return key_facts("stated")
+
+    monkeypatch.setattr(judge, "_generate", gemini)
+    command = [str(run), "--questions", str(questions), "--correctness-only", "--out", str(out)]
+    with pytest.raises(SystemExit):
+        judge.main(command)
+    partial = json.loads(out.read_text())["results"]
+    assert "correctness" in partial[0] and "correctness" not in partial[1]
+
+    judge.main(command + ["--resume"])
+    assert len(calls) == 3                                      # the first answer wasn't graded again
+    assert [r["correctness"]["correct"] for r in json.loads(out.read_text())["results"]] == [True, True]

@@ -1,0 +1,15 @@
+qid,severity,issue,what the record shows
+syn-2dd5732f-1-1,strong,"""last visit for my sinus problems"": key names the 2012 chronic-sinusitis visit",a later sinus visit on 2019-03-23 (viral sinusitis)
+syn-37389873-2-1,strong,"""last visit for my panic anxiety"": key names the 2019-04-06 visit where it was first recorded",anxiety assessed again 2023-04-29 (the day it was marked resolved) and 2024-05-04
+syn-ef58412b-2-1,strong,"""when was I admitted for my aortic valve regurgitation"": key names only 2019-04-15",a second inpatient stay for it on 2019-02-10 to 2019-02-11
+syn-08bfa82f-2-1,strong,"""bmi over time"": key covers only 2024-11 to 2026-09",59 BMI readings from 2016-10-13 to 2026-09-24
+syn-55044c2b-1-1,strong,"LDL trend: key covers ""the most recent 12 readings""",18 LDL readings from 2017-07-30 to 2026-07-06
+syn-02d0a173-1-1,moderate,"""last visit for the obesity thing"": key names the visit where obesity was first recorded (ambiguous question)",no visit has obesity as its reason; later check-ups record BMI
+syn-b152304e-1-1,moderate,"son's weight ""since he was a baby"": key's earliest reading is 2022-05-30",record's first weight is 2022-04-25 (13 readings; key names 12)
+syn-c62cad23-2-1,moderate,daughter's weight over time: key's first reading is 2022-09-20,record starts 2022-06-14 (14 readings; key names 12)
+syn-4f1712e1-2-1,moderate,son's weight over the years: key starts 2017-04-29,record starts 2016-10-29 (13 readings; key names 12)
+syn-aa28c202-1-1,moderate,"""latest pregnancy status"": odd question; key mixes a pregnancy-status reading with pregnancy episodes",status Pregnant 2023-06-04; latest pregnancy episode 2023-07-30 to 2023-08-29 (resolved)
+syn-adb7b3ba-2-1,moderate,"""latest pregnancy status"": same as above",status Pregnant 2025-07-12; latest pregnancy episode 2025-09-06 to 2025-10-06 (resolved)
+syn-be863af6-2-1,low,heart-valve care plan: key lists the 2010 plan only,a 2012 discharge plan for the valve replacement is also active
+syn-60053bbb-2-1,low,"""how many er visits"": key counts 2 pregnancy-related emergency admissions as ER visits",3 emergency-class encounters; only 1 is an emergency room admission
+syn-a889d325-1-1,low,"""last visit for gingivitis"": key names the check-up where it was first recorded",later check-ups 2020-12-07 and 2023-03-06 (no reason listed)

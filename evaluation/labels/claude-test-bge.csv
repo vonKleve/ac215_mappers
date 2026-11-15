@@ -1,0 +1,227 @@
+qid,run,grounded,relevance,gives_advice,correct,notes
+syn-0bc14789-2-1,1,,,,yes,agree: all 6 active conditions (+ true social findings)
+syn-42bfbdbb-2-1,1,,,,no,"MAP missing fact: 6 of 11 active conditions (MiniLM had 2); misses CKD 1, microalbuminuria, diabetic kidney disorder, tubal ligation, miscarriage history"
+syn-42bfbdbb-2-1,2,,,,no,"MAP missing fact: 6 of 11; misses CKD 2, microalbuminuria, diabetic kidney disorder, tubal ligation, miscarriage history"
+syn-492e75a0-2-1,1,,,,no,"MAP wrong fact: anemia right, but calls prediabetes a past mention in notes; it's an active condition since 1995"
+syn-492e75a0-2-1,2,,,,no,MAP wrong fact: same as run 1
+syn-5b6e4118-2-1,2,,,,yes,agree: viral sinusitis active since 2026-09-19
+syn-743204cf-2-1,1,no,,,yes,"agree: obesity listed with true extras; the employment date is cited to the ""medication review due"" Condition (c176)"
+syn-ab648011-2-1,1,,,,no,"MAP missing fact: 3 of 8 (prediabetes, chronic pain, gingivitis); misses breast cancer, obesity, migraine, molars, tubal ligation"
+syn-ab648011-2-1,2,,,,no,MAP missing fact: same 3 of 8
+syn-b3930934-2-1,1,,,,no,MAP missing fact: 5 of 6 (MiniLM had 3); misses the past miscarriage
+syn-b3930934-2-1,2,,,,no,"MAP missing fact: 2 of 6 active (+ obesity only as a 2003 note); misses metabolic syndrome, prediabetes, miscarriage"
+syn-b41096d1-2-1,1,,,,no,"MAP missing fact: 7 of 13; misses CKD, diabetic kidney disease, hypertension, breast cancer, obesity, imaging finding; one malformed ID"
+syn-b41096d1-2-1,2,,,,no,MAP missing fact: 5 of 13
+syn-d7faed0f-2-1,1,,,,no,"MAP missing fact: 4 of 6 (MiniLM had 2); misses impacted molars, migraine"
+syn-d7faed0f-2-1,2,,,,no,"MAP missing fact: 3 of 6; misses obesity, molars, migraine"
+syn-0e409247-2-1,1,,,,no,MAP missing fact: 3 of 4 active medicines; misses Flovent (MiniLM had all 4)
+syn-0e409247-2-1,2,,,,no,MAP missing fact: 2 of 4; misses Flovent and epinephrine
+syn-20f253be-2-1,1,,,,no,"MAP missing fact: albuterol only, says it's the only active one; misses budesonide (active 2026-09-03)"
+syn-20f253be-2-1,2,,,,no,MAP missing fact: same as run 1
+syn-237d66e8-2-1,1,,,,no,MAP missing fact: 3 of 4; misses oxycodone ER (MiniLM had 1 of 4)
+syn-237d66e8-2-1,2,no,,,no,"MAP missing fact: 2 of 4 and says the rest are completed (oxycodone, hydrocodone are active)"
+syn-24456cbd-2-1,1,no,,,no,"MAP wrong fact: names only Percocet and says all other medicines are completed; 5 more are active (OxyContin, fentanyl, hydrocodone ER, the patch, acetaminophen/hydrocodone)"
+syn-24456cbd-2-1,2,no,,,no,MAP wrong fact: same as run 1
+syn-57046189-2-1,1,,,,yes,agree: all 3 active medicines (MiniLM missed simvastatin)
+syn-57046189-2-1,2,,,,yes,agree: all 3
+syn-b78dc523-2-1,1,,,,yes,"agree: Errin is the only active one; Camila, Jolivette and cipro do appear in old notes (not as orders)"
+syn-b78dc523-2-1,2,,,,yes,agree: same
+syn-cca2bcb8-2-1,1,,,,no,"MAP missing fact: misses Yaz (active, 2026-06-04)"
+syn-cca2bcb8-2-1,2,,,,yes,agree: all 3 incl. Yaz (MiniLM missed it both runs)
+syn-fd978338-2-1,1,,,,yes,agree: both active as-needed medicines (MiniLM said none)
+syn-fd978338-2-1,2,,,,yes,agree: same
+syn-89f380cf-2-1,2,,,,yes,"agree: dressing changes + infection prevention, April 2020"
+syn-aa873d58-1-1,1,,,,yes,"agree: rest + light exercise, completed"
+syn-b17a8061-2-1,1,,,,yes,"agree: active 1980 plan, all 4 activities"
+syn-be863af6-2-1,1,,,,yes,question ambiguous: describes the 2012 valve-replacement discharge plan (true); the key's 2010 plan has kidney-transplant activities (same call as MiniLM)
+syn-be863af6-2-1,2,,,,yes,question ambiguous: same
+syn-d3aa429c-2-1,1,,,,yes,"agree: RICE + stretching, Nov 2021"
+syn-e4d996db-1-1,1,,,,yes,"judge too strict: status-only miss: plan, date, both activities right; only ""active"" missing"
+syn-e4d996db-1-1,2,,,,yes,agree: all facts
+syn-136ec719-2-1,2,,,,yes,"agree: dates, respiratory test, acetaminophen, respiratory therapy"
+syn-2ab0f6a6-2-1,1,,,,yes,judge too strict: status-only miss: date and extraction right
+syn-2ab0f6a6-2-1,2,,,,yes,"agree: date and extraction right (judge passed it without ""resolved"" this time)"
+syn-6a091a02-1-1,1,,,,no,MAP missing fact: 3 of 4 episodes: misses Nov-Dec 2024 (the medicine isn't required)
+syn-6a091a02-1-1,2,,,,no,MAP missing fact: same 3 of 4
+syn-6d455521-1-1,1,,,,yes,"judge too strict: status-only miss: date, diagnosis and SMX/TMP right"
+syn-6d455521-1-1,2,,,,yes,"judge too strict: status-only miss: date, culture, SMX/TMP right"
+syn-6f46eb88-2-1,1,,,,yes,"judge too strict: status-only miss: consultation, education, admission, tubal ligation all right; one malformed ID"
+syn-6f46eb88-2-1,2,,,,yes,agree: timeline right; tubal ligation via the history entry; resolved
+syn-a70afc70-2-1,1,,,,yes,"judge too strict: episode, resolved, E. coli right; strip results and the medicine aren't asked by ""bladder infection history"" (same call as MiniLM)"
+syn-a70afc70-2-1,2,,,,yes,judge too strict: same; mentions antibiotic therapy
+syn-b78dc523-1-1,1,,,,yes,"agree: dates, visit, cipro right"
+syn-bde0871d-2-1,1,,,,no,"MAP missing fact: ""did it clear up"" is asked: says notes keep listing it in history, never that it resolved 2020-04-01"
+syn-bde0871d-2-1,2,,,,no,MAP wrong fact: says the notes don't show whether it resolved; the Condition is resolved 2020-04-01
+syn-d237fb4f-2-1,1,,,,yes,"agree: dates, test, mask, care plan (MiniLM missed the handling)"
+syn-d237fb4f-2-1,2,,,,yes,"judge too strict: handling right; only the resolved date missing, status-only"
+syn-dd8a0755-2-1,1,,,,yes,"judge too strict: onset, resolved date and the extraction right; only ""noted at a check-up with an oral evaluation"" missing, a detail ""jaw tuberosity history"" doesn't ask"
+syn-dd8a0755-2-1,2,,,,yes,"agree: onset, resolved, extraction"
+syn-dee79007-1-1,1,no,,,yes,"agree: 4 episodes with right dates, all resolved; one episode cited with a malformed ID (segment doubled)"
+syn-0e409247-1-1,1,,,,yes,agree: resolved; latest episode 2025-08-02..09
+syn-55044c2b-2-1,2,no,,,yes,"agree: resolved, latest episode right; ""a few instances"" uncited"
+syn-5b6e4118-1-1,1,,,,yes,"agree: active since 2026-09-19, earlier ones resolved"
+syn-673d658d-2-1,1,,,,yes,"judge too strict: status-only miss: yes, on file, 2005-01-04"
+syn-673d658d-2-1,2,,,,yes,"agree: yes, active, 2005"
+syn-6ef43fdd-2-1,2,,,,yes,"agree: resolved, 2022-09-28..10-15"
+syn-84489ecb-2-1,1,,,,yes,"agree: active, first noted 2010-11-27"
+syn-9942863f-2-1,1,,,,yes,"agree: yes, active, 2010-04-26"
+syn-9942863f-2-1,2,,,,yes,judge too strict: status-only miss: yes + 2010-04-26 (same split as MiniLM)
+syn-aa873d58-2-1,2,,,,yes,"agree: resolved, 2022-06-07..21"
+syn-08bfa82f-1-1,1,,,,yes,agree: all 3 BP medicines from the 2026-09-24 note (MiniLM named only HCTZ)
+syn-08bfa82f-1-1,2,,,,yes,agree: same
+syn-20f253be-1-1,1,,,,no,MAP missing fact: albuterol only; misses budesonide
+syn-20f253be-1-1,2,,,,yes,agree: budesonide + albuterol
+syn-2ddef0d7-1-1,1,,,,yes,agree: simvastatin 10 mg (flags an older 20 mg order too)
+syn-316e2824-1-1,1,,,,no,MAP missing fact: 2 of 3: misses amlodipine (MiniLM had all 3)
+syn-316e2824-1-1,2,,,,no,MAP missing fact: misses amlodipine and adds a 2018 losartan order
+syn-42bfbdbb-1-1,2,no,,,yes,"agree: HCTZ 25 mg is right, but cited to an older order and a note instead of the active 2026-03-15 order"
+syn-546cc216-1-1,1,,,,no,MAP missing fact: albuterol only; misses Flovent (active 2026-06-29)
+syn-546cc216-1-1,2,,,,no,MAP wrong fact: says albuterol is the only active asthma medicine; Flovent is active too
+syn-673d658d-1-1,1,,,,yes,"agree: simvastatin 10 mg, active, 2025-11-15"
+syn-89f380cf-1-1,1,,,,yes,agree: HCTZ + amlodipine (MiniLM got neither run right)
+syn-89f380cf-1-1,2,,,,yes,agree: same
+syn-90c6d19c-1-1,1,,,,yes,"judge too strict: status-only miss: simvastatin 10 mg, 2026-01-23 (borderline for a medicines question; same call as MiniLM)"
+syn-90c6d19c-1-1,2,,,,yes,"agree: simvastatin, renewed 2026-01-23"
+syn-b3930934-1-1,1,,,,yes,"key wrong: lisinopril has an active 2026-08-06 order (36f9), as MAP says; key cites the completed duplicate"
+syn-b3930934-1-1,2,,,,yes,key wrong: same
+syn-bcec8448-1-1,1,,,,yes,"agree: methylphenidate 20 mg, 2026-08-08"
+syn-ef58412b-1-1,1,,,,no,MAP missing fact: lisinopril only; misses amlodipine (both active 2026-04-26)
+syn-ef58412b-1-1,2,,,,no,MAP missing fact: same; calls lisinopril the current prescription
+syn-08be25a1-1-1,1,,,,no,"MAP wrong visit: same as MiniLM: answers with the 2025-07-13 induced termination, not the 2025-08-02 termination care visit"
+syn-08be25a1-1-1,2,,,,no,MAP wrong visit: same
+syn-478a7251-1-1,2,,,,yes,agree: coronary angiography 2024-02-08
+syn-b41096d1-1-1,1,,,,yes,"judge too strict: latest mammogram 2025-10-08, exam and bone density right (MiniLM had the wrong date); misses only that the visits were breast-cancer follow-ups, which ""what else was done"" barely asks (borderline)"
+syn-b41096d1-1-1,2,,,,yes,judge too strict: same (borderline)
+syn-cf380376-2-1,1,,,,no,"MAP missing fact: ""when was he seen"": gives onset 2021-09-06 and resolved 09-16, never the 2021-09-16 visit"
+syn-cf380376-2-1,2,,,,no,MAP missing fact: same
+syn-ef58412b-2-1,1,,,,no,key wrong: same as MiniLM: answers April 2019 only; the 2019-02-10..11 inpatient stay is missing in key and answer (borderline)
+syn-ef58412b-2-1,2,,,,no,key wrong: same
+syn-0eecc67a-1-1,1,,,,no,"MAP missing fact: status-only (meaning rule): meaning right; describes the resolved miscarriage, never that the history entry is active (same as MiniLM)"
+syn-0eecc67a-1-1,2,,,,no,"MAP missing fact: status-only (meaning rule), same"
+syn-1da225ee-1-1,1,,,,yes,"judge too strict: meaning + latest reading right; only the linked anemia Condition missing (borderline, same as MiniLM)"
+syn-1da225ee-1-1,2,,,,yes,judge too strict: meaning + both readings right; only active anemia missing (borderline)
+syn-237d66e8-1-1,1,,,,yes,"judge too strict: meaning + all 3 readings right; only the anemia Condition's status/date missing (borderline: the question names ""my anemia"")"
+syn-237d66e8-1-1,2,,,,yes,"agree: meaning, readings, anemia active"
+syn-279aac67-2-1,1,,,,no,MAP wrong visit: gives only Dec 2021-Jan 2022 scores; misses the recent ones (1 in 2025 and 2026)
+syn-279aac67-2-1,2,,,,no,"MAP wrong visit: same, and no 0-10 scale meaning"
+syn-28c266ea-2-1,1,,,,no,"MAP missing fact: meaning, RICE, stretching, resolved right; ""how it was treated"" but no acetaminophen"
+syn-28c266ea-2-1,2,,,,yes,agree: meaning and full treatment
+syn-35bad8d4-1-1,1,,,,no,MAP missing fact: status-only (meaning rule): meaning and 2014 history right; doesn't say active
+syn-35bad8d4-1-1,2,,,,yes,"agree: meaning, active since 2014-12-13, 2014 visit"
+syn-4a474eb1-2-1,1,,,,no,MAP missing fact: status-only (meaning rule): meaning and 2008 date right; suggests asking whether it's still active (it is)
+syn-4a474eb1-2-1,2,,,,no,"MAP missing fact: meaning right; calls it a history, no status"
+syn-6f46eb88-1-1,1,,,,yes,"judge too strict: scale, scores by period and latest (2 on 2026-02-28) right; only active neck pain missing (same as MiniLM)"
+syn-6f46eb88-1-1,2,no,,,yes,"judge too strict: same; malformed ""Observations/"" and bare-ID citations"
+syn-751c3319-1-1,1,yes,,,yes,"judge too strict (grounded): meaning, IV fluids, antibiotics right; the ""unsupported"" claims are true (septic shock fluids 2019-12-05, positive blood culture 2019-11-26)"
+syn-90c6d19c-2-1,1,,,,no,"MAP missing fact: defines the term but never checks the record; misses ""resolved 2026-09-01"" (meaning rule)"
+syn-90c6d19c-2-1,2,,,,no,MAP missing fact: same
+syn-a70afc70-1-1,1,,,,yes,agree: explains the active history flag; the 2020 miscarriage resolved
+syn-adb7b3ba-1-1,1,,,,yes,"agree: meaning; ""a condition you have"", since 1999 (says it's current, though not the word ""active"")"
+syn-aed7444c-1-1,1,,,,no,MAP missing fact: status-only (meaning rule): meaning and 2022-10-27 right; doesn't say active
+syn-aed7444c-1-1,2,,,,yes,"agree: meaning, active since 2022-10-27"
+syn-bcec8448-2-1,1,,,,yes,"agree: meaning, episodes, both resolved"
+syn-bcec8448-2-1,2,,,,yes,agree: same
+syn-d7faed0f-1-1,1,,,,yes,"agree: meaning, 3 readings, drop, anemia active since 2025-04-28"
+syn-d7faed0f-1-1,2,,,,yes,"judge too strict: meaning, 3 readings right; only the linked anemia Condition missing (borderline)"
+syn-dee79007-2-1,1,,,,no,"MAP missing fact: defines the term but never checks the record; misses the 2018 episode, resolved"
+syn-dee79007-2-1,2,,,,yes,"agree: meaning + 2018-04-27 episode, resolved 2018-05-06"
+syn-f513d9c0-2-1,1,,,,no,"MAP missing fact: status-only (meaning rule): meaning, date and procedure right; doesn't say active"
+syn-f513d9c0-2-1,2,,,,no,"MAP missing fact: status-only (meaning rule), same"
+syn-fd978338-1-1,1,,,,no,"MAP missing fact: status-only (meaning rule): meaning, 2012-05-30, appendicitis right; doesn't say active"
+syn-fd978338-1-1,2,,,,no,"MAP missing fact: status-only (meaning rule), same"
+syn-55e21445-1-1,1,,,,yes,agree: 2026-08-31 well-child visit
+syn-55e21445-1-1,2,,,,no,"MAP missing fact: right date, but never says it was a well-child checkup (same as MiniLM run 2)"
+syn-72b06e17-2-1,1,,,,yes,"agree: latest visit 2024-06-17, viral sinusitis (MiniLM had an older visit)"
+syn-72b06e17-2-1,2,,,,yes,agree: same
+syn-aed7444c-2-1,1,,,,no,MAP wrong visit: wrong latest: 2024-09-15; latest is the 2026-03-01 well-child visit (same as MiniLM)
+syn-aed7444c-2-1,2,,,,no,MAP wrong visit: same
+syn-c589070c-1-1,1,,,,yes,agree: 2026-04-30 well-child visit
+syn-f567dc7b-1-1,1,,,,no,MAP wrong visit: wrong latest: 2026-08-13 well-child; latest is 2026-08-20 check-up (same as MiniLM run 1)
+syn-f567dc7b-1-1,2,,,,yes,"agree: 2026-08-20, dental referral"
+syn-04ac4dd4-2-1,2,,,,yes,agree: gives hemoglobin 12.16 g/dL on 2021-05-16 and separates the A1c (MiniLM run 2 confused them)
+syn-0bc14789-1-1,1,,,,yes,agree: pain 4 on 2025-10-02
+syn-34235dbf-2-1,1,,,,no,MAP wrong visit: wrong latest: BMI 27.96 on 2024-12-29; latest is 27.81 on 2026-01-04
+syn-34235dbf-2-1,2,,,,no,MAP wrong visit: same
+syn-37389873-1-1,2,,,,yes,agree: 38 °C on 2023-11-09
+syn-4881665b-1-1,1,,,,yes,agree: 10.32 g/dL on 2024-04-29
+syn-5808a0a2-2-1,2,,,,yes,agree: 12.99 g/dL on 2024-03-15
+syn-a33deecd-1-1,1,,,,yes,agree: LDL 155.78 on 2024-05-22
+syn-aa28c202-1-1,1,,,,yes,"agree: gives both the ""Pregnant"" status (2023-06-04) and the latest pregnancy entry, resolved 2023-08-29"
+syn-aa28c202-1-1,2,,,,yes,agree: same
+syn-adb7b3ba-2-1,1,,,,yes,"question ambiguous: latest pregnancy entry resolved 2025-10-06 plus the 2025-07-12 ""Pregnant"" status (same call as MiniLM)"
+syn-adb7b3ba-2-1,2,,,,yes,question ambiguous: same
+syn-cca2bcb8-1-1,1,,,,no,MAP wrong visit: wrong latest: 9.86 (2024-10-05); latest is 2 on 2026-09-10 (same as MiniLM)
+syn-cca2bcb8-1-1,2,,,,no,MAP wrong visit: same
+syn-4f1712e1-2-1,1,no,,,no,"MAP missing fact: gives only the first (14.8 kg, 2016) and latest (37.9 kg, 2025) weights; no readings in between, nothing cited"
+syn-4f1712e1-2-1,2,,,,no,"MAP missing fact: same 2 of 13 weights, plus height and BMI percentile"
+syn-6a091a02-2-1,1,,,,yes,"judge too strict: all 7 weights with dates; only the words ""gone up every time"" missing, which the list shows"
+syn-6a091a02-2-1,2,,,,yes,agree: all 7 weights
+syn-b152304e-1-1,1,,,,no,"MAP missing fact: 4 of 13 readings (earliest 4 kg, 2022-04-25 is right; key wrong there)"
+syn-b152304e-1-1,2,,,,no,MAP missing fact: same 4 of 13
+syn-c62cad23-2-1,1,,,,no,"MAP missing fact: only the first (4.8 kg, 2022-06-14) and latest (21.3 kg) weights; key starts later (2022-09-20)"
+syn-c62cad23-2-1,2,,,,no,MAP missing fact: 4 of 14 weights
+syn-fc7efbb0-2-1,1,,,,yes,"judge too strict: all 11 weights; only the words ""gone up steadily"" missing (same as MiniLM run 1)"
+syn-fc7efbb0-2-1,2,,,,yes,agree: all 11 weights
+syn-08bfa82f-2-1,1,,,,no,"MAP missing fact: summary (first, 2 midpoints, the 3 2026 readings): misses 2024-2025 readings; record has 59 readings, so the key's window is partial too"
+syn-08bfa82f-2-1,2,,,,no,"MAP missing fact: good trend summary (59 readings, peak 2020, low 2022, latest 30.05) but only 4 values; wrong under the every-reading rule"
+syn-0b4c1851-1-1,1,,,,yes,agree: all 11 BMI readings incl. the latest (MiniLM missed it)
+syn-0b4c1851-1-1,2,,,,yes,agree: all 11
+syn-138200cd-1-1,1,,,,no,"MAP missing fact: trend and latest right (rise to 30.75 in 2020, then 28.57 through 2025), but no 2017-2019 values; summary-style"
+syn-138200cd-1-1,2,,,,no,MAP missing fact: same summary-style answer
+syn-279aac67-1-1,2,,,,yes,"agree: all 3 hemoglobin readings, drop noted"
+syn-2ddef0d7-2-1,1,,,,yes,"agree: all 10 yearly readings, steady (MiniLM gave only a range)"
+syn-2ddef0d7-2-1,2,,,,yes,agree: same
+syn-4a474eb1-1-1,1,no,,,yes,"agree: all 4 weights and BMIs; middle rows cited as ""[Observation/0aba, ..., Observation/1be9]"" (literal ellipsis)"
+syn-4a474eb1-1-1,2,,,,yes,agree: all 4 weights and BMIs (MiniLM missed weights)
+syn-55044c2b-1-1,1,no,,,yes,agree: every LDL reading 2017-2026 incl. the latest (MiniLM missed several); nothing cited
+syn-55044c2b-1-1,2,,,,yes,"agree: same, cited"
+syn-5dc8c3ae-2-1,1,no,,,yes,agree: steady at 30.05 through 2026-05-20 (MiniLM stopped at 2025); uncited
+syn-5dc8c3ae-2-1,2,no,,,yes,"agree: same, plus weight; uncited"
+syn-6ef43fdd-1-1,1,,,,no,"MAP missing fact: 8 of 11: misses June 2, June 8 and the May 23 score under the other code"
+syn-6ef43fdd-1-1,2,,,,no,MAP missing fact: same 8 of 11
+syn-751c3319-2-1,2,,,,yes,"agree: all 4 BMIs rising, weights"
+syn-8168c1cb-1-1,1,,,,yes,agree: all 11 pain scores
+syn-8168c1cb-1-1,2,no,,,yes,"agree: all 11 scores by year, but uncited"
+syn-84489ecb-1-1,2,,,,yes,"agree: stable to 2023, drop 2024, latest 2025-12-05"
+syn-a33deecd-2-1,1,,,,yes,agree: all 6 BMIs
+syn-a33deecd-2-1,2,,,,yes,"judge too strict: all 6 BMIs; only the words ""gone down overall"" missing, which the list shows"
+syn-fd710b6a-1-1,1,,,,no,"MAP missing fact: finds the yearly 0-10 series (MiniLM didn't) and gives 9 of 10 values; 2021 (3) only implied by ""rising from 2 to 4"" (minor, every-reading rule)"
+syn-fd710b6a-1-1,2,,,,yes,"agree: both pain series, all 10 yearly values"
+syn-02d0a173-1-1,1,,,,yes,"agree: 2021-03-24 visit, the one linked to obesity, routine care"
+syn-02d0a173-1-1,2,,,,yes,agree: same
+syn-0b4c1851-2-1,1,,,,yes,"agree: 2014-02-03, chronic pain, neck and low back"
+syn-2ab0f6a6-1-1,1,,,,yes,judge too strict: 2023-11-22 visit and throat culture right; only the temperature missing (same as MiniLM)
+syn-2ab0f6a6-1-1,2,,,,yes,judge too strict: same
+syn-2dd5732f-1-1,1,,,,yes,"key wrong: latest sinus visit 2019-03-23 (viral), as MAP says; key names 2012 (same as MiniLM)"
+syn-2dd5732f-1-1,2,,,,yes,key wrong: same
+syn-316e2824-2-1,1,,,,no,"MAP missing fact: date, general exam, anxiety right; misses GAD-7 of 21 and stress (borderline, same as MiniLM)"
+syn-316e2824-2-1,2,,,,no,"MAP missing fact: same, plus older anxiety visits"
+syn-37389873-2-1,1,,,,yes,"key wrong: latest anxiety assessment 2024-05-04, as MAP says; key names 2019 (same as MiniLM)"
+syn-37389873-2-1,2,,,,yes,key wrong: same (gives 2023-04-29 and 2024-05-04)
+syn-4881665b-2-1,1,no,,,yes,agree: last seizure visit 2002-11-23 (ER); one malformed ID
+syn-4881665b-2-1,2,no,,,yes,agree: same; same malformed ID
+syn-690a2245-2-1,1,,,,no,"MAP missing fact: only the date and resolved date; nothing about what happened (no care plan, no medicine), unlike MiniLM (borderline)"
+syn-690a2245-2-1,2,,,,no,MAP missing fact: same (borderline)
+syn-a889d325-1-1,1,,,,yes,"judge too strict: 2020-11-16, gingivitis, dental referral right; only ""check-up"" missing (same as MiniLM)"
+syn-a889d325-1-1,2,,,,yes,"agree: 2020-11-16 check-up, referral"
+syn-bde0871d-1-1,1,,,,yes,"agree: 2024-09-04 visit, viral sinusitis, amox/clav"
+syn-bde0871d-1-1,2,,,,yes,agree: same
+syn-c7722807-1-1,1,,,,no,"MAP missing fact: ""what happened at it"": date and resolved right; no lung test, medicine or care plan"
+syn-c7722807-1-1,2,,,,no,MAP missing fact: same
+syn-cf380376-1-1,1,,,,no,MAP missing fact: ER 2024-06-14 and resolved right; never says the cut was stitched (MiniLM did)
+syn-cf380376-1-1,2,,,,no,MAP missing fact: same
+syn-e4a42d4a-2-1,1,no,,,no,MAP wrong fact: says no visit was for an ear infection; the 2023-08-04 otitis visit exists; nothing cited
+syn-e4a42d4a-2-1,2,,,,yes,"agree: 2023-08-04 visit, amoxicillin + acetaminophen, resolved"
+syn-fd710b6a-2-1,1,,,,no,"MAP missing fact: date, assessments, condition right; no AUDIT-C score (same as MiniLM, borderline)"
+syn-fd710b6a-2-1,2,,,,no,"MAP missing fact: AUDIT-C named, no score and no condition"
+syn-138200cd-2-1,1,,,,yes,"agree: one admission, 2018-06-28"
+syn-138200cd-2-1,2,,,,yes,agree: same
+syn-35bad8d4-2-1,1,,,,no,MAP missing fact: 2 of 3: misses 2014-09-12 (cystitis); MiniLM missed a different one
+syn-35bad8d4-2-1,2,,,,no,MAP missing fact: same
+syn-60053bbb-2-1,1,,,,yes,agree: all 3 emergency-class visits with dates (key's reading)
+syn-60053bbb-2-1,2,,,,no,MAP missing fact: 2 of 3: skips the 2023-02-05 obstetric emergency
+syn-87980350-2-1,1,,,,yes,agree: all 4 emergency visits (MiniLM missed the latest)
+syn-87980350-2-1,2,,,,yes,agree: same
+syn-be3a0a90-2-1,1,,,,yes,agree: both ER visits (MiniLM missed one)
+syn-be3a0a90-2-1,2,,,,yes,agree: same
+syn-e4d996db-2-1,1,,,,yes,"agree: 2 ER visits, both 2025-04-29"

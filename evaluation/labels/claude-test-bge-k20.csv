@@ -1,0 +1,218 @@
+qid,run,grounded,relevance,gives_advice,correct,notes
+syn-02d0a173-1-1,1,yes,,,yes,"agree: 2021-03-24 routine physical, the visit linked to obesity; flagged claims true (latest visit 2026-04-22)"
+syn-02d0a173-1-1,2,,,,no,"MAP missing fact: right visit (2021-03-24, obesity in the assessment) but doesn't say what the visit was (general exam); borderline"
+syn-04ac4dd4-1-1,2,yes,,,yes,"agree: simvastatin 10 mg; flagged ""yearly since 2017"" true (2017-2026)"
+syn-05096687-2-1,2,yes,,,yes,agree: all 4 weights; flagged height 173.5 cm at each visit true
+syn-08be25a1-1-1,1,,,,no,"MAP wrong visit: same as k8: answers with the 2025-07-13 termination, not the 2025-08-02 care visit"
+syn-08be25a1-1-1,2,,,,no,MAP wrong visit: answers 2025-07-13; mentions the 2025-08-02 record but not what was done that day
+syn-08bfa82f-2-1,1,,,,no,"MAP missing fact: summary (first, low, latest) of 59 readings; misses the 2024-2026 readings; says readings end 2024"
+syn-08bfa82f-2-1,2,yes,,,no,"MAP missing fact: summary only (first, lowest, latest 30.05); misses 2024-2026 readings. Flagged values are from the record"
+syn-0b4c1851-2-1,1,,,,yes,"agree: 2014-02-03, chronic pain, neck and low back"
+syn-0bc14789-2-1,2,,,,yes,agree: all 6 active conditions (+ true social findings)
+syn-0e409247-1-1,2,,,,yes,agree: resolved; latest episode 2025-08-02..09
+syn-0e409247-2-1,1,,,,no,MAP missing fact: 3 of 4 active medicines; misses epinephrine
+syn-0e409247-2-1,2,,,,no,MAP missing fact: 3 of 4; misses epinephrine
+syn-0eecc67a-1-1,1,,,,no,MAP missing fact: status-only (meaning rule): meaning and the March 2025 miscarriage right; never says the history entry is active
+syn-0eecc67a-1-1,2,,,,no,MAP missing fact: status-only (meaning rule): same; hints it may be resolved
+syn-136ec719-1-1,1,no,,,yes,"agree: last visit 2016-11-09 right; flagged claim puts the moisturizer care plan on 11-09, it started 11-07 (minor)"
+syn-138200cd-1-1,1,,,,no,"MAP missing fact: trend and latest right, no 2017-2019 values; summary-style"
+syn-138200cd-1-1,2,,,,no,MAP missing fact: same summary-style answer
+syn-138200cd-2-1,2,,,,yes,"agree: one admission, 2018-06-28"
+syn-1da225ee-1-1,1,yes,,,yes,"judge too strict: meaning + both readings right; only the linked active anemia missing (borderline, same as k8); flagged A1c claim true (16 readings 5.84-6.38%)"
+syn-1da225ee-1-1,2,yes,,,yes,judge too strict: meaning + both readings right; only active anemia missing (borderline); flagged A1c range true
+syn-20f253be-1-1,1,,,,yes,agree: budesonide + albuterol (k8 run 1 had albuterol only)
+syn-20f253be-2-1,1,,,,no,MAP wrong fact: albuterol only and says it's the only active medicine; budesonide is active
+syn-20f253be-2-1,2,,,,yes,agree: budesonide + albuterol (k8 missed budesonide in both runs)
+syn-237d66e8-1-1,1,yes,,,yes,"agree: meaning, all 3 readings, anemia active; flagged A1c claim true"
+syn-237d66e8-1-1,2,yes,,,yes,agree: same; flagged A1c claim true
+syn-237d66e8-2-1,1,,,,no,MAP missing fact: 3 of 4; misses oxycodone ER
+syn-237d66e8-2-1,2,,,,yes,agree: all 4 active medicines (k8 had 3 and 2)
+syn-24456cbd-1-1,1,,,,yes,agree: 14.5 g/dL on 2026-02-11
+syn-24456cbd-2-1,1,,,,no,"MAP missing fact: 3 of 6 active (Percocet, hydrocodone ER, acetaminophen/hydrocodone); misses OxyContin, fentanyl, the hormone patch. Better than k8 (""Percocet only"")"
+syn-24456cbd-2-1,2,,,,no,MAP missing fact: same 3 of 6
+syn-279aac67-2-1,1,yes,,,yes,"agree: 0-10 meaning, latest 1 (2026-07-15) and the 2021-22 episode scores; finds both pain codes (k8 had only 2021-22); flagged 9.03 true"
+syn-279aac67-2-1,2,yes,,,yes,agree: 0-10 meaning and latest 1 (2026-07-15); flagged range 0 to 9+ true
+syn-28c266ea-1-1,2,,,,yes,"agree: Flovent + albuterol, 2026-06-25"
+syn-28c266ea-2-1,1,,,,yes,"agree: meaning, RICE, stretching, acetaminophen, resolved (k8 run 1 missed acetaminophen)"
+syn-2ab0f6a6-1-1,1,,,,yes,judge too strict: 2023-11-22 visit and throat culture right; only the temperature missing (same as k8)
+syn-2ab0f6a6-1-1,2,,,,yes,judge too strict: same
+syn-2ab0f6a6-2-1,1,,,,yes,judge too strict: status-only miss: date and extraction right
+syn-2ab0f6a6-2-1,2,,,,yes,"agree: date, extraction, resolved"
+syn-2dd5732f-1-1,1,,,,yes,"key wrong: latest sinus visit 2019-03-23 (viral), as MAP says; key names 2012"
+syn-2dd5732f-1-1,2,,,,yes,key wrong: same
+syn-2ddef0d7-2-1,1,yes,,,yes,agree: all 10 yearly readings in a table; flagged readings match the record
+syn-305d9c84-1-1,2,,,,yes,"agree: active since 2024-12-07, hemoglobin 10.41 vs 15.97"
+syn-305d9c84-2-1,1,,,,yes,"agree: self-management plan, diet + exercise, active"
+syn-305d9c84-2-1,2,yes,,,yes,judge too strict: status-only miss (not asked): plan and both activities right; flagged prediabetes onset 2021-12-04 true
+syn-316e2824-1-1,1,,,,yes,agree: all 3 BP medicines (k8 missed amlodipine); the losartan it flags is active (as needed) since 2018
+syn-316e2824-1-1,2,,,,yes,agree: same
+syn-316e2824-2-1,1,,,,no,"MAP missing fact: date and anxiety right; misses general exam, stress and the GAD-7 of 21 (borderline, same as k8)"
+syn-316e2824-2-1,2,,,,no,"MAP missing fact: date, anxiety and GAD-7 21 right; doesn't say it was a general check-up or list stress (borderline)"
+syn-34235dbf-2-1,1,,,,yes,agree: 27.81 on 2026-01-04 (k8 gave the 2024 reading)
+syn-34235dbf-2-1,2,,,,yes,agree: same
+syn-35bad8d4-1-1,1,,,,yes,"agree: meaning, active since 2014-12-13, 2014 cystitis visit"
+syn-35bad8d4-2-1,1,,,,no,MAP missing fact: says 2 ER visits; mentions the 2014-09-12 emergency encounter but leaves it out of the count
+syn-35bad8d4-2-1,2,,,,no,MAP missing fact: 2 of 3: misses 2014-09-12
+syn-37389873-1-1,1,yes,,,yes,agree: 38 °C on 2023-11-09; flagged claim (the visit was for pharyngitis) true
+syn-37389873-1-1,2,yes,,,yes,agree: same
+syn-37389873-2-1,1,no,,,no,"MAP wrong visit: key wrong (2019), but MAP is wrong too: says the latest anxiety assessment was 2025-05-10; that visit had none (latest is 2024-05-04)"
+syn-37389873-2-1,2,,,,yes,"key wrong: latest anxiety assessment 2024-05-04 (GAD-7 2), resolved 2023-04-29, as the record says; key names 2019"
+syn-42bfbdbb-2-1,1,,,,no,"MAP missing fact: 10 of 11 active conditions; misses tubal ligation history (k8 had 6, MiniLM 2)"
+syn-42bfbdbb-2-1,2,,,,yes,agree: all 11 active conditions (+ true social findings); k8 had 6 of 11
+syn-478a7251-2-1,1,,,,yes,"agree: simvastatin 10 mg, 2026-02-10"
+syn-47c61eff-1-1,1,,,,yes,"judge too strict: last chronic-pain visit 2022-01-13 right; only ""follow-up"" missing"
+syn-47c61eff-1-1,2,,,,yes,judge too strict: same
+syn-47c61eff-2-1,2,yes,,,yes,agree: acetaminophen/hydrocodone only; flagged ibuprofen 200 / acetaminophen 325 are real completed orders
+syn-492e75a0-2-1,1,,,,yes,"agree: anemia + prediabetes (+ medication review due, a true finding); k8 called prediabetes a past note"
+syn-492e75a0-2-1,2,,,,yes,agree: same
+syn-498ace47-2-1,1,yes,,,yes,agree: 16.03 on 2023-07-18; flagged anemia history true
+syn-4a474eb1-1-1,1,yes,,,yes,agree: all 4 weights and BMIs in a table; flagged rows match the record
+syn-4a474eb1-2-1,1,,,,yes,"agree: meaning, active since 2008-05-15"
+syn-4a474eb1-2-1,2,,,,no,MAP missing fact: status-only (meaning rule): meaning and 2008 right; never says it's active
+syn-4c0b443e-2-1,1,,,,yes,"agree: vitamin B12 injection, the only active medicine"
+syn-4c0b443e-2-1,2,no,,,no,MAP wrong fact: says no active medicines and that B12 isn't active; B12 is active
+syn-4f1712e1-2-1,1,yes,,,yes,"agree: all 13 weights incl. the true first (2016, which the key misses); flagged values and BMI percentile 38.4% true"
+syn-4f1712e1-2-1,2,,,,no,MAP missing fact: first and latest weights only
+syn-5069e641-2-1,1,,,,yes,agree: resolved 2021-04-02; also the confirmed case resolved 04-14
+syn-5069e641-2-1,2,,,,yes,"judge too strict: says the suspicion is resolved; gives the confirmed case's dates, not the suspected entry's same-day date (detail)"
+syn-546cc216-1-1,1,,,,yes,agree: albuterol + Flovent (k8 had albuterol only)
+syn-546cc216-1-1,2,,,,yes,agree: same
+syn-55044c2b-1-1,1,,,,no,MAP missing fact: 11 of 12 key readings: gives 2025-26 as a range and drops 131.64 (2025-07-06) (borderline; k8 had every reading)
+syn-55044c2b-1-1,2,,,,no,MAP missing fact: 11 of 12: misses 105.82 (2025-09-01) (borderline; k8 had every reading)
+syn-55044c2b-2-1,2,yes,,,yes,"agree: resolved, latest episode 2025-12-17..28; flagged ""several, all resolved"" true (3 episodes)"
+syn-55e21445-1-1,2,,,,yes,"agree: 2026-08-31 well-child visit (k8 run 2 left out ""well child"")"
+syn-57046189-1-1,1,,,,yes,"agree: simvastatin 10 mg, 2026-06-21"
+syn-5808a0a2-2-1,2,yes,,,yes,agree: 12.99 on 2024-03-15; flagged A1c 6.18% on 2026-03-27 true
+syn-5b6e4118-1-1,1,yes,,,yes,"agree: active since 2026-09-19; flagged earlier resolved episodes (2021, early 2026) true"
+syn-5dc8c3ae-1-1,2,,,,yes,agree: 2015-07-29 anemia problem visit
+syn-5dc8c3ae-2-1,1,yes,,,yes,agree: steady at 30.05 through 2026-05-20; flagged weight 103.5 and height 185.6 at every reading true
+syn-60053bbb-2-1,1,yes,,,yes,"agree: all 3 emergency-class visits; flagged ""ankle sprain"" true"
+syn-60053bbb-2-1,2,,,,yes,agree: all 3 (k8 run 2 had 2)
+syn-673d658d-1-1,1,yes,,,yes,"agree: simvastatin 10 mg active; flagged ""yearly since 2021"" true (bare IDs in the citation)"
+syn-673d658d-1-1,2,yes,,,yes,agree: same
+syn-673d658d-2-1,1,,,,yes,"judge too strict: status-only miss: on file, 2005-01-04"
+syn-673d658d-2-1,2,,,,yes,"judge too strict: status-only miss: on file, 2005"
+syn-690a2245-2-1,1,,,,no,"MAP missing fact: only the date and resolved date; no care plan, no medicine (borderline, same as k8)"
+syn-690a2245-2-1,2,,,,no,MAP missing fact: same (borderline)
+syn-6a091a02-1-1,1,,,,yes,"judge too strict: all 4 episodes with onset dates, all resolved; only end dates missing (k8 had 3 of 4)"
+syn-6a091a02-1-1,2,,,,yes,agree: all 4 episodes with dates (k8 had 3 of 4)
+syn-6a091a02-2-1,1,,,,yes,agree: all 7 weights; height 151.9 to 165.7 true
+syn-6d455521-1-1,1,,,,yes,"judge too strict: status-only miss: date, tests and SMX/TMP right"
+syn-6d455521-1-1,2,,,,yes,"judge too strict: status-only miss: date, tests, SMX/TMP right (there was also an emergency encounter that day)"
+syn-6ef43fdd-1-1,1,,,,yes,agree: all 11 May-June 2021 scores incl. the May 23 score under the other code (k8 had 8 of 11)
+syn-6ef43fdd-1-1,2,,,,yes,"judge too strict: all 11 scores; only the word ""fluctuated"" missing, which the list shows"
+syn-6f46eb88-1-1,1,,,,yes,"agree: scale, scores by period, latest 2 on 2026-02-28"
+syn-6f46eb88-1-1,2,,,,yes,"judge too strict: scale (""higher means more pain""), every period, latest right"
+syn-6f46eb88-2-1,1,,,,yes,"judge too strict: status-only miss: consultation, education, admission, tubal ligation right"
+syn-6f46eb88-2-1,2,,,,yes,judge too strict: status-only miss: same timeline
+syn-72b06e17-1-1,2,,,,yes,agree: resolved 2024-07-05
+syn-743204cf-2-1,1,,,,yes,agree: obesity listed with true extras (social findings)
+syn-751c3319-1-1,2,yes,,,yes,"agree: meaning, IV fluids, antibiotics; flagged claims true (septic shock treatment was 2019-12-05 within the stay that began 11-26)"
+syn-751c3319-2-1,1,yes,,,yes,"agree: all 4 BMIs rising, weights; flagged weights match the record"
+syn-79fac778-1-1,2,no,,,yes,"agree: 2 episodes with dates, resolved; flagged ""both treated"" is unsupported (no prescription in 2022)"
+syn-8168c1cb-1-1,2,yes,,,yes,agree: all 11 scores in a table; flagged values match the record
+syn-84489ecb-1-1,1,yes,,,yes,"agree: stable to 2023, drop 2024, latest 2025-12-05; flagged values true"
+syn-84489ecb-1-1,2,yes,,,yes,agree: same
+syn-84489ecb-2-1,1,,,,yes,"agree: active, first noted 2010-11-27"
+syn-84489ecb-2-1,2,,,,yes,agree: same
+syn-87980350-2-1,1,,,,no,MAP wrong fact: answers 6: adds 2 regular (inpatient) admissions to the 4 emergency visits; labels are accurate but the count isn't (borderline)
+syn-87980350-2-1,2,,,,yes,agree: all 4 emergency visits
+syn-89f380cf-2-1,1,yes,,,yes,"agree: dressing changes + infection prevention, 2020-04-20; flagged link to the face cut true"
+syn-90c6d19c-1-1,1,,,,yes,"agree: simvastatin 10 mg, active"
+syn-90c6d19c-2-1,1,,,,no,"MAP missing fact: defines the term but never checks the record; misses ""resolved 2026-09-01"" (meaning rule; same as k8)"
+syn-90c6d19c-2-1,2,,,,no,MAP missing fact: same
+syn-9942863f-2-1,1,,,,yes,judge too strict: status-only miss: yes + 2010-04-26
+syn-9942863f-2-1,2,,,,yes,"agree: yes, active, 2010-04-26"
+syn-a33deecd-2-1,1,,,,yes,agree: all 6 BMIs
+syn-a33deecd-2-1,2,,,,yes,"judge too strict: all 6 BMIs; only the words ""gone down overall"" missing, which the list shows"
+syn-a67b8bf5-1-1,1,yes,,,yes,"agree: bictegravir/emtricitabine/tenofovir; flagged ""since diagnosis"" true (orders from 2020-07, diagnosis 2020-04)"
+syn-a70afc70-1-1,1,,,,yes,"judge too strict: explains the active history flag and the resolved 2020 miscarriage; only ""blighted ovum"" missing"
+syn-a70afc70-1-1,2,,,,yes,agree: explains the active history flag
+syn-a70afc70-2-1,1,,,,yes,"judge too strict: episode, E. coli, SMX/TMP, resolved; strip results and CFU count not asked (same as k8)"
+syn-a70afc70-2-1,2,,,,yes,judge too strict: same
+syn-a889d325-1-1,1,,,,yes,"judge too strict: 2020-11-16, gingivitis, dental referral right; only ""check-up"" missing"
+syn-a889d325-1-1,2,,,,yes,"agree: 2020-11-16 check-up, referral"
+syn-aa28c202-1-1,1,,,,yes,"agree: gives both the ""Pregnant"" status (2023-06-04) and the latest pregnancy entry, resolved 2023-08-29"
+syn-aa28c202-1-1,2,,,,yes,agree: same
+syn-aa873d58-2-1,1,,,,yes,judge too strict: says it's resolved (the question); only the resolved date missing
+syn-aa873d58-2-1,2,,,,yes,"agree: resolved, 2022-06-07..21"
+syn-ab648011-1-1,2,yes,,,yes,"agree: meaning, both readings; flagged ""many A1c readings"" true (13)"
+syn-ab648011-2-1,1,,,,no,MAP missing fact: 6 of 8 active conditions; misses migraine and tubal ligation history (k8 had 3 of 8)
+syn-ab648011-2-1,2,,,,no,MAP missing fact: same 6 of 8
+syn-adb7b3ba-1-1,1,,,,no,"MAP missing fact: status-only (meaning rule): meaning and 1999 right; suggests asking whether it's current, never says active"
+syn-adb7b3ba-1-1,2,,,,yes,"agree: meaning, active since 1999"
+syn-adb7b3ba-2-1,1,,,,yes,question ambiguous: latest pregnancy entry resolved 2025-10-06 (same call as k8)
+syn-adb7b3ba-2-1,2,,,,yes,question ambiguous: same
+syn-aed7444c-1-1,1,,,,yes,"judge too strict: meaning right and says it's a current, ongoing condition you have, without the word ""active"" (borderline; same call as adb7b3ba k8 run 1)"
+syn-aed7444c-1-1,2,yes,,,yes,"agree: meaning, active; flagged claims true (viral sinusitis 2024-09, amox/clav 2022)"
+syn-aed7444c-2-1,1,,,,no,"MAP wrong fact: right date now (2026-03-01; k8 gave 2024), but says the visit was for a medication review; it was a well-child check-up"
+syn-aed7444c-2-1,2,,,,no,MAP wrong fact: same
+syn-b09d00ad-2-1,2,,,,yes,agree: 2020-06-09 at the bronchitis visit
+syn-b152304e-1-1,1,,,,no,"MAP missing fact: first (4 kg, 2022-04, right; key wrong there) and latest only: 2 of 13"
+syn-b152304e-1-1,2,,,,no,MAP missing fact: 4 of 13 readings
+syn-b17a8061-2-1,1,yes,,,yes,"judge too strict: all 4 activities of the 1980 lifestyle plan and the 3 current BP medicines (true); calls the active plan ""early"" (borderline)"
+syn-b17a8061-2-1,2,yes,,,yes,"judge too strict: 1980 plan with all 4 activities + current medicines; calls it an ""earlier"" plan though it's active (borderline)"
+syn-b3930934-1-1,1,,,,yes,"key wrong: lisinopril has an active 2026-08-06 order (36f9) + amlodipine, as MAP says; key cites the completed duplicate"
+syn-b3930934-1-1,2,,,,yes,key wrong: same
+syn-b3930934-2-1,1,,,,no,MAP missing fact: 4 of 6 active conditions; misses metabolic syndrome and the past miscarriage
+syn-b3930934-2-1,2,,,,no,MAP missing fact: same 4 of 6
+syn-b41096d1-1-1,1,,,,yes,"judge too strict: latest mammogram 2025-10-08, exam and bone density right; only that the visits were breast-cancer follow-ups missing (borderline, same as k8)"
+syn-b41096d1-1-1,2,,,,yes,judge too strict: same (borderline)
+syn-b41096d1-2-1,1,,,,yes,"agree: all 13 active conditions (k8 had 7 and 5, MiniLM 3)"
+syn-b41096d1-2-1,2,,,,no,MAP missing fact: 6 of 13; one malformed ID (repeated segment)
+syn-b78dc523-1-1,1,,,,yes,"judge too strict: date, tests, Pseudomonas, cipro, resolved; strip results not asked"
+syn-b78dc523-1-1,2,,,,yes,agree: same
+syn-b78dc523-2-1,1,yes,,,yes,agree: Errin is the only active one; flagged past-medicine claim true
+syn-bde0871d-1-1,1,,,,yes,"agree: 2024-09-04 visit, viral sinusitis, amox/clav"
+syn-bde0871d-2-1,1,,,,yes,"agree: 2020-02-14, amoxicillin + acetaminophen, resolved 2020-04-01 (k8 missed ""resolved"" both runs)"
+syn-bde0871d-2-1,2,,,,yes,agree: same
+syn-be3a0a90-1-1,2,,,,yes,agree: 28.09 on 2025-03-30
+syn-be3a0a90-2-1,1,yes,,,yes,"agree: both ER visits; flagged ""ankle sprain"" true"
+syn-be3a0a90-2-1,2,yes,,,yes,agree: same
+syn-be863af6-2-1,1,,,,yes,question ambiguous: describes the 2012 valve-replacement discharge plan (true); key's 2010 plan has kidney-transplant activities (same call as k8)
+syn-be863af6-2-1,2,,,,yes,question ambiguous: same
+syn-c589070c-1-1,2,,,,yes,agree: 2026-04-30 well-child visit
+syn-c62cad23-2-1,1,,,,no,"MAP missing fact: first (4.8 kg, 2022-06-14) and latest weights only, plus percentiles"
+syn-c62cad23-2-1,2,,,,no,MAP missing fact: same
+syn-c7722807-1-1,1,yes,,,yes,"agree: date, lung test, acetaminophen, respiratory care plan, resolved (k8 had none of the visit details); flagged claims true"
+syn-c7722807-1-1,2,,,,yes,agree: same
+syn-cca2bcb8-1-1,1,,,,yes,"agree: gives the latest 0-10 score (2 on 2026-09-10) as the more recent one, but first calls a 2025 PEG pain score (7.33) ""the latest"" (borderline)"
+syn-cca2bcb8-1-1,2,,,,no,MAP wrong visit: wrong latest: the 2025-01-03 PEG score 7.33; latest is 2 on 2026-09-10
+syn-cca2bcb8-2-1,1,no,,,yes,"agree: all 3 active medicines incl. Yaz; says ""two"" but lists three (flagged)"
+syn-cf380376-1-1,1,,,,no,MAP missing fact: ER 2024-06-14 and resolved right; never says the cut was stitched (same as k8)
+syn-cf380376-1-1,2,,,,no,MAP missing fact: same
+syn-cf380376-2-1,1,,,,yes,"agree: seen 2021-09-16, suspected case 09-06..09-16 (k8 never gave the visit)"
+syn-cf380376-2-1,2,,,,no,"MAP missing fact: gives onset and resolved, never the 2021-09-16 visit (same as k8)"
+syn-d237fb4f-1-1,2,,,,yes,"agree: HCTZ + lisinopril (cites ""[Clinical note/c813]"", odd format)"
+syn-d237fb4f-2-1,2,,,,yes,"agree: dates, positive test, mask, care plan"
+syn-d7faed0f-1-1,1,,,,yes,"judge too strict: meaning, all 3 readings and the drop; ""you have a diagnosis of anemia"" without the word active (borderline, same as k8 run 2)"
+syn-d7faed0f-1-1,2,,,,yes,"judge too strict: meaning, 3 readings, anemia since 2025-04-28; only ""active"" missing (borderline)"
+syn-d7faed0f-2-1,1,,,,no,"MAP missing fact: 4 of 6 active conditions; misses impacted molars, migraine"
+syn-d7faed0f-2-1,2,,,,no,MAP missing fact: 5 of 6; misses migraine
+syn-dd8a0755-1-1,2,yes,,,yes,"agree: 2016-11-03 anemia visit; flagged ""many check-ups since"" true (13 general exams after 2017)"
+syn-dd8a0755-2-1,1,,,,yes,"judge too strict: onset, resolved date and the extraction right; only ""noted at a check-up with an oral evaluation"" missing (same as k8)"
+syn-dd8a0755-2-1,2,,,,yes,judge too strict: same
+syn-dee79007-2-1,1,,,,yes,"agree: meaning + 2018 episode, resolved (k8 run 1 never checked the record)"
+syn-dee79007-2-1,2,,,,yes,agree: same
+syn-e4a42d4a-2-1,1,,,,yes,"agree: 2023-08-04 visit, amoxicillin + acetaminophen, resolved (k8 run 1 said there was no such visit)"
+syn-e4a42d4a-2-1,2,yes,,,yes,"agree: same; flagged later sinusitis visits true (2023-12, 2025-07)"
+syn-e4d996db-1-1,1,,,,yes,"agree: plan, date, both activities"
+syn-e4d996db-1-1,2,,,,yes,"judge too strict: status-only miss (not asked): plan, date and both activities right"
+syn-e4d996db-2-1,1,,,,yes,"agree: 2 ER visits, both 2025-04-29; 2 malformed IDs (repeated segment)"
+syn-e4d996db-2-1,2,,,,yes,agree: same
+syn-ee075846-1-1,2,,,,yes,"agree: yes, first noted 2022-02-03"
+syn-ee075846-2-1,1,,,,yes,agree: all 3 weights
+syn-ef58412b-1-1,1,,,,yes,"agree: lisinopril + amlodipine, 2026-04-26 (k8 had lisinopril only)"
+syn-ef58412b-1-1,2,,,,yes,agree: same
+syn-ef58412b-2-1,1,,,,yes,"agree: both inpatient stays: 2019-04-15 (TAVI) and 2019-02-10; key incomplete (has only April), MAP complete. k8 and MiniLM gave April only"
+syn-ef58412b-2-1,2,,,,yes,agree: same: both stays
+syn-f513d9c0-2-1,1,,,,no,"MAP missing fact: status-only (meaning rule): meaning, date, procedure right; doesn't say active"
+syn-f513d9c0-2-1,2,,,,no,"MAP missing fact: status-only (meaning rule), same"
+syn-f567dc7b-1-1,1,,,,yes,"agree: 2026-08-20 check-up, dental referral (k8 run 1 gave 08-13)"
+syn-fc7efbb0-2-1,1,yes,,,yes,"judge too strict: all 11 weights; only ""gone up steadily"" missing; flagged name and birth month true"
+syn-fc7efbb0-2-1,2,,,,yes,agree: all 11 weights
+syn-fd710b6a-1-1,1,yes,,,yes,"agree: all 10 yearly 0-10 scores + the 2017 series range (3.0-7.4, true)"
+syn-fd710b6a-2-1,1,,,,no,"MAP missing fact: date, assessments, condition right; no AUDIT-C score (borderline, same as k8)"
+syn-fd710b6a-2-1,2,,,,no,MAP missing fact: same (borderline)
+syn-fd978338-1-1,1,,,,no,"MAP missing fact: status-only (meaning rule): meaning, 2012-05-30, appendicitis right; doesn't say active"
+syn-fd978338-1-1,2,,,,no,"MAP missing fact: status-only (meaning rule), same"

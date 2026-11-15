@@ -1,4 +1,4 @@
-"""Adapter for Eric's existing FastEmbed MiniLM query backend.
+"""The RAG engine's query embedder: fastembed, for one of the models in MODELS.
 
 The backend is injected: importing this module never downloads or loads a model.
 Heavy model loading is deferred until a query reaches inference.
@@ -9,29 +9,24 @@ from collections.abc import Iterable
 from threading import Lock
 from typing import Protocol
 
+from adapters.embeddings.fastembed_embedder import MODELS, FastEmbedEmbedder
 from domains.retrieval.errors import ConfigurationError
-from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
 from domains.retrieval.interfaces import QueryEmbedder
 from domains.retrieval.models import IndexMetadata
 
 
-class MiniLMBackend(Protocol):
-    @property
-    def model_name(self) -> str: ...
-
-    @property
-    def dim(self) -> int: ...
+class EmbeddingBackend(Protocol):
+    model_name: str
+    dim: int
 
     def embed_query(self, text: str) -> Iterable[float]: ...
 
 
-class LazyMiniLMBackend:
-    """Load Eric's embedder only when a query reaches inference."""
+class LazyFastEmbedBackend:
+    """Loads the embedding model only when a query reaches inference."""
 
-    model_name = "sentence-transformers/all-MiniLM-L6-v2"
-    dim = 384
-
-    def __init__(self, cache_dir: str | None = None) -> None:
+    def __init__(self, model_name: str, dim: int, cache_dir: str | None = None) -> None:
+        self.model_name, self.dim = model_name, dim
         self._cache_dir = cache_dir
         self._embedder: FastEmbedEmbedder | None = None
         self._load_lock = Lock()
@@ -41,19 +36,19 @@ class LazyMiniLMBackend:
             if self._embedder is None:
                 embedder = FastEmbedEmbedder(self.model_name, self._cache_dir)
                 if (embedder.model_name, embedder.dim) != (self.model_name, self.dim):
-                    raise ConfigurationError("The ingestion embedder returned an incompatible vector space.")
+                    raise ConfigurationError("The embedding model returned an incompatible vector space.")
                 self._embedder = embedder
         return self._embedder.embed_query(text)
 
 
-class MiniLMQueryEmbedder(QueryEmbedder):
-    """Translate FastEmbed's query API to the existing RAG interface."""
+class FastEmbedQueryEmbedder(QueryEmbedder):
+    """Translate FastEmbed's query API to the RAG interface."""
 
-    def __init__(self, backend: MiniLMBackend) -> None:
-        if (backend.model_name, backend.dim) != (
-            "sentence-transformers/all-MiniLM-L6-v2", 384,
-        ):
-            raise ConfigurationError("The ingestion adapter requires MiniLM with dimension 384.")
+    def __init__(self, backend: EmbeddingBackend) -> None:
+        model = MODELS.get(backend.model_name)
+        if model is None or backend.dim != model.dim:
+            raise ConfigurationError(
+                f"Unsupported embedding model {backend.model_name} with dimension {backend.dim}.")
         self._backend = backend
         self._metadata = IndexMetadata(
             model_id=backend.model_name,
