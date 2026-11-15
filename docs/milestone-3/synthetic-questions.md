@@ -29,7 +29,7 @@ The key idea: code picks the records before the LLM writes anything, and the rec
 cites become its gold records. So we know where the right answer is for every question, and code
 can check every citation.
 
-The patients are `synthea-boston-1k` (`dataset_v4`): 1,000 living patients from Synthea set to
+The patients are [`synthea-boston-1k`](synthetic-patients.md) (`dataset_v4`): 1,000 living patients from Synthea set to
 Boston, seed 215. The 123 patients who died during the simulation are skipped.
 
 ## Step 1: seeds

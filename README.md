@@ -27,9 +27,9 @@ The changes since Milestone 2:
 | Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-3/error-handling.md) |
 | Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md) |
 | Tests: 375 (278 unit, 97 integration), plus 9 tests of the Pulumi program | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
-| Evaluation with W&B tracking: Tier 1 scores the record search (266 questions), Tier 2 scores the answers to the 50 EV-1 questions with code checks and an LLM judge | [evaluation/](evaluation/README.md), [Tier 1 results](docs/milestone-3/evaluation-tier1.md), [Tier 2 results](docs/milestone-3/evaluation-tier2.md), W&B screenshots: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
+| Evaluation with W&B tracking: Tier 1 scores the record search (266 questions), Tier 2 scores the answers with code checks and an LLM judge: the 50 EV-1 questions, then MiniLM vs bge on the 194 test questions. bge with 20 search results answers 85.8% correctly after review | [evaluation/](evaluation/README.md), [Tier 1 results](docs/milestone-3/evaluation-tier1.md), [Tier 2 results](docs/milestone-3/evaluation-tier2.md), [Tier 2 test results](docs/milestone-3/evaluation-tier2-test.md), W&B screenshots: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
 | Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-3/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
-| Data: `dataset_v4` to `dataset_v6` add 1,000 living Boston patients and 1,943 synthetic question-answer pairs | [Data versioning](#data-versioning) |
+| Data: `dataset_v4` to `dataset_v6` add 1,000 living Boston patients and 1,943 synthetic question-answer pairs | [Data versioning](#data-versioning), [Synthetic patients](docs/milestone-3/synthetic-patients.md), [Synthetic questions](docs/milestone-3/synthetic-questions.md) |
 
 ![Cloud architecture](docs/milestone-3/diagrams/cloud-architecture.png)
 
@@ -44,8 +44,11 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 | [error-handling.md](docs/milestone-3/error-handling.md) | The error classes, what the caller sees, and the trace ID |
 | [observability-cloud.md](docs/milestone-3/observability-cloud.md), [observability-local.md](docs/milestone-3/observability-local.md) | Logs and traces, in the cloud and locally |
 | [testing.md](docs/milestone-3/testing.md) | The unit, integration and infra tests, and how to run them |
+| [synthetic-patients.md](docs/milestone-3/synthetic-patients.md) | The synthetic Boston patients: how the 1,000-patient dataset was generated and checked, and how close it is to Boston |
+| [synthetic-questions.md](docs/milestone-3/synthetic-questions.md) | The synthetic question set: how 1,943 patient questions with cited answers were generated and checked |
 | [evaluation-tier1.md](docs/milestone-3/evaluation-tier1.md) | Tier 1: how well the record search finds the gold records, and the embedding models compared |
 | [evaluation-tier2.md](docs/milestone-3/evaluation-tier2.md) | Tier 2: answer quality, with code checks and an LLM judge |
+| [evaluation-tier2-test.md](docs/milestone-3/evaluation-tier2-test.md) | Tier 2 on the test set: MiniLM vs bge, and 20 search results instead of 8 |
 | [evaluation-pipeline.md](docs/milestone-3/evaluation-pipeline.md) | The Tier 1 evaluation pipeline on Vertex AI |
 | [images/](docs/milestone-3/images/) | Screenshots: curl calls to the cloud `app` through the local proxy, W&B runs, Tier 1 charts |
 | [diagrams/](docs/milestone-3/diagrams/) | The architecture and request-flow diagrams, with their sources |
@@ -285,7 +288,7 @@ Each version is a Git tag.
 | `dataset_v6` | v5 split by patient into test (100) and dev (900); the mini set cut to 50 dev patients | 1,830 + 10 | 10.61 GB + 14 MB |
 
 [data-versioning/README.md](data-versioning/README.md) describes each version.
-The synthetic question-answer pairs are for evaluation: [evaluation/datasets/synth/README.md](evaluation/datasets/synth/README.md).
+The synthetic question-answer pairs are for evaluation: [how they were made](docs/milestone-3/synthetic-questions.md), and [how to run the generator](evaluation/datasets/synth/REFERENCE.md).
 
 Which data each container uses:
 
@@ -345,8 +348,8 @@ The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.ya
 * A session can't be ended early. Logging out forgets the token in the frontend,
   but the token stays valid until it expires, 8 hours after login.
 * Two datasets with the same FHIR IDs overwrite each other in `chunks`.
-* Answers to list and "latest" questions, such as current medicines or the last visit, often miss facts
-  ([Tier 2 results](docs/milestone-3/evaluation-tier2.md)).
+* Answers that list a whole record, such as all active conditions or medicines, often stop short: about
+  a third are incomplete, even with 20 search results ([Tier 2 test results](docs/milestone-3/evaluation-tier2-test.md)).
 
 ---
 

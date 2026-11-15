@@ -100,7 +100,8 @@ hand on the judge's three scores without seeing its verdicts (`evaluation/labels
   `/me/ask` doesn't return; an admin-only `tool_calls` field is proposed for it.
 - **The quote check proves a quote is in the evidence, not that it supports the claim.**
 - **The judge is a Gemini model scoring a Gemini model.** The hand labels are the check on that.
-- **5 patients, 50 questions.** The test split is kept for the final run.
+- **5 patients, 50 questions.** The test split was kept for the final run:
+  [evaluation-tier2-test.md](evaluation-tier2-test.md).
 
 ## Reproduce
 
