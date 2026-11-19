@@ -35,8 +35,10 @@ pass `--dataset` and `--fhir-dir` for any other dataset, as for Coherent above.
 `all` = `load-hapi`, then `chunk`, then `index`; each also runs on its own. Every step is safe to
 re-run: patients already in HAPI and chunks already embedded are skipped, so an interrupted run
 picks up where it stopped. After changing the chunker, run `index --reset` so changed chunks are
-re-embedded. The embedding model (about 90 MB) is downloaded when the image is built, into
-`/models` (see `backend/Dockerfile`).
+re-embedded. The embedding models (MiniLM about 90 MB, bge-base about 210 MB) are downloaded when the image
+is built, into `/models` (see `backend/Dockerfile`). To index with bge-base, add
+`-f compose.yaml -f compose.bge.yaml` to the compose commands; it writes to its own database,
+`ehr_db_bge` (create it once: `docker compose exec -T postgres psql -U postgres -c "CREATE DATABASE ehr_db_bge;"`).
 
 ## Data contract
 
@@ -63,7 +65,7 @@ One row per chunk.
 | `text` | text | The readable sentence: what is embedded and what the LLM reads |
 | `source_ids` | text[] | HAPI record IDs the chunk was built from (every reading's Observation ID for a history chunk) |
 | `dataset` | text | Version tag, e.g. `synthea-boston-v2` |
-| `embedding` | vector(384) | `sentence-transformers/all-MiniLM-L6-v2`; changing the model means re-indexing |
+| `embedding` | vector(384) or vector(768) | `sentence-transformers/all-MiniLM-L6-v2` (384, the default) or `BAAI/bge-base-en-v1.5` (768, with `compose.bge.yaml`, in its own database `ehr_db_bge`); changing the model means re-indexing |
 
 `ehr_db.chunk_datasets` has one row per indexed dataset: `dataset`, `embedding_model`,
 `chunk_count`, `indexed_at`. Don't create other tables with these two names in `ehr_db`.

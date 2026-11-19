@@ -195,7 +195,7 @@ Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
 * **Frontend:** Streamlit chat. We don't deploy it to the cloud.
 * **Patient records:** HAPI FHIR server (HL7 FHIR R4).
 * **Search index:** PostgreSQL 18 with `pgvector`.
-* **Embedding model:** `all-MiniLM-L6-v2` through fastembed. It runs inside the container; the `app` and `ingestion` images include it.
+* **Embedding model:** through fastembed, inside the container: `all-MiniLM-L6-v2` by default, or `BAAI/bge-base-en-v1.5` (the better one in our evaluation) with `compose.bge.yaml`. The `app` and `ingestion` images include both.
 * **Chat model:** Gemini 3.1 Flash-Lite. Locally through the Gemini API with a key, in the cloud through Vertex AI.
   `LANGUAGE_MODEL` takes any pydantic-ai `provider:model`.
 * **Logs and traces:** JSON logs on stdout and OpenTelemetry traces. Locally, `compose.observability.yaml`
@@ -469,7 +469,8 @@ The search API only reads them.
 `scripts/ehr-db-schema.sql` does not define them.
 
 Ingestion and the search API must use the same embedding model.
-This model is `all-MiniLM-L6-v2` with 384 dimensions.
+By default this model is `all-MiniLM-L6-v2` with 384 dimensions. With `compose.bge.yaml` it is
+`BAAI/bge-base-en-v1.5` with 768 dimensions, in its own database, `ehr_db_bge`.
 Before each search, the API checks the model in `chunk_datasets`.
 
 The team plans one table design for patient content and one for medical knowledge.

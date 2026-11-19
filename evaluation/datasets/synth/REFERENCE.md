@@ -291,8 +291,8 @@ left units unreadable ("37.57 Cel").
 - `split` is by patient, with the names `map_evaluation` uses: `test` is 10% of the patients (100 of
   1,000), the first by sha256 of the patient ID mod 10, then by the full hash (the original rule,
   mod 10 == 0, gave 91, which stay first); `dev` is the rest. Test is for final runs only; nothing tunes on it.
-- Whole-record questions can have more gold chunks than K. Report Recall@8 (MAP's agent sees 8 chunks
-  per search) with best possible recall, plus @20 and @50; `/rag/search` caps `top_k` at 20 today.
+- Whole-record questions can have more gold chunks than K. Report Recall@8 (MAP's agent saw 8 chunks
+  per search until PR #45; it now sees 20) with best possible recall, plus @20 and @50; `/rag/search` caps `top_k` at 20 today.
 
 ## Getting the data
 

@@ -11,6 +11,9 @@ are in [`backend/src/ingestion/README.md`](../backend/src/ingestion/README.md).
 - The default dataset is **`synthea-boston-v2`**: 20 synthetic Boston patients
   (see [`synthea/README.md`](../synthea/README.md)). The demo loads 5 of them, as
   `synthea-boston-v2-demo`, so it runs quickly on any laptop.
+- For evaluation we generated **`synthea-boston-1k`**: 1,000 living Boston patients
+  ([synthetic-patients.md](milestone-3/synthetic-patients.md)), and 1,943 patient questions with
+  cited answers over them ([synthetic-questions.md](milestone-3/synthetic-questions.md)).
 - The pipeline also handles the **Coherent Data Set**: 171 cardiovascular-focused patients with
   full records, clinical notes, MRI images and DNA files. Indexed, that is **255,264 chunks**.
 - The pipeline puts every record into **HAPI** (exact, structured) and a readable version of
@@ -45,7 +48,7 @@ clinical notes, MRI images (DICOM), ECGs and DNA.
 - **Size:** about 6.6 GB: DICOM 5.74 GB, FHIR 0.90 GB, DNA under 0.01 GB.
 - **Patients skew old:** in our sample, people born in the 1910s to 1950s, many of them deceased.
   It is not a representative population, which is why we are also building a Synthea Boston
-  dataset (see [What's next](#whats-next)).
+  dataset (see [Larger datasets](#larger-datasets)).
 
 ### Files
 
@@ -152,8 +155,9 @@ HAPI and checks the numbers and dates.
   five individual Total Cholesterol readings rather than the history chunk (cosine distance about
   0.39 for each). Single readings outnumber history chunks about 20 to 1 (115,635 vs 5,939), and
   each one looks like a close match. Searching only `ObservationSeries` returns the full series.
-  Fixing this is a planned MS2 experiment; the exact answer comes from a HAPI query (the Health
-  Math component).
+  The agent now gets 20 search results per search and can query HAPI for the full series, but
+  trend answers still often summarize a long series instead of listing it
+  ([Tier 2 test results](milestone-3/evaluation-tier2-test.md#what-still-fails)).
 - **Embedding is the slow step.** The first full Coherent run took about 1.5 hours on a fast
   Windows laptop (i9-14900HX, 64 GB RAM), almost all of it embedding 255,264 chunks at roughly
   50 to 70 per second. It runs on the **CPU only**: Docker containers don't see the GPU by
@@ -167,18 +171,22 @@ HAPI and checks the numbers and dates.
   full text is still stored and returned.
 - **Not yet run on a Mac.**
 
-## What's next
+## Larger datasets
 
-The TA's feedback: no off-the-shelf dataset fits MAP, and Coherent is cardiac-heavy and skews
-old. We will generate a **representative Synthea dataset** for Boston: about 100 patients as the
-MS2 pilot, scaling to 10,000+ with a broader mix (pregnancy, rare conditions such as Huntington's,
-realistic differences by sex and race), validated against reference statistics. It produces the
-same FHIR format, so it plugs into the same pipeline as a second dataset with no code changes:
+The TA's feedback (Oct 10): no off-the-shelf dataset fits MAP, and Coherent is cardiac-heavy and
+skews old. So we generate our own Synthea patients for Boston:
+
+- **`synthea-boston-v2`** (20 patients) was the MS2 pilot. It is the default dataset of
+  `python -m cli.ingest` (see [`synthea/README.md`](../synthea/README.md)).
+- **`synthea-boston-1k`** (1,000 living patients, `dataset_v4`) is the evaluation dataset for MS3:
+  how it was made and checked, and how close it is to Boston, in
+  [synthetic-patients.md](milestone-3/synthetic-patients.md). We stopped at 1,000 patients, which is
+  enough for the evaluation. Its disease rates are still Synthea's national defaults, not Boston's.
+
+Every dataset has the same FHIR format, so it plugs into the same pipeline with no code changes:
 
 ```bash
-python -m cli.ingest all --fhir-dir data/raw/<pilot>/fhir --dataset <pilot-name>
+python -m cli.ingest all --fhir-dir data/raw/<dataset>/fhir --dataset <dataset-name>
 ```
 
-The pilot now exists as `synthea-boston-v2`, and it is the default dataset of
-`python -m cli.ingest` (see [`synthea/README.md`](../synthea/README.md)). Coherent needs
-`--dataset coherent-11-07-2022 --fhir-dir data/raw/coherent/fhir`.
+Coherent needs `--dataset coherent-11-07-2022 --fhir-dir data/raw/coherent/fhir`.
