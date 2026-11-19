@@ -17,6 +17,8 @@ Each dataset version is a Git tag, so any commit says exactly which data it was 
 
 Going from v1 to v2 uploaded only the 112 new files, and v2 to v3 only 3 (see
 [The demo and DVC](#the-demo-and-dvc)): unchanged or identical files are never stored twice.
+The datasets themselves are described in [synthetic-patients.md](../docs/milestone-3/synthetic-patients.md)
+(`synthea-boston-1k`) and [synthetic-questions.md](../docs/milestone-3/synthetic-questions.md) (`data/synth-qa`).
 
 ## Setup (once)
 
@@ -86,6 +88,14 @@ check that generation is reproducible.
 with a population of 20 instead of 100. Its 20 patient files are byte-identical to their v1
 copies, so DVC stores them once. Only the two shared files differ: they list a subset of v1's
 hospitals and clinicians, with smaller usage counters.
+
+## The cloud and DVC
+
+The cloud ingestion job doesn't run DVC. It reads plain FHIR files from its own bucket (the
+`data-bundles` bucket that `pulumi up` creates), mounted read-only at `data/raw`. So data reaches the
+cloud in two steps: `dvc pull` the folder here, then upload it to that bucket
+([cloud runbook, step 5](../docs/runbooks/cloud.md#5-load-the-data)). The DVC bucket stays the
+source of truth; the bundles bucket holds a working copy of the folders the cloud uses.
 
 ## How it works
 
