@@ -19,6 +19,10 @@ SESSION_KEYS = ("token", "expires_at", "role", "patient_id", "label",
 
 RECORD_SERVER_DOWN = "The record server is not available right now. Try again in a minute."
 
+# For calls the backend answers from HAPI. Longer than the backend's own HAPI timeout (15 s),
+# so the user sees the backend's error and its trace ID, not our own timeout
+RECORD_TIMEOUT_S = 30
+
 
 def end_session(notice: str | None = None) -> None:
     """Forget the login, the chat and the loaded records, then go back to the login screen."""
@@ -51,10 +55,16 @@ def error_detail(response: requests.Response) -> str:
     return f"{detail} (trace ID {trace_id})" if trace_id else detail
 
 
+def with_trace_id(message: str, response: requests.Response) -> str:
+    """Our own message, with the trace ID that finds the request in the logs and traces."""
+    trace_id = response.headers.get("X-Trace-ID")
+    return f"{message} (trace ID {trace_id})" if trace_id else message
+
+
 @st.cache_data(ttl=60)
 def load_patients() -> list[dict]:
     """Every patient on the record server, with readable labels, for the admin's dropdown."""
-    response = requests.get(f"{API_BASE}/auth/patients", timeout=10)
+    response = requests.get(f"{API_BASE}/auth/patients", timeout=RECORD_TIMEOUT_S)
     response.raise_for_status()
     return response.json()
 
@@ -63,7 +73,8 @@ def log_in(role: str, patient_id: str) -> None:
     """Ask the backend for a session token and keep it, with who is signed in."""
     try:
         response = requests.post(f"{API_BASE}/auth/login",
-                                 json={"role": role, "patient_id": patient_id}, timeout=10)
+                                 json={"role": role, "patient_id": patient_id},
+                                 timeout=RECORD_TIMEOUT_S)
     except requests.RequestException as error:
         st.error(f"Could not reach the backend: {error}")
         return
@@ -71,7 +82,7 @@ def log_in(role: str, patient_id: str) -> None:
         st.error("No patient with this ID.")
         return
     if response.status_code == 503:
-        st.error(RECORD_SERVER_DOWN)
+        st.error(with_trace_id(RECORD_SERVER_DOWN, response))
         return
     if response.status_code != 200:
         st.error(f"Login failed. Error {response.status_code}: {error_detail(response)}")
@@ -99,7 +110,8 @@ def show_login() -> None:
         try:
             patients = load_patients()
         except requests.HTTPError as error:
-            st.error(RECORD_SERVER_DOWN if error.response.status_code == 503
+            st.error(with_trace_id(RECORD_SERVER_DOWN, error.response)
+                     if error.response.status_code == 503
                      else f"Could not load the patient list: {error}")
             return
         except requests.RequestException as error:
@@ -159,12 +171,12 @@ def show_chat() -> None:
 def get_records(path: str, **params) -> dict | None:
     """GET one of the /me/records endpoints. Shows the error and returns None if it fails."""
     try:
-        response = call_api("GET", path, params=params, timeout=10)
+        response = call_api("GET", path, params=params, timeout=RECORD_TIMEOUT_S)
     except requests.RequestException as error:
         st.error(f"Could not reach the backend: {error}")
         return None
     if response.status_code == 503:
-        st.error(RECORD_SERVER_DOWN)
+        st.error(with_trace_id(RECORD_SERVER_DOWN, response))
         return None
     if response.status_code != 200:
         st.error(f"Could not load the records. "
