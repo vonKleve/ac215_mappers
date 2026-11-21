@@ -69,6 +69,11 @@ To follow one request:
    [Trace Explorer](https://console.cloud.google.com/traces/explorer?project=ac215-map) by the
    trace ID.
 
+   One question to the deployed `app` (2026-11-21): the agent, its two Gemini calls on Vertex AI,
+   and the record search with its four steps.
+
+   ![Cloud Trace of one question](images/cloud-trace-me-ask.png)
+
 Other useful queries:
 
 | To find | Query |

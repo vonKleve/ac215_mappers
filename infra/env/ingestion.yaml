@@ -1,7 +1,7 @@
 # Environment of the ingestion job on Cloud Run (cloud_run.py). cloud_run.py adds
 # FHIR_SERVER_URL (the HAPI VM's IP), and DATABASE_URL from Secret Manager. The model must be
 # the one app uses (app.yaml).
-EMBEDDING_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_MODEL: "BAAI/bge-base-en-v1.5"
 MODEL_CACHE_DIR: "/models"                # where backend/Dockerfile puts the model
 PYTHONUNBUFFERED: "1"
 LOG_LEVEL: "INFO"                         # JSON on stdout, to Cloud Logging

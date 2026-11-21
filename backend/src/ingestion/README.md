@@ -40,6 +40,9 @@ is built, into `/models` (see `backend/Dockerfile`). To index with bge-base, add
 `-f compose.yaml -f compose.bge.yaml` to the compose commands; it writes to its own database,
 `ehr_db_bge` (create it once: `docker compose exec -T postgres psql -U postgres -c "CREATE DATABASE ehr_db_bge;"`).
 
+In the cloud, the Cloud Run job `ingestion` runs the same `all` command for the 5 demo patients,
+with bge-base, into `ehr_db_bge` ([cloud runbook, step 5](../../../docs/runbooks/cloud.md#5-load-the-data)).
+
 ## Data contract
 
 ### HAPI: every record, exact
@@ -176,8 +179,10 @@ before the top-k, so you still get up to k results from the rows that match.
   indexed alongside it with `--dataset` and `--fhir-dir`.
 - **Exact search per patient.** No approximate vector index: each search scans only one patient's
   rows (via the `patient_id` index), which is fast and never silently returns fewer than k results.
-- **Embeddings** run locally on CPU with fastembed (ONNX, no API key). Change the model with the
-  `EMBEDDING_MODEL` env var, then `index --reset`.
+- **Embeddings** run on CPU with fastembed (ONNX, no API key), inside the container. A pgvector
+  column holds one vector size, so each model gets its own database: `ehr_db` for MiniLM,
+  `ehr_db_bge` for bge-base. `index --reset` re-embeds a dataset with the same model; it can't
+  change the model.
 
 ## Code map
 

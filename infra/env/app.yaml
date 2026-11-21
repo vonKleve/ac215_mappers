@@ -2,12 +2,12 @@
 # FHIR_SERVER_URL (the HAPI VM's IP), GOOGLE_CLOUD_PROJECT, and DATABASE_URL and SESSION_SECRET
 # from Secret Manager. Same values as backend/.env.local-docker. Cloud Run takes strings only, so
 # every value is quoted.
-EMBEDDING_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
+EMBEDDING_MODEL: "BAAI/bge-base-en-v1.5"  # won Tier 1 and Tier 2; its index is ehr_db_bge
 MODEL_CACHE_DIR: "/models"                # where backend/Dockerfile puts the model
 RAG_DATASET_ID: "synthea-boston-v2-demo"  # the dataset the ingestion job writes
 RAG_INDEX_VERSION: "unrecorded"
 RAG_EMBEDDING_REVISION: "unrecorded"
-RAG_EMBEDDING_DIMENSION: "384"
+RAG_EMBEDDING_DIMENSION: "768"
 RAG_TOP_K: "5"
 RAG_MIN_SCORE: "0.0"
 RAG_CONTEXT_CHAR_BUDGET: "20000"

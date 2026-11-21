@@ -18,12 +18,13 @@ flowchart LR
 
 | Kind | Folder | Tests | Real | Mocked |
 |---|---|---|---|---|
-| Unit | `backend/tests/unit`, `evaluation/tests` | 278 | one module | what it calls |
+| Unit | `backend/tests/unit`, `evaluation/tests` | 299 | one module | what it calls |
 | Integration | `backend/tests/integration` | 97 | routes, sessions, agent, tools, RAG engine, adapters | Postgres, HAPI, Gemini, embedding model |
 | Infra | `infra/tests` | 9 | the whole Pulumi program: the pause and teardown settings, the evaluation pipeline's access | every Google Cloud call (Pulumi mocks) |
 
-Both kinds run on every `uv run pytest`, in about a second, without a network. The infra tests
-run separately, from `infra/`, because the Pulumi program is its own uv project.
+Both kinds run on every `uv run pytest`, in about 15 seconds, without a network or Docker. The
+infra tests run separately, from `infra/`, because the Pulumi program is its own uv project.
+Last run, on 2026-11-21: `396 passed` (`uv run pytest`) and `9 passed` (`infra/`).
 
 ## Unit tests
 
