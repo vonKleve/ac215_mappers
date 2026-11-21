@@ -15,7 +15,7 @@ from config import app_invokers, project, region
 from hapi_vm import fhir_server_url
 from images import app_image, ingestion_image
 from network import network, subnet
-from secret_store import database_url, session_secret
+from secret_store import database_url, secret_versions, session_secret
 from service_accounts import app_sa, bucket_access, ingestion_sa, pipeline_sa, secret_access, vertex_access
 from storage import data_bucket
 
@@ -63,7 +63,7 @@ app_service = gcp.cloudrunv2.Service(
             },
         }],
     },
-    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, vertex_access]),
+    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, *secret_versions, vertex_access]),
 )
 
 # IAM only: there is no allUsers member, so Cloud Run refuses a caller without the invoker role
@@ -112,12 +112,13 @@ ingestion_job = gcp.cloudrunv2.Job(
             "image": ingestion_image.ref, # by digest
             "commands": ["python"],
             "args": INGEST_ARGS,
-            "resources": {"limits": {"cpu": "2", "memory": "2Gi"}},
+            # 4 GiB: bge-base is about twice MiniLM's size, and data/processed is in memory too
+            "resources": {"limits": {"cpu": "2", "memory": "4Gi"}},
             "envs": env_vars("ingestion", {"DATABASE_URL": database_url.secret_id}),
             "volume_mounts": [{"name": "bundles", "mount_path": "/app/data/raw"}],
         }],
     }},
-    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, *bucket_access]),
+    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, *secret_versions, *bucket_access]),
 )
 
 # the evaluation pipeline starts the job as defined here; Invoker can't pass overrides, so a run
