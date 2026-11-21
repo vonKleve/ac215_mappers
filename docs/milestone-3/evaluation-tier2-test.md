@@ -46,8 +46,9 @@ flowchart LR
     before the test runs).
 - **20 results started as a diagnostic:** do list questions fail because MAP sees only 8 search
   results? It did so well that 20 is now the default. The embedder comparison is at 8.
-- **Defaults today:** the code uses 20 results; the local stack embeds with MiniLM unless you add
-  `compose.bge.yaml`. MiniLM with 20 results wasn't run.
+- **Defaults today:** the code uses 20 results. The cloud deployment runs bge-base with 20 results;
+  the local stack embeds with MiniLM unless you add `compose.bge.yaml`. MiniLM with 20 results
+  wasn't run.
 
 ## The question set
 

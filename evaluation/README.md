@@ -1,16 +1,19 @@
 # Evaluation
 
-Measures how well MAP works, separately from the services in `backend/` and `frontend/`,
-so they don't carry evaluation-only dependencies. The method is in the team doc
-("MAP Evaluation Method" and the "MS3 - Evaluation (Tier 1)" tab).
+Measures how well MAP works, in its own uv project, so the services in `backend/` and `frontend/`
+don't carry evaluation-only dependencies. Both tiers are tracked in Weights & Biases.
 
-**Tier 1** checks the record search: for each question, which of the top K chunks hold the
-gold FHIR IDs. Code only, no LLM. Results, the embedding model comparison and a handbook:
-[docs/milestone-3/evaluation-tier1.md](../docs/milestone-3/evaluation-tier1.md).
+- **Tier 1** checks the record search: for each question, which of the top K chunks hold the gold
+  FHIR IDs. Code only, no LLM. Of five embedding models, `BAAI/bge-base-en-v1.5` finds the most
+  (Recall@8 +0.11 over MiniLM): [Tier 1 results](../docs/milestone-3/evaluation-tier1.md).
+- **Tier 2** checks MAP's answers from `/me/ask`: citations and facts in code; correctness,
+  groundedness, relevance and advice with an LLM judge. On the 194 test questions, bge-base with
+  20 search results answers 85.8% correctly after review:
+  [test results](../docs/milestone-3/evaluation-tier2-test.md), [EV-1 results](../docs/milestone-3/evaluation-tier2.md) (dev).
+- **On Vertex AI Pipelines,** Tier 1 runs against the cloud stack: [evaluation pipeline](../docs/milestone-3/evaluation-pipeline.md).
 
-**Tier 2** checks MAP's answers from `/me/ask`: citations and facts in code, groundedness,
-relevance and advice with an LLM judge. Results: [docs/milestone-3/evaluation-tier2.md](../docs/milestone-3/evaluation-tier2.md)
-(EV-1, dev) and [docs/milestone-3/evaluation-tier2-test.md](../docs/milestone-3/evaluation-tier2-test.md) (test set, MiniLM vs bge).
+The question sets: `tier1.v2.jsonl` (266 questions, from templates), EV-1 (50, hand-made), and the
+synthetic set (1,943 LLM-written questions with cited answers; [how it was made](../docs/milestone-3/synthetic-questions.md)).
 
 ## Layout
 
@@ -33,7 +36,7 @@ evaluation/
 │   └── pipeline/     # Tier 1 on Vertex AI Pipelines: the steps, and `submit` to start a run
 ├── Dockerfile        # the image of the pipeline's steps
 ├── datasets/         # question sets: Tier 1 (tier1.v2.jsonl), EV-1 for Tier 2 (ev-1.jsonl), their builders, and synth/, the synthetic set's generator (synth/REFERENCE.md)
-├── labels/           # the 20 hand labels that check the judge
+├── labels/           # hand labels that check the judge, and the audit labels of the test runs
 ├── results/          # saved Tier 2 runs
 ├── smoke/            # 5 hand-picked questions for one demo patient, not the EV-1 dataset
 └── tests/
@@ -47,7 +50,7 @@ min(chunks that hold a gold ID, K).
 
 ## Question file
 
-JSONL, one question per line (see `smoke/smoke-demo.v0.jsonl`). Provisional until EV-1 is agreed.
+JSONL, one question per line (see `smoke/smoke-demo.v0.jsonl`).
 
 ```json
 {"qid": "rosario-latest_value", "question": "What was my last HbA1c?", "question_type": "latest_value",
@@ -150,6 +153,8 @@ uv run --project evaluation python -m map_evaluation.labels agree \
     evaluation/results/t2a-dev-judged.json evaluation/labels/labels.csv
 ```
 
+- The test-set runs (MiniLM, bge-base, bge-base with 20 results) have their own commands:
+  [How to run](../docs/milestone-3/evaluation-tier2-test.md#how-to-run).
 - `--split test` is for the final run only. `--rescore tier2.json` scores saved answers again
   after a check changes, without asking MAP.
 - For Cloud Run, add `--base-url <service URL>` and `EVAL_ID_TOKEN=$(gcloud auth print-identity-token)`.
@@ -168,7 +173,7 @@ uv run python -m map_evaluation.compare_embedders evaluation/datasets/tier1.v2.j
     --wandb --wandb-entity <team> --group embedder-sweep
 ```
 
-- Models (all CPU, through fastembed like the backend): MiniLM (the backend's), `BAAI/bge-small-en-v1.5`,
+- Models (all CPU, through fastembed like the backend): MiniLM (the local default), `BAAI/bge-small-en-v1.5`,
   `snowflake/snowflake-arctic-embed-s`, `BAAI/bge-base-en-v1.5`, `nomic-ai/nomic-embed-text-v1.5`.
   `--models` picks some. Each gets the query and document prefixes it was trained with (`offline.MODELS`).
 - Chunk embeddings are cached in `evaluation/.cache/embeddings/` (git-ignored), by model and chunk texts.

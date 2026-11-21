@@ -4,30 +4,34 @@ MAP is a course project. It answers questions about synthetic patient records.
 Each answer uses only the records of one patient.
 Each answer also shows the evidence that it comes from.
 
-All patients come from [Synthea](https://synthea.mitre.org/). No real people are in the data (yet).
+All patients come from [Synthea](https://synthea.mitre.org/), so no real people are in the data.
 
 ---
 
 ## Milestone 3 at a glance
 
 In Milestone 3 we deployed MAP to Google Cloud, added logs and traces, documented and tested the API,
-evaluated the search and the answers, and ran the search evaluation as a Vertex AI pipeline.
-The changes since Milestone 2:
+compared embedding models on the search and on the answers (this model comparison is our
+fine-tuning component, as agreed with our TA), and ran the search evaluation as a Vertex AI pipeline.
+The best setup, bge-base embeddings with 20 search results, answers 85.8% of 194 test questions
+correctly, and it is what the cloud runs. Each row links its evidence:
 
 | Deliverable | Where |
 |---|---|
 | Cloud deployment: one `pulumi up` from `infra/` deploys the Cloud Run service `app`, the Cloud Run job `ingestion`, Cloud SQL (PostgreSQL with pgvector) and a VM for HAPI, in project `ac215-map`, `us-east1` | [Cloud runbook](docs/runbooks/cloud.md), [cloud architecture](docs/milestone-3/cloud-infrastructure.md) |
+| The best model in the cloud: `app` embeds with bge-base and gives the agent 20 search results, the winner of the comparison below. Checked on 2026-11-21 with one search and one question | [The check and its output](docs/milestone-3/cloud-infrastructure.md#the-deployed-search-bge-base-20-results); screenshot: [Cloud Trace of the question](docs/milestone-3/images/cloud-trace-me-ask.png) |
 | Access for the teaching staff: `app` accepts only callers with `roles/run.invoker`, which we grant with the stack setting `appInvokers` | [Cloud runbook, step 4](docs/runbooks/cloud.md#4-give-access) |
-| Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model) |
+| Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model); screenshot: [the two Gemini calls of one question](docs/milestone-3/images/cloud-trace-me-ask.png) |
 | Pause, resume, tear down and redeploy the stack with the settings `paused` and `protect` | [Cloud runbook](docs/runbooks/cloud.md#pause-and-resume) |
 | Frontend against the cloud: the Streamlit chat runs locally and calls the cloud `app` through `gcloud run services proxy` | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud) |
 | Curl calls to the cloud `app` through the local proxy: log in as a demo patient, then ask a question; `app` answers with a cited record | Screenshots: [the proxy](docs/milestone-3/images/curl-cloud-setup-proxy.png), [login and question](docs/milestone-3/images/curl-cloud-via-local-proxy.png); [Cloud runbook, step 6](docs/runbooks/cloud.md#6-check-that-it-works) |
 | Login and sessions: login with a patient ID returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
 | Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
 | Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-3/error-handling.md) |
-| Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md) |
-| Tests: 375 (278 unit, 97 integration), plus 9 tests of the Pulumi program | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
-| Evaluation with W&B tracking: Tier 1 scores the record search (266 questions), Tier 2 scores the answers with code checks and an LLM judge: the 50 EV-1 questions, then MiniLM vs bge on the 194 test questions. bge with 20 search results answers 85.8% correctly after review | [evaluation/](evaluation/README.md), [Tier 1 results](docs/milestone-3/evaluation-tier1.md), [Tier 2 results](docs/milestone-3/evaluation-tier2.md), [Tier 2 test results](docs/milestone-3/evaluation-tier2-test.md), W&B screenshots: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
+| Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md); screenshot: [one question in Cloud Trace](docs/milestone-3/images/cloud-trace-me-ask.png) |
+| Tests: 396 (299 unit, 97 integration), plus 9 tests of the Pulumi program; all pass (2026-11-21) | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
+| Model comparison on the search (Tier 1): five embedding models score the record search with code only. bge-base finds the most: Recall@8 +0.11 over MiniLM, on 200 patients of the synthetic set | [Tier 1 results](docs/milestone-3/evaluation-tier1.md), [evaluation/](evaluation/README.md); charts: [recall by K](docs/milestone-3/images/tier1-recall-by-k.png), [gain over MiniLM](docs/milestone-3/images/tier1-gain-vs-minilm.png) |
+| Model comparison on the answers (Tier 2): code checks and an LLM judge, tracked in W&B. On the 194 test questions, correct after review: MiniLM 74.2%, bge-base 77.1%, bge-base with 20 search results 85.8%. Before that, the 50 hand-made EV-1 questions on dev | [Tier 2 test results](docs/milestone-3/evaluation-tier2-test.md); W&B: [summary](docs/milestone-3/images/wandb-tier2-test-summary.png), [correct answers](docs/milestone-3/images/wandb-tier2-test-correct.png), [config](docs/milestone-3/images/wandb-tier2-test-config.png), [answers](docs/milestone-3/images/wandb-tier2-test-answers.png). [EV-1 results](docs/milestone-3/evaluation-tier2.md); W&B: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
 | Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-3/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
 | Data: `dataset_v4` to `dataset_v6` add 1,000 living Boston patients and 1,943 synthetic question-answer pairs | [Data versioning](#data-versioning), [Synthetic patients](docs/milestone-3/synthetic-patients.md), [Synthetic questions](docs/milestone-3/synthetic-questions.md) |
 
@@ -39,7 +43,7 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 
 | Document | What it covers |
 |---|---|
-| [cloud-infrastructure.md](docs/milestone-3/cloud-infrastructure.md) | The deployed components, the architecture, the request flow, security, the language model, and links to each resource in the console |
+| [cloud-infrastructure.md](docs/milestone-3/cloud-infrastructure.md) | What the cloud runs now, with its check, the deployed components, the architecture, the request flow, security, the language model, and links to each resource in the console |
 | [api.md](docs/milestone-3/api.md) | Every endpoint, with its request, response and errors |
 | [error-handling.md](docs/milestone-3/error-handling.md) | The error classes, what the caller sees, and the trace ID |
 | [observability-cloud.md](docs/milestone-3/observability-cloud.md), [observability-local.md](docs/milestone-3/observability-local.md) | Logs and traces, in the cloud and locally |
@@ -50,7 +54,7 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 | [evaluation-tier2.md](docs/milestone-3/evaluation-tier2.md) | Tier 2: answer quality, with code checks and an LLM judge |
 | [evaluation-tier2-test.md](docs/milestone-3/evaluation-tier2-test.md) | Tier 2 on the test set: MiniLM vs bge, and 20 search results instead of 8 |
 | [evaluation-pipeline.md](docs/milestone-3/evaluation-pipeline.md) | The Tier 1 evaluation pipeline on Vertex AI |
-| [images/](docs/milestone-3/images/) | Screenshots: curl calls to the cloud `app` through the local proxy, W&B runs, Tier 1 charts |
+| [images/](docs/milestone-3/images/) | Screenshots: curl calls to the cloud `app` through the local proxy, Cloud Trace, W&B runs, Tier 1 charts |
 | [diagrams/](docs/milestone-3/diagrams/) | The architecture and request-flow diagrams, with their sources |
 
 ---
@@ -102,12 +106,10 @@ The seed jobs prepare the demo data:
 In the cloud, the `ingestion` job loads the same 5 patients.
 
 **Why generate 20 patients but load only 5?**
-Generating 20 shows the data generation step and gives us a range of test cases.
-Loading all 20 takes much longer, so the demo loads 5.
-They were chosen to cover different cases: a lab trend, several chronic conditions,
-a child, a thin record, and a lung condition.
-To try other patients, change the patient IDs in `compose.yaml`,
-or load all 20 as shown in [Load other data](#load-other-data).
+Generating 20 shows the generation step and gives a range of test cases; loading 5 keeps the demo
+fast (2,635 chunks to embed instead of 15,035). The 5 cover different cases: a lab trend, several
+chronic conditions, a child, a thin record, and a lung condition. To try others, change the patient
+IDs in `compose.yaml`, or [load all 20](#load-other-data).
 
 ### Using the app
 
@@ -195,7 +197,7 @@ Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
 * **Frontend:** Streamlit chat. We don't deploy it to the cloud.
 * **Patient records:** HAPI FHIR server (HL7 FHIR R4).
 * **Search index:** PostgreSQL 18 with `pgvector`.
-* **Embedding model:** through fastembed, inside the container: `all-MiniLM-L6-v2` by default, or `BAAI/bge-base-en-v1.5` (the better one in our evaluation) with `compose.bge.yaml`. The `app` and `ingestion` images include both.
+* **Embedding model:** through fastembed, inside the container: `BAAI/bge-base-en-v1.5` (the better one in our evaluation) in the cloud; locally `all-MiniLM-L6-v2` by default, or bge-base with `compose.bge.yaml`. The `app` and `ingestion` images include both.
 * **Chat model:** Gemini 3.1 Flash-Lite. Locally through the Gemini API with a key, in the cloud through Vertex AI.
   `LANGUAGE_MODEL` takes any pydantic-ai `provider:model`.
 * **Logs and traces:** JSON logs on stdout and OpenTelemetry traces. Locally, `compose.observability.yaml`
@@ -227,15 +229,21 @@ ac215_mappers/
 ├── data-versioning/       # The DVC container and how we version the data
 ├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
 ├── docs/                  # Architecture, data guide, diagrams, screenshots, run logs
-│   ├── milestone-3/       # API, cloud architecture, error handling, observability, testing, Tier 2
+│   ├── milestone-3/       # Cloud, API, errors, observability, testing, evaluation, synthetic data
 │   └── runbooks/          # How to run MAP locally and on Google Cloud
 ├── data/                  # Generated data (not in git); raw.dvc and synth-qa.dvc are the DVC pointers
 ├── compose.yaml           # Every container, the seed jobs, and the DVC tool
 ├── compose.observability.yaml  # The local trace viewer (Grafana)
+├── compose.bge.yaml       # Run app and ingestion on bge-base, in its own database
 ├── pyproject.toml         # uv workspace (backend, frontend, evaluation) and pytest settings
 └── uv.lock                # Exact versions of all dependencies
 
 ```
+
+Dependencies per container: `app` and `ingestion` use `backend/pyproject.toml`,
+and `frontend` uses `frontend/pyproject.toml` (both locked in `uv.lock`).
+`synthea-generator` runs a Java program, so it has no Python dependencies.
+`dvc` pins DVC 3.67.1 in its Dockerfile.
 
 ## Backend layers
 
@@ -287,7 +295,7 @@ Each version is a Git tag.
 | `dataset_v5` | v4 + `synthea-boston-1k-mini` (60 patients), and `data/synth-qa`: 1,943 synthetic question-answer pairs | 1,840 + 10 | 10.62 GB + 14 MB |
 | `dataset_v6` | v5 split by patient into test (100) and dev (900); the mini set cut to 50 dev patients | 1,830 + 10 | 10.61 GB + 14 MB |
 
-[data-versioning/README.md](data-versioning/README.md) describes each version.
+[data-versioning/README.md](data-versioning/README.md) describes each version and how to pull one.
 The synthetic question-answer pairs are for evaluation: [how they were made](docs/milestone-3/synthetic-questions.md), and [how to run the generator](evaluation/datasets/synth/REFERENCE.md).
 
 Which data each container uses:
@@ -300,16 +308,10 @@ Which data each container uses:
 | `dvc` | Pushes and pulls `data/raw` |
 
 You do not need DVC to run the demo: the seed job generates the same files.
-To pull a version with DVC, see [data-versioning/README.md](data-versioning/README.md).
 
 ![DVC status and diff](docs/images/dvc.png)
 
-Future versions may use MIMIC-IV data. However, due to licensing and use restrictions, we could not use DVC with the MIMIC-IV dataset; it would need a different versioning approach.
-
-Dependencies per container: `app` and `ingestion` use `backend/pyproject.toml`,
-and `frontend` uses `frontend/pyproject.toml` (both locked in `uv.lock`).
-`synthea-generator` runs a Java program, so it has no Python dependencies.
-`dvc` pins DVC 3.67.1 in its Dockerfile.
+MIMIC-IV's license and use restrictions keep it out of DVC; using it would need another way to version it.
 
 ---
 
@@ -321,7 +323,7 @@ Locally, keys live in `../secrets/`, next to the repository, outside the Docker 
 
 | File | Used by | How the container gets it |
 |---|---|---|
-| `secrets.env` (`GEMINI_API_KEY`) | `app` | Compose loads it as environment variables (`env_file`) |
+| `secrets.env` (`GEMINI_API_KEY`; `WANDB_API_KEY` and `ANTHROPIC_API_KEY` for evaluation) | `app`, the evaluation scripts | Compose loads it for `app` (`env_file`); the scripts read it with `uv run --env-file` |
 | `data-service-account.json` (GCS key) | `dvc` | Mounted read-only at `/secrets`; `GOOGLE_APPLICATION_CREDENTIALS` points to it |
 
 Each teammate has their own key for the same service account.
@@ -331,7 +333,7 @@ None of them has a default in the code, so the app and the ingestion job stop at
 One of them, `SESSION_SECRET`, is the key that signs session tokens; the value in that file is for local use only.
 
 In the cloud, Pulumi generates the secrets `database-url`, `session-secret` and `hapi-db-password`
-and stores them in Secret Manager. Cloud Run passes `database-url` to `app` and `ingestion`,
+and stores them in Secret Manager, with the W&B key `wandb-api-key` for the evaluation pipeline. Cloud Run passes `database-url` to `app` and `ingestion`,
 and `session-secret` to `app`. The HAPI VM reads `hapi-db-password` at boot.
 `app` calls Vertex AI as its service account `map-app`, so the cloud has no Gemini API key.
 The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.yaml`.
@@ -397,9 +399,12 @@ docker compose up -d app
 
 * Get `synthea-boston-v1` and Coherent with DVC (below). The seed job only generates `synthea-boston-v2`.
 * A load can be stopped and run again: it skips what is already loaded.
-* After changing the chunker or the embedding model, re-embed a dataset with `--reset`.
-* The search index keys chunks by FHIR ID alone, so datasets that share patients
-  (the Boston sets all use seed 42) take those patients from each other. Load one at a time.
+* After changing the chunker, re-embed a dataset with `--reset`. Another embedding model needs its own database ([Search index tables](#search-index-tables)).
+* The search index keys chunks by FHIR ID alone, so datasets that share patients take those
+  patients from each other (`synthea-boston-v1` and `-v2` share seed 42; the 1k set shares its
+  patients with its mini set). Load one at a time.
+* The MS3 evaluation data, `synthea-boston-1k` and its 50-patient mini set:
+  [Getting the data](evaluation/datasets/synth/REFERENCE.md#getting-the-data).
 
 ### Data with DVC
 
@@ -445,7 +450,7 @@ docker compose exec app python -m cli.ingest search "blood pressure" --patient R
 ### Run the tests
 
 The tests need no Docker and no network: the integration tests mock Postgres, HAPI, Gemini and the
-embedding model. `uv run pytest` runs 375 tests (278 unit, 97 integration) in a few seconds.
+embedding model. `uv run pytest` runs 396 tests (299 unit, 97 integration) in about 15 seconds.
 The Pulumi program is its own uv project, so its 9 tests run from `infra/`, with every Google Cloud call mocked.
 
 ```bash
@@ -459,7 +464,7 @@ uv run pytest -q                       # backend and evaluation
 
 ### Search index tables
 
-The search index uses two tables in `ehr_db`:
+The search index uses two tables:
 
 * `chunks` holds one row per chunk: the text, its embedding, the patient, and the FHIR IDs it comes from.
 * `chunk_datasets` holds one row per dataset: the embedding model and the number of chunks.
@@ -468,9 +473,10 @@ Ingestion creates and fills these tables.
 The search API only reads them.
 `scripts/ehr-db-schema.sql` does not define them.
 
-Ingestion and the search API must use the same embedding model.
-By default this model is `all-MiniLM-L6-v2` with 384 dimensions. With `compose.bge.yaml` it is
-`BAAI/bge-base-en-v1.5` with 768 dimensions, in its own database, `ehr_db_bge`.
-Before each search, the API checks the model in `chunk_datasets`.
+Ingestion and the search API must use the same embedding model; before each search, the API
+checks the model in `chunk_datasets`. Locally, by default, the tables are in `ehr_db` with
+`all-MiniLM-L6-v2` (384 dimensions). With `compose.bge.yaml`, and in the cloud, they are in
+`ehr_db_bge` with `BAAI/bge-base-en-v1.5` (768 dimensions): a pgvector column holds one vector size,
+so each model has its own database.
 
 The team plans one table design for patient content and one for medical knowledge.

@@ -1,9 +1,13 @@
-# Synthetic test dataset (Synthea)
+# Synthetic patients (Synthea)
 
-MAP's test dataset: synthetic patient records for Boston, created by
-[Synthea](https://synthea.mitre.org/). No real patients, so it is safe to share and demo.
+Synthetic patient records for Boston, created by [Synthea](https://synthea.mitre.org/). No real
+patients, so they are safe to share and demo. `generate.sh` makes every Synthea dataset MAP uses:
 
-**Version:** `synthea-boston-v2`
+| Dataset | Patients | Used for |
+|---|---|---|
+| `synthea-boston-v2` | 20 | The demo (5 of them) and the Tier 1 question set. The rest of this page describes it. |
+| `synthea-boston-v1` | 109 | The first Boston set; `v2`'s 20 patients are its first 20 |
+| `synthea-boston-1k` | 1,123 (1,000 living) | The synthetic question set and the model comparison: [how it was made and how close it is to Boston](../docs/milestone-3/synthetic-patients.md) |
 
 ## Generate and load it
 
@@ -106,8 +110,8 @@ The raw data is unchanged: the generator still writes all 20, so `dataset_v3` in
 
 ## Known quirks
 
-- **Implausible values.** Synthea makes some mistakes. Keep them: they are test cases for flagging
-  implausible data. (The examples found in `v1` are not in this smaller dataset; none checked yet.)
+- **Implausible values.** Synthea makes some mistakes. We keep them as test cases for flagging
+  implausible data.
 - **Patient IDs.** Synthea derives IDs from the seed, so any other dataset made with seed 42 shares
   patient IDs with this one (all 20 are in `v1`). The search index keys chunks by ID alone, so
   loading `v1` and `v2` into the same database moves those 20 patients' chunks to whichever was

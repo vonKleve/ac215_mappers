@@ -140,8 +140,7 @@ source of truth; the bundles bucket holds a working copy of the folders the clou
 - **The generator's scratch folder is ignored.** `synthea/generate.sh` works in
   `data/raw/.<dataset>-tmp/` and deletes it when done; `.dvcignore` keeps a leftover from a failed
   run out of every version.
-- **MIMIC-IV.** However, due to licensing and use restrictions, we could not use DVC with
-  the MIMIC-4 dataset.
+- **No MIMIC-IV.** Its license and use restrictions keep it out of DVC and the team bucket.
 
 ## Tips
 
