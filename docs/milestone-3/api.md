@@ -13,6 +13,7 @@ The token, not the request, decides which patient a call is about.
 | `GET /health` | none | → `{"status": "ok"}`, for probes; no trace and no log line |
 | `GET /api/v1/auth/patients` | none | → `[{patient_id, label}]`: every patient on HAPI, sorted by label |
 | `POST /api/v1/auth/login` | none | `{role, patient_id}` → `{token, expires_at, role, patient_id, label}` |
+| `POST /api/v1/patients` | none | Sign-up: `{given, family, birth_date, gender}` → 201 `{patient_id, label}`: a new patient with an empty record, under a random UUID |
 | `GET /api/v1/me/records` | any | → `{types}`: the record types one can browse |
 | `GET /api/v1/me/records/{type}?offset=0` | any | → `{resource_type, offset, records: [{id, date, text}], next_offset}` |
 | `POST /api/v1/me/ask` | any | `{messages: [{role, content}]}` → `{response}` |

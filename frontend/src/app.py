@@ -1,4 +1,5 @@
 import os
+from datetime import date
 
 import requests
 import streamlit as st
@@ -15,7 +16,7 @@ API_BASE = os.getenv("API_BASE_URL", "http://app:8000/api/v1")
 # Everything that belongs to one login. Logging out removes it all, so the next login
 # starts with a new chat and reloads the records.
 SESSION_KEYS = ("token", "expires_at", "role", "patient_id", "label",
-                "messages", "record_types", "records")
+                "messages", "record_types", "records", "new_patient_id")
 
 RECORD_SERVER_DOWN = "The record server is not available right now. Try again in a minute."
 
@@ -86,12 +87,66 @@ def log_in(role: str, patient_id: str) -> None:
     st.rerun()
 
 
+GENDERS = ["female", "male", "other", "unknown"]   # FHIR's values, which the backend accepts
+FIELD_NAMES = {"given": "Given name", "family": "Family name", "birth_date": "Birth date", "gender": "Gender"}
+
+
+def invalid_fields(response: requests.Response) -> str:
+    """FastAPI's 422 body as one readable line, e.g. "Given name: String should have at least 1 character"."""
+    try:
+        errors = response.json().get("detail", [])
+    except ValueError:
+        return ""
+    if not isinstance(errors, list):
+        return str(errors)
+    return "; ".join(f"{FIELD_NAMES.get(str(e.get('loc', [''])[-1]), e.get('loc', [''])[-1])}: {e.get('msg', '')}"
+                     for e in errors)
+
+
+def show_sign_up() -> None:
+    """Create a patient with an empty record, show its new ID once, then log in as it."""
+    st.caption("Creates a new patient with an empty record. Use made-up details only.")
+    with st.form("sign_up"):
+        given = st.text_input("Given name", max_chars=100)
+        family = st.text_input("Family name", max_chars=100)
+        birth_date = st.date_input("Birth date", value=None, min_value=date(1900, 1, 1), max_value=date.today())
+        gender = st.selectbox("Gender", GENDERS)
+        submitted = st.form_submit_button("Create patient", type="primary")
+    if not submitted:
+        return
+    if not given.strip() or not family.strip() or birth_date is None:
+        st.error("Enter a given name, a family name and a birth date.")
+        return
+    try:
+        response = requests.post(f"{API_BASE}/patients", timeout=20, json={
+            "given": given, "family": family, "birth_date": birth_date.isoformat(), "gender": gender})
+    except requests.RequestException as error:
+        st.error(f"Could not reach the backend: {error}")
+        return
+    if response.status_code == 422:
+        st.error(f"Check the details: {invalid_fields(response)}")
+        return
+    if response.status_code == 503:
+        st.error(RECORD_SERVER_DOWN)
+        return
+    if response.status_code != 201:
+        st.error(f"Could not create the patient. Error {response.status_code}: {error_detail(response)}")
+        return
+    load_patients.clear()   # the admin's list should show the new patient now, not in a minute
+    # Shown once, on the first screen after login
+    st.session_state.new_patient_id = response.json()["patient_id"]
+    log_in("patient", st.session_state.new_patient_id)
+
+
 def show_login() -> None:
     # Why the user is back here, e.g. an expired session; kept until the next login
     if notice := st.session_state.get("notice"):
         st.warning(notice)
 
-    role = st.radio("Log in as", ["Patient", "Admin"], horizontal=True)
+    role = st.radio("Log in as", ["Patient", "Admin", "Create a patient"], horizontal=True)
+    if role == "Create a patient":
+        show_sign_up()
+        return
     if role == "Patient":
         patient_id = st.text_input("Patient ID").strip()
     else:
@@ -222,6 +277,11 @@ with st.sidebar:
     st.caption(f"Patient ID: {st.session_state.patient_id}")
     if st.button("Log out"):
         end_session()
+
+# Right after sign-up: the new ID, once. The patient needs it to log in again.
+if st.session_state.pop("new_patient_id", None) == st.session_state.patient_id:
+    st.success("Your patient was created. Save this ID: you need it to log in again.")
+    st.code(st.session_state.patient_id, language=None)
 
 chat_tab, records_tab = st.tabs(["Chat", "Records"])
 with chat_tab:

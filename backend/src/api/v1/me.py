@@ -14,11 +14,14 @@ from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart, UserPrompt
 from agent.map_agent import USAGE_LIMITS, PatientContext, failure_class
 from api.dependencies import get_conversational_agent, get_record_retriever, get_session
 from api.observability import RequestFailure
-from application import records, telemetry
+from application import patients, records, telemetry
 from application.sessions import Session
 from domains.retrieval.models import RetrievalResult
 
 router = APIRouter(prefix="/me", tags=["Me"])
+
+NO_RECORDS_YET = ("There are no records in your file yet, so I can't answer questions about it. "
+                  "Once records are added to your file, ask me again.")
 
 
 class RecordTypes(BaseModel):
@@ -94,6 +97,10 @@ async def ask(
     telemetry.bind_patient(patient_id)
     # Which question of the conversation this is; never its text
     trace.get_current_span().set_attribute("map.chat_turn", sum(m.role == "user" for m in payload.messages))
+    if not patients.has_records(patient_id):
+        # A new sign-up patient: a fixed answer, without a model call
+        trace.get_current_span().set_attribute("map.no_records", True)
+        return AskResponse(response=NO_RECORDS_YET)
     deps = PatientContext(
         patient_id=patient_id,
         search_records=lambda question, top_k: retrieve(question, patient_id, top_k),

@@ -5,9 +5,11 @@ Heavy model loading is deferred until a query reaches inference.
 """
 
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from threading import Lock
 from typing import Protocol
+
+import numpy as np
 
 from adapters.embeddings.fastembed_embedder import MODELS, FastEmbedEmbedder
 from domains.retrieval.errors import ConfigurationError
@@ -32,13 +34,20 @@ class LazyFastEmbedBackend:
         self._load_lock = Lock()
 
     def embed_query(self, text: str) -> Iterable[float]:
+        return self._loaded().embed_query(text)
+
+    def embed_documents(self, texts: Sequence[str]) -> list[np.ndarray]:
+        """Chunk texts, embedded as ingestion embeds them (no query instruction), by the same model."""
+        return self._loaded().embed_documents(texts)
+
+    def _loaded(self) -> FastEmbedEmbedder:
         with self._load_lock:
             if self._embedder is None:
                 embedder = FastEmbedEmbedder(self.model_name, self._cache_dir)
                 if (embedder.model_name, embedder.dim) != (self.model_name, self.dim):
                     raise ConfigurationError("The embedding model returned an incompatible vector space.")
                 self._embedder = embedder
-        return self._embedder.embed_query(text)
+        return self._embedder
 
 
 class FastEmbedQueryEmbedder(QueryEmbedder):

@@ -55,9 +55,11 @@ def list_patients() -> list[tuple[str, str]]:
     client = wiring.api_hapi_client()
     patients = []
     try:
-        bundle = client.search("Patient", {"_elements": PATIENT_ELEMENTS, "_count": PATIENTS_PER_REQUEST})
+        # fresh: a patient who just signed up must be in the list, not a minute later
+        bundle = client.search("Patient", {"_elements": PATIENT_ELEMENTS, "_count": PATIENTS_PER_REQUEST},
+                               fresh=True)
         while bundle is not None:
-            patients += [(r["id"], _label(r)) for r in _resources(bundle, "Patient")]
+            patients += [(r["id"], label_of(r)) for r in _resources(bundle, "Patient")]
             bundle = client.next_page(bundle)
     except FhirError as error:
         raise RecordsUnavailableError(str(error)) from error
@@ -72,7 +74,7 @@ def patient_label(patient_id: str) -> str | None:
         patient = wiring.api_hapi_client().read("Patient", patient_id)
     except FhirError as error:
         raise RecordsUnavailableError(str(error)) from error
-    return _label(patient) if patient is not None else None
+    return label_of(patient) if patient is not None else None
 
 
 def record_page(patient_id: str, resource_type: str, offset: int = 0) -> list[RecordLine]:
@@ -102,5 +104,6 @@ def _resources(bundle: dict, resource_type: str) -> list[dict]:
             if e.get("resource", {}).get("resourceType") == resource_type]
 
 
-def _label(patient: dict) -> str:
+def label_of(patient: dict) -> str:
+    """A Patient resource's label, "Name, gender ..., born ...", as login and the patient list show it."""
     return render(patient).removeprefix("Patient: ")

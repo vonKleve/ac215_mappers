@@ -67,6 +67,8 @@ def test_list_patients_follows_next_links_and_sorts_by_label(hapi) -> None:
     assert first.url.params["_elements"] == "name,gender,birthDate,deceasedDateTime"
     assert int(first.url.params["_count"]) > 0
     assert str(second.url) == f"{BASE}?_getpages=abc&_getpagesoffset=1"
+    # Not HAPI's cached result of the same search: a patient who just signed up must be listed
+    assert first.headers["Cache-Control"] == "no-cache"
 
 
 def test_list_patients_skips_entries_that_are_not_patients(hapi) -> None:
