@@ -26,13 +26,23 @@ def _pg_store(database_url: str) -> PgVectorStore:
 
 
 @lru_cache(maxsize=8)
+def _embedding_backend(model_id: str, dimension: int, cache_dir: str | None) -> LazyFastEmbedBackend:
+    """One embedding model per process, shared by the record search (queries) and the API's
+    chunk writer (documents), so the model is loaded into memory once."""
+    return LazyFastEmbedBackend(model_id, dimension, cache_dir)
+
+
+def api_embedding_backend(settings: RAGSettings) -> LazyFastEmbedBackend:
+    return _embedding_backend(settings.embedding_model_id, settings.embedding_dimension, settings.model_cache_dir)
+
+
+@lru_cache(maxsize=8)
 def build_rag_engine(settings: RAGSettings) -> RAGEngine:
     backend = _pg_store(settings.database_url)
     # The configured model must match the index: IngestionIndexMetadata checks it per dataset
     metadata = IngestionIndexMetadata(backend, settings.embedding_model_id, settings.embedding_dimension)
     store = IngestionEvidenceStore(backend, metadata_loader=metadata, dimension=settings.embedding_dimension)
-    embedder = FastEmbedQueryEmbedder(LazyFastEmbedBackend(
-        settings.embedding_model_id, settings.embedding_dimension, settings.model_cache_dir))
+    embedder = FastEmbedQueryEmbedder(api_embedding_backend(settings))
     return RAGEngine(
         embedder=embedder, store=store, context_builder=ContextBuilder(settings.context_char_budget),
         answerer=ExtractiveDraftAnswerer(), dataset_id=settings.dataset_id,

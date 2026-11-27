@@ -36,6 +36,16 @@ class HapiFhirClient(FhirClient):
             raise FhirError(f"HTTP {resp.status_code}: {_diagnostics(resp)}")
         return resp.json()
 
+    def update(self, resource_type: str, resource_id: str, resource: dict) -> dict:
+        """Create or replace one resource under an ID we chose (PUT). Returns what HAPI stored."""
+        try:
+            resp = self._http.put(f"{self.base_url}/{resource_type}/{resource_id}", json=resource)
+        except httpx.HTTPError as error:
+            raise FhirError(f"cannot reach the FHIR server at {self.base_url}: {error!r}") from error
+        if resp.status_code >= 400:
+            raise FhirError(f"HTTP {resp.status_code}: {_diagnostics(resp)}")
+        return _json(resp)
+
     def exists(self, resource_type: str, resource_id: str) -> bool:
         return self.read(resource_type, resource_id) is not None
 
@@ -53,9 +63,14 @@ class HapiFhirClient(FhirClient):
             raise FhirError(f"HTTP {resp.status_code}: {_diagnostics(resp)}")
         return int(resp.json().get("total", 0))
 
-    def search(self, resource_type: str, params: Mapping[str, str | int]) -> dict:
-        """The first page of a search, as a searchset Bundle. next_page() fetches the others."""
-        return self._get_bundle(f"{self.base_url}/{resource_type}", params)
+    def search(self, resource_type: str, params: Mapping[str, str | int], fresh: bool = False) -> dict:
+        """The first page of a search, as a searchset Bundle. next_page() fetches the others.
+
+        HAPI reuses the result of an identical search for a minute by default, so a resource
+        written since may be missing; fresh=True asks it to search again (Cache-Control: no-cache).
+        """
+        headers = {"Cache-Control": "no-cache"} if fresh else None
+        return self._get_bundle(f"{self.base_url}/{resource_type}", params, headers)
 
     def next_page(self, bundle: dict) -> dict | None:
         """The page after `bundle` (a search result), or None when `bundle` is the last page."""
@@ -63,16 +78,18 @@ class HapiFhirClient(FhirClient):
                     if link.get("relation") == "next"), None)
         return self._get_bundle(self._on_base_host(url)) if url else None
 
-    def _get_bundle(self, url: str, params: Mapping[str, str | int] | None = None) -> dict:
-        resp = self._get(url, params)
+    def _get_bundle(self, url: str, params: Mapping[str, str | int] | None = None,
+                    headers: Mapping[str, str] | None = None) -> dict:
+        resp = self._get(url, params, headers)
         if resp.status_code != 200:
             raise FhirError(f"HTTP {resp.status_code}: {_diagnostics(resp)}")
         return _json(resp)
 
-    def _get(self, url: str, params: Mapping[str, str | int] | None = None) -> httpx.Response:
+    def _get(self, url: str, params: Mapping[str, str | int] | None = None,
+             headers: Mapping[str, str] | None = None) -> httpx.Response:
         """A GET that reports an unreachable server as a FhirError, as it does an error status."""
         try:
-            return self._http.get(url, params=params)
+            return self._http.get(url, params=params, headers=headers)
         except httpx.HTTPError as error:
             raise FhirError(f"cannot reach the FHIR server at {self.base_url}: {error!r}") from error
 

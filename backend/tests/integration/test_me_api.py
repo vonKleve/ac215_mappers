@@ -12,7 +12,8 @@ from fastapi.testclient import TestClient
 from pydantic_ai.models.test import TestModel
 
 from api.dependencies import get_conversational_agent, get_record_retriever
-from application import records, sessions
+from api.v1.me import NO_RECORDS_YET
+from application import patients, records, sessions
 from domains.retrieval.models import QueryMetadata, RetrievalResult
 from main import app
 
@@ -31,6 +32,7 @@ class Calls:
         self.retrieved_for: list[str] = []
         self.pages: list[tuple[str, str, int]] = []
         self.page_size = 2   # how many records record_page returns
+        self.without_records: set[str] = set()   # patients with an empty record (new sign-ups)
 
 
 @pytest.fixture
@@ -51,6 +53,8 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[Calls]:
     monkeypatch.setenv("SESSION_SECRET", SESSION_SECRET)
     monkeypatch.setattr(records, "BROWSABLE_TYPES", TYPES)
     monkeypatch.setattr(records, "record_page", fake_record_page)
+    # Every test patient has records, unless a test says otherwise
+    monkeypatch.setattr(patients, "has_records", lambda patient_id: patient_id not in calls.without_records)
     monkeypatch.setattr(map_agent_module.map_agent, "model", TestModel(call_tools=["search_patient_records"]))
     app.dependency_overrides[get_record_retriever] = lambda: fake_retrieve
     try:
@@ -190,3 +194,14 @@ def test_an_agent_failure_shows_a_safe_message_and_the_trace_id(calls: Calls) ->
     assert response.json() == {"detail": "Something went wrong.", "error_class": "internal",
                                "trace_id": response.headers["X-Trace-ID"]}
     assert "model unavailable" not in response.text
+
+
+def test_ask_for_an_empty_record_answers_no_records_yet_without_the_model(calls: Calls) -> None:
+    calls.without_records.add("patient-new")
+
+    response = signed_in(patient_id="patient-new").post("/api/v1/me/ask", json={
+        "messages": [{"role": "user", "content": "What was my last LDL?"}]})
+
+    assert response.status_code == 200
+    assert response.json() == {"response": NO_RECORDS_YET}
+    assert calls.retrieved_for == []   # the agent never ran

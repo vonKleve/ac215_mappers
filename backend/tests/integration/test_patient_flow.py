@@ -10,6 +10,7 @@ Four things are mocked, where the app leaves the process:
 - the embedding model, which downloads on first use: a fixed vector
 """
 import importlib
+import json
 from collections.abc import Iterator
 from datetime import date
 
@@ -61,16 +62,24 @@ class FakeHapi:
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.down = False
+        self.patients = dict(PATIENTS)   # sign-up adds to it
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.down:
             raise httpx.ConnectError("connection refused", request=request)
         path = request.url.path.removeprefix("/fhir/")
+        if request.method == "PUT" and path.startswith("Patient/"):
+            stored = json.loads(request.content)
+            self.patients[path.removeprefix("Patient/")] = stored
+            return httpx.Response(201, json=stored)
         if path == "Patient":
-            return httpx.Response(200, json=bundle(list(PATIENTS.values())))
+            return httpx.Response(200, json=bundle(list(self.patients.values())))
+        if path.startswith("Patient/") and path.endswith("/$everything"):
+            # Only the sign-up patients reach $everything; their record is the Patient alone
+            return httpx.Response(200, json=bundle([self.patients[path.split("/")[1]]]))
         if path.startswith("Patient/"):
-            patient = PATIENTS.get(path.removeprefix("Patient/"))
+            patient = self.patients.get(path.removeprefix("Patient/"))
             return httpx.Response(200, json=patient) if patient else httpx.Response(404, json={})
         matches = [LDL] if path == "Observation" and request.url.params.get("patient") == PATIENT else []
         return httpx.Response(200, json=bundle(matches))
@@ -88,6 +97,7 @@ class FakeDatabase:
         self.queries: list[tuple[str, tuple]] = []
         self.down = False
         self.closed = False
+        self.written: list[tuple] = []   # rows of INSERT INTO chunks
 
     def connect(self, url: str, **kwargs: object) -> "FakeDatabase":
         if self.down:
@@ -105,6 +115,19 @@ class FakeDatabase:
         if "FROM chunks WHERE patient_id" in query:
             return Rows(self.rows)
         raise AssertionError(f"unexpected query: {query}")
+
+    def cursor(self) -> "FakeDatabase":
+        return self
+
+    def __enter__(self) -> "FakeDatabase":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def executemany(self, query: str, rows: list[tuple]) -> None:
+        assert "INSERT INTO chunks" in query
+        self.written += [row[:-1] for row in rows]   # without the vector
 
     def searches(self) -> list[tuple]:
         """The parameters of each vector search, without the query vector."""
@@ -130,6 +153,9 @@ class FixedEmbedding:
 
     def embed_query(self, text: str) -> list[float]:
         return [1.0] + [0.0] * (self.dim - 1)
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.embed_query(text) for text in texts]
 
 
 class ScriptedGemini:
@@ -174,9 +200,11 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeDatabase]:
     # The engine and its store are built once per process: build them on the fakes, then drop them
     wiring.build_rag_engine.cache_clear()
     wiring._pg_store.cache_clear()
+    wiring._embedding_backend.cache_clear()
     yield fake
     wiring.build_rag_engine.cache_clear()
     wiring._pg_store.cache_clear()
+    wiring._embedding_backend.cache_clear()
 
 
 @pytest.fixture
@@ -274,3 +302,27 @@ def test_postgres_down_is_a_classified_503(database: FakeDatabase) -> None:
     assert response.status_code == 503
     assert response.json()["error_class"] == "postgres_unavailable"
     assert "password" not in response.text
+
+
+def test_a_visitor_signs_up_logs_in_and_hears_there_are_no_records_yet(
+        hapi: FakeHapi, database: FakeDatabase, gemini: ScriptedGemini) -> None:
+    client = TestClient(app)
+
+    created = client.post("/api/v1/patients", json={
+        "given": "Grace", "family": "Hopper", "birth_date": "1986-12-09", "gender": "female"})
+    patient_id = created.json()["patient_id"]
+    login = client.post("/api/v1/auth/login", json={"role": "patient", "patient_id": patient_id})
+    answer = client.post("/api/v1/me/ask", headers={"X-MAP-Session": login.json()["token"]},
+                         json={"messages": [{"role": "user", "content": "What was my last LDL?"}]})
+    admin_list = client.get("/api/v1/auth/patients").json()
+
+    assert created.status_code == 201 and login.status_code == 200
+    assert login.json()["label"] == "Grace Hopper, gender female, born 1986-12-09"
+    # HAPI holds the new Patient, tagged; the index holds its chunk in the search dataset
+    assert hapi.patients[patient_id]["meta"]["tag"][0]["code"] == "sign-up"
+    assert [row[0] for row in database.written] == [patient_id]
+    assert database.written[0][6] == DATASET
+    # The chat answers without the model, and the admin sees the new patient
+    assert answer.status_code == 200 and "no records" in answer.json()["response"]
+    assert gemini.tool_results == {}
+    assert patient_id in [p["patient_id"] for p in admin_list]
