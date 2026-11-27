@@ -112,6 +112,18 @@ class PgVectorStore(ChunkStore):
             return {r[0] for r in conn.execute(
                 "SELECT id FROM chunks WHERE dataset = %s", (dataset,))}
 
+    def patient_chunk_texts(self, patient_id: str, dataset: str) -> dict[str, str]:
+        """id -> text of one patient's chunks in one dataset, to re-index only what changed."""
+        with self.connection(vectors=False) as conn:
+            return {r[0]: r[1] for r in conn.execute(
+                "SELECT id, text FROM chunks WHERE patient_id = %s AND dataset = %s", (patient_id, dataset))}
+
+    def delete_ids(self, ids: Sequence[str]) -> int:
+        if not ids:
+            return 0
+        with self.connection(vectors=False) as conn:
+            return conn.execute("DELETE FROM chunks WHERE id = ANY(%s)", (list(ids),)).rowcount
+
     def delete_dataset(self, dataset: str) -> int:
         with self.connection(vectors=False) as conn:
             n = conn.execute("DELETE FROM chunks WHERE dataset = %s", (dataset,)).rowcount

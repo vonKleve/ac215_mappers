@@ -25,3 +25,6 @@ def get_create_bucket(suffix: str) -> gcp.storage.Bucket:
 
 data_bucket = get_create_bucket("data-bundles")
 pipeline_bucket = get_create_bucket("pipeline-artifacts")
+# The patients' uploaded FHIR JSON files, at patients/<patient id>/<upload id>/<file name>.
+# Private like the others; only the app's service account reads and writes it.
+uploads_bucket = get_create_bucket("patient-uploads")

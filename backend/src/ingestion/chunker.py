@@ -235,7 +235,12 @@ def chunk(cid, pid, rtype, date, text, source_ids):
 def process_bundle(path):
     """Chunks for one patient bundle, or None for bundles without a Patient (shared bundles)."""
     bundle = json.loads(path.read_text(encoding="utf-8"))
-    resources = [e["resource"] for e in bundle.get("entry", []) if "resource" in e]
+    return process_resources([e["resource"] for e in bundle.get("entry", []) if "resource" in e])
+
+
+def process_resources(resources):
+    """Chunks for one patient's resources (a bundle's, or HAPI's Patient/<id>/$everything), or
+    None when there is no Patient among them."""
     patients = [r for r in resources if r["resourceType"] == "Patient"]
     if not patients:
         return None     # shared hospital / practitioner bundles

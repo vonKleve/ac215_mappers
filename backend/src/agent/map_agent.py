@@ -166,7 +166,9 @@ async def query_patient_fhir(ctx: RunContext[PatientContext], resource_type: str
         hapi_span.set_attribute("fhir.resource_type", resource_type)
         try:
             async with httpx.AsyncClient() as client:
-                response = await client.get(url, headers={"Accept": "application/fhir+json"}, timeout=15.0)
+                # no-cache: HAPI would otherwise reuse a search result for a minute, without new uploads
+                response = await client.get(url, headers={"Accept": "application/fhir+json",
+                                                          "Cache-Control": "no-cache"}, timeout=15.0)
         except httpx.HTTPError as error:
             hapi_span.set_status(StatusCode.ERROR, type(error).__name__)
             record_failure(ErrorClass.HAPI_UNAVAILABLE, level="tool", component=component, error=error, span=span)

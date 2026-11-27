@@ -5,7 +5,7 @@ import pulumi_gcp as gcp
 from apis import after_apis
 from config import project, region
 from secret_store import database_url, hapi_db_password, session_secret, wandb_secret
-from storage import data_bucket, image_registry, pipeline_bucket
+from storage import data_bucket, image_registry, pipeline_bucket, uploads_bucket
 
 def get_create_service_account(account_id: str, description: str) -> gcp.serviceaccount.Account:
     return gcp.serviceaccount.Account(
@@ -40,7 +40,9 @@ bucket_access = [
     for name, target, role, account in [
         ("ingestion-reads-bundles", data_bucket, "roles/storage.objectViewer", ingestion_sa),
         ("pipeline-reads-bundles", data_bucket, "roles/storage.objectViewer", pipeline_sa),
-        ("pipeline-wrties-artifacts", pipeline_bucket, "roles/storage.objectAdmin", pipeline_sa)
+        ("pipeline-wrties-artifacts", pipeline_bucket, "roles/storage.objectAdmin", pipeline_sa),
+        # POST /me/documents keeps the original file; DELETE removes it
+        ("app-keeps-uploads", uploads_bucket, "roles/storage.objectAdmin", app_sa),
     ]
 ]
 

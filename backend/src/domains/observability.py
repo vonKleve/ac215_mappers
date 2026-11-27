@@ -26,6 +26,7 @@ class ErrorClass(StrEnum):
     HAPI_UNAVAILABLE = "hapi_unavailable"          # HAPI does not answer: timeout, no connection, 5xx
     HAPI_REJECTED = "hapi_rejected"                # HAPI rejects the request: 4xx, e.g. a bad parameter
     PATIENT_NOT_FOUND = "patient_not_found"        # no patient with this ID
+    UPLOAD_REJECTED = "upload_rejected"            # an uploaded file MAP can't load: format, size, patient
     INTERNAL = "internal"                          # any other failure
 
 
@@ -34,6 +35,9 @@ class ClassifiedError(Exception):
 
     error_class: ErrorClass = ErrorClass.INTERNAL
 
+
+# Failures caused by what the caller sent, not by the system: logged as warnings
+_CALLER_MISTAKES = frozenset({ErrorClass.PATIENT_NOT_FOUND, ErrorClass.UPLOAD_REJECTED})
 
 # Where a failure happened. A request failure ends the request. A tool failure goes back to
 # the model and the agent continues, so the user may still get an answer.
@@ -76,8 +80,7 @@ def record_failure(error_class: ErrorClass, *, level: FailureLevel, component: s
     if details:
         fields["details"] = sanitize(details)
     # A wrong patient ID is the user's mistake, not the system's
-    severity = (logging.WARNING if level == "tool" or error_class is ErrorClass.PATIENT_NOT_FOUND
-                else logging.ERROR)
+    severity = (logging.WARNING if level == "tool" or error_class in _CALLER_MISTAKES else logging.ERROR)
     # An unexpected error also gets its stack (sanitized by the formatter)
     stack = error if error is not None and error_class is ErrorClass.INTERNAL else None
     log_event(logging.getLogger(component), severity, f"{level}_failed",

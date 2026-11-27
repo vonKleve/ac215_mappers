@@ -19,6 +19,7 @@ dependencies = [
 [dependency-groups]
 api = [
     "fastapi[standard]>=0.110.0",
+    "google-cloud-storage>=3.4",   # the patients' uploaded files (UPLOADS_BUCKET)
     "google-genai>=2.30.1",
     "opentelemetry-exporter-gcp-trace>=1.9",
     "opentelemetry-exporter-otlp-proto-http>=1.45",

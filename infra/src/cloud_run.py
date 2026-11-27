@@ -17,15 +17,17 @@ from images import app_image, ingestion_image
 from network import network, subnet
 from secret_store import database_url, secret_versions, session_secret
 from service_accounts import app_sa, bucket_access, ingestion_sa, pipeline_sa, secret_access, vertex_access
-from storage import data_bucket
+from storage import data_bucket, uploads_bucket
 
 ENV_DIR = Path(__file__).parent.parent / "env"
 
-def env_vars(name: str, secrets: dict[str, pulumi.Input[str]]) -> list[dict]:
+def env_vars(name: str, secrets: dict[str, pulumi.Input[str]],
+             extra: dict[str, pulumi.Input[str]] | None = None) -> list[dict]:
     """A container's environment: env/<name>.yaml, HAPI's URL, the project (log lines name their
-    trace in it), and each secret's latest version."""
+    trace in it), `extra` (values only Pulumi knows, like a bucket name), and each secret's
+    latest version."""
     values = {**yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text()), "FHIR_SERVER_URL": fhir_server_url,
-              "GOOGLE_CLOUD_PROJECT": project}
+              "GOOGLE_CLOUD_PROJECT": project, **(extra or {})}
     return ([{"name": key, "value": value} for key, value in values.items()]
             + [{"name": key, "value_source": {"secret_key_ref": {"secret": secret_id, "version": "latest"}}}
                for key, secret_id in secrets.items()])
@@ -54,7 +56,7 @@ app_service = gcp.cloudrunv2.Service(
             "envs": env_vars("app", {
                 "DATABASE_URL": database_url.secret_id,
                 "SESSION_SECRET": session_secret.secret_id,
-            }),
+            }, {"UPLOADS_BUCKET": uploads_bucket.name}),
             # /health answers as soon as the app runs; 12 tries, 5 s apart, cover a cold start
             "startup_probe": {
                 "http_get": {"path": "/health", "port": 8000},
@@ -63,7 +65,7 @@ app_service = gcp.cloudrunv2.Service(
             },
         }],
     },
-    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, *secret_versions, vertex_access]),
+    opts=pulumi.ResourceOptions(depends_on=[*apis, *secret_access, *secret_versions, vertex_access, *bucket_access]),
 )
 
 # IAM only: there is no allUsers member, so Cloud Run refuses a caller without the invoker role
