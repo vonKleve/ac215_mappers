@@ -8,10 +8,12 @@ from functools import lru_cache
 
 from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
 from adapters.embeddings.query_embedder import FastEmbedQueryEmbedder, LazyFastEmbedBackend
+from adapters.files.upload_files import GcsUploadFiles, LocalUploadFiles, UploadFiles
 from adapters.fhir.hapi_client import HapiFhirClient
 from adapters.store.chunk_store import PgVectorStore
 from adapters.store.ingestion_adapter import IngestionEvidenceStore
 from adapters.store.ingestion_metadata import IngestionIndexMetadata
+from adapters.store.uploads_store import UploadsStore
 from application.rag_config import RAGSettings
 from application.settings import Settings, require_env
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
@@ -75,3 +77,32 @@ def api_hapi_client() -> HapiFhirClient:
     """The API's HAPI client (application/records.py), one per process so connections are reused."""
     require_env(["FHIR_SERVER_URL"])
     return HapiFhirClient(os.environ["FHIR_SERVER_URL"], timeout_s=API_HAPI_TIMEOUT_S)
+
+
+UPLOAD_HAPI_TIMEOUT_S = 300   # a patient's upload is one transaction of up to thousands of resources
+
+
+@lru_cache(maxsize=1)
+def api_upload_hapi_client() -> HapiFhirClient:
+    """The HAPI client for uploads and deletes: the same server, a longer timeout."""
+    require_env(["FHIR_SERVER_URL"])
+    return HapiFhirClient(os.environ["FHIR_SERVER_URL"], timeout_s=UPLOAD_HAPI_TIMEOUT_S)
+
+
+def api_uploads_store(settings: RAGSettings) -> UploadsStore:
+    return _uploads_store(settings.database_url)
+
+
+@lru_cache(maxsize=8)
+def _uploads_store(database_url: str) -> UploadsStore:
+    return UploadsStore(_pg_store(database_url))
+
+
+@lru_cache(maxsize=1)
+def api_upload_files() -> UploadFiles:
+    """The uploaded files: the UPLOADS_BUCKET bucket in the cloud, else the UPLOADS_DIR folder
+    (default data/uploads, a volume in Compose)."""
+    bucket = os.environ.get("UPLOADS_BUCKET", "").strip()
+    if bucket:
+        return GcsUploadFiles(bucket)
+    return LocalUploadFiles(os.environ.get("UPLOADS_DIR", "").strip() or "data/uploads")

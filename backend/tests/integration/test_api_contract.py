@@ -26,6 +26,10 @@ DOCUMENTED: dict[tuple[str, str], tuple[set[str] | None, set[str] | None]] = {
     ("GET", "/api/v1/me/records"): (None, {"types"}),
     ("GET", "/api/v1/me/records/{resource_type}"): (None, {"resource_type", "offset", "records", "next_offset"}),
     ("POST", "/api/v1/me/ask"): ({"messages"}, {"response"}),
+    # The upload body is the FHIR JSON file itself, not fields of MAP's
+    ("POST", "/api/v1/me/documents"): (None, {"upload_id", "file_name", "status", "loaded", "skipped"}),
+    ("GET", "/api/v1/me/documents"): (None, {"upload_id", "file_name", "created_at", "status", "resources"}),
+    ("DELETE", "/api/v1/me/documents/{upload_id}"): (None, None),   # 204, no body
     ("POST", "/api/v1/rag/query"): ({"prompt", "patient_id", "top_k"},
                                     {"status", "answer", "evidence", "warnings", "query_metadata"}),
     ("POST", "/api/v1/rag/search"): ({"prompt", "patient_id", "top_k"},

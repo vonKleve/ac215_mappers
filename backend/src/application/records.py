@@ -91,7 +91,8 @@ def record_page(patient_id: str, resource_type: str, offset: int = 0) -> list[Re
     params = {"patient": patient_id, "_sort": f"{BROWSABLE_TYPES[resource_type]},_id",
               "_count": PAGE_SIZE, "_offset": offset}
     try:
-        bundle = wiring.api_hapi_client().search(resource_type, params)
+        # fresh: records uploaded a moment ago must show, not after HAPI's one-minute search cache
+        bundle = wiring.api_hapi_client().search(resource_type, params, fresh=True)
     except FhirError as error:
         raise RecordsUnavailableError(str(error)) from error
     return [RecordLine(id=f"{resource_type}/{r['id']}", date=get_date(r) or None, text=render(r))

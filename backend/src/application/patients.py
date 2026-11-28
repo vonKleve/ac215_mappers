@@ -104,7 +104,9 @@ def has_records(patient_id: str) -> bool:
         patient = client.read("Patient", patient_id)
         if patient is None or not is_sign_up(patient):
             return True
-        bundle = client.search(f"Patient/{patient_id}/$everything", {"_count": 2, "_elements": "id"})
+        # fresh: right after an upload or a delete, HAPI's cached answer would be out of date
+        bundle = client.search(f"Patient/{patient_id}/$everything", {"_count": 2, "_elements": "id"},
+                               fresh=True)
     except (FhirError, ConfigurationError):   # unreachable, or no HAPI configured
         return True
     return any(entry.get("resource", {}).get("resourceType") != "Patient" for entry in bundle.get("entry", []))
