@@ -91,11 +91,15 @@ A working stack answers with HTTP 200 and an answer that cites a record. Example
 
 ## 7. Optional: run the frontend against the cloud
 
-The frontend isn't deployed to the cloud. To use it with the deployed `app`, run it on your machine through the proxy from step 6. In another terminal, from the repo root, run the command below. Then open http://localhost:8501 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`. Stop the local Compose frontend first if it runs, because it uses the same port.
+The frontend isn't deployed to the cloud. To use it with the deployed `app`, run its dev server on your machine, pointed at the proxy from step 6. It needs Node.js 22. In another terminal, from the repo root, run the commands below. Then open http://localhost:5173 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`.
 
 ```bash
-API_BASE_URL=http://localhost:8090/api/v1 uv run --package map-frontend streamlit run frontend/src/app.py
+cd frontend
+npm ci                                       # once
+API_UPSTREAM=http://localhost:8090 npm run dev
 ```
+
+The browser calls only the dev server, which forwards `/api/` to the proxy, and the proxy adds your identity token.
 
 ## Run the evaluation pipeline
 

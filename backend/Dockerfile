@@ -19,7 +19,6 @@ ENV UV_LINK_MODE=copy
 # uv needs every workspace member's pyproject.toml to read the shared lockfile.
 COPY pyproject.toml uv.lock ./
 COPY backend/pyproject.toml backend/pyproject.toml
-COPY frontend/pyproject.toml frontend/pyproject.toml
 COPY evaluation/pyproject.toml evaluation/pyproject.toml
 
 

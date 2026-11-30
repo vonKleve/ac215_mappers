@@ -1,33 +1,44 @@
-FROM python:3.14-slim-bookworm AS build
+# MAP Frontend — React SPA served by nginx
+#
+# Stage 1: build static assets
+# Stage 2: serve with nginx on $PORT (Cloud Run injects this; default 8080)
 
-# Copy uv binary from official Astral image (pinned for reproducible builds)
-COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /uvx /bin/
-
-WORKDIR /app
-
-ENV UV_COMPILE_BYTECODE=1
-ENV UV_LINK_MODE=copy
-
-# Install only the frontend's dependencies from the shared lockfile. uv needs
-# every workspace member's pyproject.toml to read it.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    --mount=type=bind,source=backend/pyproject.toml,target=backend/pyproject.toml \
-    --mount=type=bind,source=frontend/pyproject.toml,target=frontend/pyproject.toml \
-    --mount=type=bind,source=evaluation/pyproject.toml,target=evaluation/pyproject.toml \
-    uv sync --frozen --no-dev --package map-frontend
-
-
-FROM python:3.14-slim-bookworm
+# ---- Build stage ----
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-COPY --from=build /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:$PATH"
+# Install dependencies from lockfile; generate it with `npm install` first time
+COPY package.json package-lock.json ./
+RUN npm ci
 
-COPY frontend/src/app.py ./app.py
+COPY . .
+RUN npm run build
 
-EXPOSE 8501
+# ---- Runtime stage ----
+FROM nginx:1.28-alpine AS runtime
 
-CMD ["streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+# Cloud Run sets PORT; default for local dev
+ENV PORT=8080
+
+# Remove defaults
+RUN rm -rf /etc/nginx/conf.d/default.conf /usr/share/nginx/html/*
+
+# Copy template and assets
+COPY nginx/default.conf.template /etc/nginx/conf.d/default.conf.template
+COPY --from=builder /app/dist /usr/share/nginx/html
+
+# Start script: substitute $PORT, then start nginx
+COPY docker-entrypoint.sh /
+RUN chmod +x /docker-entrypoint.sh
+
+# Security: non-root
+RUN touch /var/run/nginx.pid \
+    && chown -R nginx:nginx /var/run/nginx.pid /var/cache/nginx /etc/nginx /usr/share/nginx/html
+USER nginx
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+    CMD wget -qO- http://localhost:${PORT}/health >/dev/null || exit 1
+
+EXPOSE 8080
+ENTRYPOINT ["/docker-entrypoint.sh"]

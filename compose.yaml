@@ -76,13 +76,13 @@ services:
 
   frontend:
     build:
-      context: .
-      dockerfile: ./frontend/Dockerfile
+      context: ./frontend
     container_name: map-frontend
     ports:
-      - "8501:8501"
+      - "8501:8080"            # nginx listens on $PORT (default 8080); open http://localhost:8501
     environment:
-      - STREAMLIT_SERVER_HEADLESS=true
+      # nginx proxies /api/ here, so the browser only talks to its own origin
+      API_UPSTREAM: http://app:8000
     depends_on:
       - app
 

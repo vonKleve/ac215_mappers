@@ -1,7 +1,7 @@
 # Each service is its own uv project
-# (backend/, frontend/, evaluation/); they share this uv.lock and one local .venv.
+# (backend/, evaluation/); they share this uv.lock and one local .venv.
 [tool.uv.workspace]
-members = ["backend", "frontend", "evaluation"]
+members = ["backend", "evaluation"]
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests", "evaluation/tests"]

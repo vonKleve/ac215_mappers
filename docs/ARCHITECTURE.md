@@ -20,7 +20,7 @@ Everything runs with Docker Compose ([`compose.yaml`](../compose.yaml)) on one m
 
 | Service | What it does | Port | How it starts |
 |---|---|---|---|
-| `frontend` | Streamlit chat. The user picks a patient from a list and asks questions. | 8501 | `docker compose up -d` |
+| `frontend` | React chat, served by nginx, which also forwards `/api/` to `app`. The user logs in or creates a patient, asks questions and browses the records. | 8501 on the host, 8080 inside | `docker compose up -d` |
 | `app` | FastAPI backend. Runs the pydantic-ai agent and embeds the question with MiniLM. | 8000 | `docker compose up -d` |
 | `hapi` | HAPI FHIR R4 server. Holds the full records for exact FHIR search. | 8080 | `docker compose up -d` |
 | `postgres` | Postgres 18 with pgvector. `hapi_db` stores HAPI data. `ehr_db` stores the chunk index. | 5433 on the host, 5432 inside | `docker compose up -d` |
