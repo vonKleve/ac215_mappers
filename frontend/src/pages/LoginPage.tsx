@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "@/auth/AuthContext";
-import { login, listPatients } from "@/api/auth";
+import { login, listPatients } from "@/api/endpoints";
 import { apiErrorMessage } from "@/api/client";
-import type { PatientOption } from "@/api/types";
+import type { PatientOption, Role } from "@/api/endpoints";
 import { Banner } from "@/components/Banner";
 import styles from "./LoginPage.module.css";
 
@@ -12,7 +12,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [role, setRole] = useState<"patient" | "admin">("patient");
+  const [role, setRole] = useState<Role>("patient");
   const [patientId, setPatientId] = useState("");
   const [patients, setPatients] = useState<PatientOption[]>([]);
   const [selectedPatient, setSelectedPatient] = useState<PatientOption | null>(null);
@@ -59,7 +59,7 @@ export function LoginPage() {
 
     setLoading(true);
     try {
-      const session = await login({ role, patient_id: id });
+      const session = await login(role, id);
       saveSession(session);
       navigate("/app/chat", { replace: true });
     } catch (err) {
@@ -83,7 +83,7 @@ export function LoginPage() {
 
         <form onSubmit={handleSubmit} className={styles.form}>
           <fieldset className={styles.roleGroup}>
-            <legend className={styles.legend}>Log in as</legend>
+            <legend className="label">Log in as</legend>
             <label className={styles.radioLabel}>
               <input
                 type="radio"
@@ -108,11 +108,11 @@ export function LoginPage() {
 
           {role === "patient" ? (
             <div className={styles.field}>
-              <label htmlFor="patient-id" className={styles.label}>Patient ID</label>
+              <label htmlFor="patient-id" className="label">Patient ID</label>
               <input
                 id="patient-id"
                 type="text"
-                className={styles.input}
+                className="input"
                 value={patientId}
                 onChange={(e) => setPatientId(e.target.value)}
                 placeholder="Enter your patient ID"
@@ -121,10 +121,10 @@ export function LoginPage() {
             </div>
           ) : (
             <div className={styles.field}>
-              <label htmlFor="patient-select" className={styles.label}>Patient</label>
+              <label htmlFor="patient-select" className="label">Patient</label>
               <select
                 id="patient-select"
-                className={styles.select}
+                className="input"
                 value={selectedPatient?.patient_id ?? ""}
                 onChange={(e) => {
                   const found = patients.find((p) => p.patient_id === e.target.value);
@@ -141,21 +141,21 @@ export function LoginPage() {
                 ))}
               </select>
               {selectedPatient && (
-                <p className={styles.caption}>Patient ID: {selectedPatient.patient_id}</p>
+                <p className="caption">Patient ID: {selectedPatient.patient_id}</p>
               )}
             </div>
           )}
 
           <button
             type="submit"
-            className={styles.button}
+            className="button"
             disabled={loading}
           >
             {loading ? "Signing in…" : "Log in"}
           </button>
         </form>
 
-        <p className={styles.caption}>
+        <p className="caption">
           No patient yet? <Link to="/signup">Create a patient</Link>
         </p>
       </div>

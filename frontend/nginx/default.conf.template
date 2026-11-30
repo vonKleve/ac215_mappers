@@ -1,9 +1,8 @@
-# nginx config for MAP frontend SPA — $PORT is substituted at container start.
-# Cloud Run injects PORT=8080; override with -e PORT=XXXX for local testing.
-# API_UPSTREAM (default http://app:8000, set in docker-entrypoint.sh) is where /api/ is proxied.
+# nginx config for the MAP frontend. The nginx image fills in ${API_UPSTREAM} at start
+# (from /etc/nginx/templates/), the backend that /api/ is forwarded to.
 
 server {
-    listen       ${PORT};
+    listen       8080;
     server_name  localhost;
 
     # Security headers

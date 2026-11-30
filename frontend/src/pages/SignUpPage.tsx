@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router";
 import { useAuth } from "@/auth/AuthContext";
-import { createPatient, login } from "@/api/auth";
+import { createPatient, login } from "@/api/endpoints";
 import { apiErrorMessage, validationErrors } from "@/api/client";
-import type { Gender } from "@/api/types";
+import type { Gender } from "@/api/endpoints";
 import { Banner } from "@/components/Banner";
 import styles from "./LoginPage.module.css";
 
@@ -42,7 +42,7 @@ export function SignUpPage() {
         gender,
       });
       // Log in as the new patient; the first screen shows the new ID once.
-      const session = await login({ role: "patient", patient_id: created.patient_id });
+      const session = await login("patient", created.patient_id);
       saveSession(session);
       navigate("/app/chat", {
         replace: true,
@@ -76,11 +76,11 @@ export function SignUpPage() {
 
         <form onSubmit={handleSubmit} className={styles.form}>
           <div className={styles.field}>
-            <label htmlFor="given" className={styles.label}>Given name</label>
+            <label htmlFor="given" className="label">Given name</label>
             <input
               id="given"
               type="text"
-              className={styles.input}
+              className="input"
               value={given}
               maxLength={100}
               onChange={(e) => setGiven(e.target.value)}
@@ -90,11 +90,11 @@ export function SignUpPage() {
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="family" className={styles.label}>Family name</label>
+            <label htmlFor="family" className="label">Family name</label>
             <input
               id="family"
               type="text"
-              className={styles.input}
+              className="input"
               value={family}
               maxLength={100}
               onChange={(e) => setFamily(e.target.value)}
@@ -103,11 +103,11 @@ export function SignUpPage() {
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="birth-date" className={styles.label}>Birth date</label>
+            <label htmlFor="birth-date" className="label">Birth date</label>
             <input
               id="birth-date"
               type="date"
-              className={styles.input}
+              className="input"
               value={birthDate}
               min="1900-01-01"
               max={today()}
@@ -117,10 +117,10 @@ export function SignUpPage() {
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="gender" className={styles.label}>Gender</label>
+            <label htmlFor="gender" className="label">Gender</label>
             <select
               id="gender"
-              className={styles.select}
+              className="input"
               value={gender}
               onChange={(e) => setGender(e.target.value as Gender)}
             >
@@ -131,12 +131,12 @@ export function SignUpPage() {
             {fieldError("gender")}
           </div>
 
-          <button type="submit" className={styles.button} disabled={loading}>
+          <button type="submit" className="button" disabled={loading}>
             {loading ? "Creating…" : "Create patient"}
           </button>
         </form>
 
-        <p className={styles.caption}>
+        <p className="caption">
           Already have a patient ID? <Link to="/login">Log in</Link>
         </p>
       </div>

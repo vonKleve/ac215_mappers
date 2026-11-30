@@ -1,98 +1,98 @@
-import axios, { AxiosError } from "axios";
-import { API_BASE_URL } from "@/env";
-import type { ApiError } from "./types";
-
 /**
- * Axios instance pre-configured for MAP backend:
- * - Base URL from env.ts (relative /api/v1 by default)
- * - X-MAP-Session header injected from AuthContext (set externally)
- * - 401 responses trigger a global logout event
+ * Calls to MAP's backend. The browser only ever calls its own origin: nginx (and Vite in dev)
+ * forwards /api/ to the backend, so there is no base URL to configure and no CORS.
  */
 
-export const apiClient = axios.create({
-  baseURL: API_BASE_URL,
-  // Longer than the backend's own HAPI timeout (15 s), so the user sees the backend's error and
-  // its trace ID, not our timeout. /me/ask sets its own, longer timeout.
-  timeout: 30_000,
-  headers: { "Content-Type": "application/json" },
-});
+const BASE = "/api/v1";
+// Longer than the backend's own HAPI timeout (15 s), so the user sees the backend's error and its
+// trace ID, not ours. /me/ask passes its own, longer timeout.
+const DEFAULT_TIMEOUT_MS = 30_000;
 
-// Store a reference to the logout function so the interceptor
-// doesn't create a circular import with AuthContext.
-let onSessionExpired: (() => void) | null = null;
+// The session, set by AuthContext at login and logout
+let sessionToken: string | null = null;
+let onSessionExpired: () => void = () => {};
 
-export function registerSessionExpiryHandler(handler: () => void): void {
+export function setSessionToken(token: string | null): void {
+  sessionToken = token;
+}
+
+export function setSessionExpiredHandler(handler: () => void): void {
   onSessionExpired = handler;
 }
 
-// Request interceptor: attach session token
-apiClient.interceptors.request.use((config) => {
-  const token = getSessionToken();
-  if (token) {
-    config.headers["X-MAP-Session"] = token;
+/** A non-2xx answer: its status, its JSON body if any, and the trace ID that finds it in the logs. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: { detail?: unknown } | null,
+    readonly traceId: string | null,
+  ) {
+    super(`HTTP ${status}`);
   }
-  return config;
-});
+}
 
-// Response interceptor: 401 → logout
-apiClient.interceptors.response.use(
-  (response) => response,
-  (error: AxiosError<ApiError>) => {
-    if (error.response?.status === 401 && onSessionExpired) {
-      onSessionExpired();
+interface Options {
+  method?: "GET" | "POST";
+  body?: unknown;
+  params?: Record<string, string | number>;
+  timeoutMs?: number;
+}
+
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  const { method = "GET", body, params, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
+  const query = params
+    ? "?" + new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))
+    : "";
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (sessionToken) headers["X-MAP-Session"] = sessionToken;
+
+  let response: Response;
+  try {
+    response = await fetch(BASE + path + query, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new Error(`The server did not answer within ${timeoutMs / 1000} s.`);
     }
-    return Promise.reject(error);
+    throw new Error("Could not reach the server.");
   }
-);
 
-/**
- * The session token is held in an AuthContext module-level variable.
- * This avoids a circular dependency while keeping the interceptor simple.
- */
-let _getToken: (() => string | null) = () => null;
-
-export function setTokenAccessor(fn: () => string | null): void {
-  _getToken = fn;
+  const isJson = response.headers.get("content-type")?.includes("application/json");
+  const data = isJson ? await response.json() : null;
+  if (!response.ok) {
+    // 401: the session is missing or expired, so the user must log in again
+    if (response.status === 401 && sessionToken) onSessionExpired();
+    throw new ApiError(response.status, data, data?.trace_id ?? response.headers.get("X-Trace-ID"));
+  }
+  return data as T;
 }
 
-function getSessionToken(): string | null {
-  return _getToken();
-}
-
-/**
- * Extract a human-readable error message from a failed API call.
- */
+/** The message to show for a failed call: the backend's detail, with its trace ID. */
 export function apiErrorMessage(error: unknown): string {
-  if (error instanceof AxiosError) {
-    const detail = (error.response?.data as ApiError | undefined)?.detail;
-    const traceId =
-      (error.response?.data as ApiError | undefined)?.trace_id ||
-      error.response?.headers?.["x-trace-id"];
-    let msg = detail || `HTTP ${error.response?.status}: request failed`;
-    if (traceId) {
-      msg += ` (trace ID ${traceId})`;
-    }
-    return msg;
+  if (error instanceof ApiError) {
+    const detail = error.body?.detail;
+    const message = typeof detail === "string" ? detail : `Request failed (HTTP ${error.status}).`;
+    return error.traceId ? `${message} (trace ID ${error.traceId})` : message;
   }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "An unknown error occurred.";
+  return error instanceof Error ? error.message : "Something went wrong.";
 }
 
 /**
  * Field-level messages from a FastAPI 422 body, keyed by field name
- * (e.g. { given: "String should have at least 1 character" }).
- * Returns null when the error is not a 422 validation error.
+ * (e.g. { given: "String should have at least 1 character" }); null for any other error.
  */
 export function validationErrors(error: unknown): Record<string, string> | null {
-  if (!(error instanceof AxiosError) || error.response?.status !== 422) return null;
-  const detail = (error.response.data as { detail?: unknown } | undefined)?.detail;
+  if (!(error instanceof ApiError) || error.status !== 422) return null;
+  const detail = error.body?.detail;
   if (!Array.isArray(detail)) return null;
   const fields: Record<string, string> = {};
   for (const item of detail as { loc?: unknown[]; msg?: string }[]) {
-    const field = String(item.loc?.[item.loc.length - 1] ?? "");
-    fields[field] = item.msg ?? "Invalid value";
+    fields[String(item.loc?.at(-1) ?? "")] = item.msg ?? "Invalid value";
   }
   return fields;
 }
