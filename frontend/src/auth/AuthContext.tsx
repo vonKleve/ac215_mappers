@@ -1,82 +1,53 @@
-import {
-  createContext,
-  useContext,
-  useState,
-  useCallback,
-  useRef,
-  useEffect,
-  type ReactNode,
-} from "react";
-import { useNavigate } from "react-router-dom";
-import { setTokenAccessor, registerSessionExpiryHandler } from "@/api/client";
-import type { LoginResponse } from "@/api/types";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { setSessionExpiredHandler, setSessionToken } from "@/api/client";
+import type { Role, Session } from "@/api/endpoints";
 
-interface AuthState {
-  token: string | null;
-  expiresAt: string | null;
-  role: "patient" | "admin" | null;
+/**
+ * Who is signed in. The token lives in memory only, so reloading the page logs out.
+ * The API client gets the token directly at login, so the next request already carries it.
+ */
+interface AuthContextValue {
+  isAuthenticated: boolean;
+  role: Role | null;
   patientId: string | null;
   label: string | null;
-}
-
-interface AuthContextValue extends AuthState {
-  isAuthenticated: boolean;
-  login: (session: LoginResponse) => void;
+  login: (session: Session) => void;
   logout: (notice?: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<AuthState>({
-    token: null,
-    expiresAt: null,
-    role: null,
-    patientId: null,
-    label: null,
-  });
+  const [session, setSession] = useState<Session | null>(null);
   const navigate = useNavigate();
 
-  // Keep a ref so the API client interceptor always reads the current token.
-  // setTokenAccessor captures a closure; the ref makes it indirection-free.
-  const tokenRef = useRef<string | null>(null);
-  useEffect(() => {
-    tokenRef.current = state.token;
-  }, [state.token]);
-
-  // Wire the interceptor once.
-  useEffect(() => {
-    setTokenAccessor(() => tokenRef.current);
-    registerSessionExpiryHandler(() => {
-      setState({ token: null, expiresAt: null, role: null, patientId: null, label: null });
-      navigate("/login?notice=Your+session+expired.+Log+in+again.");
-    });
-  }, [navigate]);
-
-  const login = useCallback((session: LoginResponse) => {
-    // Set the ref now, not in the effect: a request started right after login must carry the token
-    tokenRef.current = session.token;
-    setState({
-      token: session.token,
-      expiresAt: session.expires_at,
-      role: session.role,
-      patientId: session.patient_id,
-      label: session.label,
-    });
+  const login = useCallback((next: Session) => {
+    setSessionToken(next.token);
+    setSession(next);
   }, []);
 
   const logout = useCallback((notice?: string) => {
-    tokenRef.current = null;
-    setState({ token: null, expiresAt: null, role: null, patientId: null, label: null });
-    const target = notice
-      ? `/login?notice=${encodeURIComponent(notice)}`
-      : "/login";
-    navigate(target);
+    setSessionToken(null);
+    setSession(null);
+    navigate(notice ? `/login?notice=${encodeURIComponent(notice)}` : "/login");
   }, [navigate]);
+
+  // A 401 from any call means the session expired
+  useEffect(() => {
+    setSessionExpiredHandler(() => logout("Your session expired. Log in again."));
+  }, [logout]);
 
   return (
     <AuthContext.Provider
-      value={{ ...state, isAuthenticated: state.token !== null, login, logout }}
+      value={{
+        isAuthenticated: session !== null,
+        role: session?.role ?? null,
+        patientId: session?.patient_id ?? null,
+        label: session?.label ?? null,
+        login,
+        logout,
+      }}
     >
       {children}
     </AuthContext.Provider>

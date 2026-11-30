@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, NavLink, useLocation, useNavigate } from "react-router";
 import { Banner } from "@/components/Banner";
 import { Sidebar } from "@/features/sidebar/Sidebar";
-import type { ChatMessage } from "@/api/types";
+import type { ChatMessage } from "@/api/endpoints";
 import type { LoadedRecords, SessionData } from "@/session/SessionData";
 import styles from "./AppPage.module.css";
 

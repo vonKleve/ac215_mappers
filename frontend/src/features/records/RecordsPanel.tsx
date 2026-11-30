@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
-import { getRecordTypes, getRecordPage } from "@/api/records";
+import { useSearchParams } from "react-router";
+import { getRecordTypes, getRecordPage } from "@/api/endpoints";
 import { apiErrorMessage } from "@/api/client";
 import { Banner } from "@/components/Banner";
 import { Spinner } from "@/components/Spinner";
@@ -32,7 +32,7 @@ export function RecordsPanel() {
     if (recordTypes !== null) return;
     let cancelled = false;
     getRecordTypes()
-      .then((data) => { if (!cancelled) setRecordTypes(data.types); })
+      .then((types) => { if (!cancelled) setRecordTypes(types); })
       .catch((err) => { if (!cancelled) setTypesError(apiErrorMessage(err)); });
     return () => { cancelled = true; };
   }, [recordTypes, setRecordTypes]);
@@ -84,14 +84,14 @@ export function RecordsPanel() {
 
   if (recordTypes === null) {
     return (
-      <div className={styles.center}>
+      <div className="center">
         <Spinner label="Loading record types..." />
       </div>
     );
   }
 
   if (recordTypes.length === 0) {
-    return <p className={styles.placeholder}>There are no records for this patient.</p>;
+    return <p className="placeholder">There are no records for this patient.</p>;
   }
 
   const records = loaded?.records ?? [];
@@ -99,10 +99,10 @@ export function RecordsPanel() {
   return (
     <div className={styles.panel}>
       <div className={styles.toolbar}>
-        <label htmlFor="record-type" className={styles.label}>Record type</label>
+        <label htmlFor="record-type" className="label">Record type</label>
         <select
           id="record-type"
-          className={styles.select}
+          className="input"
           value={selectedType}
           onChange={(e) => handleTypeChange(e.target.value)}
         >
@@ -120,24 +120,24 @@ export function RecordsPanel() {
       )}
 
       {!selectedType && (
-        <p className={styles.placeholder}>Select a record type to browse.</p>
+        <p className="placeholder">Select a record type to browse.</p>
       )}
 
       {loading && (
-        <div className={styles.center}>
+        <div className="center">
           <Spinner label="Loading records..." />
         </div>
       )}
 
       {!loading && loaded && records.length === 0 && (
-        <p className={styles.placeholder}>
+        <p className="placeholder">
           There are no {selectedType} records.
         </p>
       )}
 
       {!loading && records.length > 0 && (
         <>
-          <p className={styles.caption}>
+          <p className={`caption ${styles.caption}`}>
             {records.length} records loaded, newest first.
           </p>
           <div className={styles.tableWrapper}>
@@ -162,7 +162,7 @@ export function RecordsPanel() {
           </div>
           {loaded?.nextOffset != null && (
             <button
-              className={styles.moreButton}
+              className={`button secondary ${styles.more}`}
               onClick={handleLoadMore}
               disabled={loadingMore}
             >

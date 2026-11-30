@@ -1,12 +1,12 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import Markdown from "react-markdown";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router";
 import { useSessionData } from "@/session/SessionData";
-import { ask } from "@/api/chat";
+import { ask } from "@/api/endpoints";
 import { apiErrorMessage } from "@/api/client";
 import { Banner } from "@/components/Banner";
 import { Spinner } from "@/components/Spinner";
-import type { ChatMessage } from "@/api/types";
+import type { ChatMessage } from "@/api/endpoints";
 import styles from "./ChatPanel.module.css";
 
 /**
@@ -48,7 +48,7 @@ export function ChatPanel() {
     setSending(true);
 
     try {
-      const { response } = await ask({ messages: updated });
+      const response = await ask(updated);
       setMessages([...updated, { role: "assistant", content: response }]);
     } catch (err) {
       setError(apiErrorMessage(err));
@@ -72,17 +72,17 @@ export function ChatPanel() {
     <div className={styles.panel}>
       <div className={styles.messages}>
         {messages.length === 0 && (
-          <p className={styles.placeholder}>
+          <p className="placeholder">
             Ask about this patient's records...
           </p>
         )}
         {messages.map((msg, i) => (
           <div key={i} className={msg.role === "user" ? styles.userBubble : styles.assistantBubble}>
-            <CitationMarkdown
-              content={msg.content}
-              onCitationClick={handleCitationClick}
-              isUser={msg.role === "user"}
-            />
+            {msg.role === "user" ? (
+              <p>{msg.content}</p>
+            ) : (
+              <CitationMarkdown content={msg.content} onCitationClick={handleCitationClick} />
+            )}
           </div>
         ))}
         {sending && (
@@ -98,7 +98,7 @@ export function ChatPanel() {
 
       <div className={styles.inputBar}>
         <textarea
-          className={styles.textarea}
+          className={`input ${styles.textarea}`}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -107,7 +107,7 @@ export function ChatPanel() {
           disabled={sending}
         />
         <button
-          className={styles.sendButton}
+          className="button"
           onClick={handleSend}
           disabled={sending || !input.trim()}
         >
@@ -125,11 +125,9 @@ export function ChatPanel() {
 function CitationMarkdown({
   content,
   onCitationClick,
-  isUser,
 }: {
   content: string;
   onCitationClick: (resourceType: string) => void;
-  isUser: boolean;
 }) {
   const processed = useMemo(() => linkCitations(content), [content]);
 
@@ -144,7 +142,7 @@ function CitationMarkdown({
             return (
               <a
                 href={href}
-                className={`${styles.citation} ${isUser ? styles.citationUser : ""}`}
+                className={styles.citation}
                 onClick={(e) => {
                   e.preventDefault();
                   onCitationClick(match[1]!);

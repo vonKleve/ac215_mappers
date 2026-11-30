@@ -1,6 +1,6 @@
-import { useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router";
 import type { Dispatch, SetStateAction } from "react";
-import type { ChatMessage, RecordItem } from "@/api/types";
+import type { ChatMessage, RecordItem } from "@/api/endpoints";
 
 /**
  * What one login keeps while the user moves between tabs: the chat and the records loaded so far.
