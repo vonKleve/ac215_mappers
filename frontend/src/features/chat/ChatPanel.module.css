@@ -1,0 +1,114 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 49px - 3rem); /* minus tabs + padding */
+}
+
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+}
+
+.placeholder {
+  color: var(--color-text-secondary);
+  text-align: center;
+  margin-top: 3rem;
+}
+
+.userBubble,
+.assistantBubble {
+  max-width: 80%;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+
+.userBubble {
+  align-self: flex-end;
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.assistantBubble {
+  align-self: flex-start;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+/* Inline styles for Markdown content inside bubbles */
+.userBubble p,
+.assistantBubble p {
+  margin: 0;
+}
+
+.userBubble p + p,
+.assistantBubble p + p {
+  margin-top: 0.5rem;
+}
+
+.citation {
+  color: var(--color-primary);
+  font-weight: 500;
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.userBubble .citation {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.citation:hover {
+  text-decoration: underline;
+}
+
+.inputBar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-end;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.textarea {
+  flex: 1;
+  resize: none;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-size: 0.9375rem;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
+}
+
+.sendButton {
+  padding: 0.5rem 1rem;
+  background: var(--color-primary);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+  white-space: nowrap;
+}
+
+.sendButton:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.sendButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
