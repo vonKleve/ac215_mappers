@@ -11,10 +11,11 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // Proxy API calls to the backend in dev (Compose: app:8000)
+    // Proxy API calls to the backend in dev: the local app by default, or the cloud app through
+    // `gcloud run services proxy` with API_UPSTREAM=http://localhost:8090 (as nginx's API_UPSTREAM)
     proxy: {
       "/api": {
-        target: "http://localhost:8000",
+        target: process.env.API_UPSTREAM || "http://localhost:8000",
         changeOrigin: true,
       },
     },

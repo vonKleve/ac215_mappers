@@ -26,7 +26,7 @@ docker compose --profile seed up --build ingestion
 
 ## 3. Open MAP
 
-- Frontend: http://localhost:8501. Log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`.
+- Frontend: http://localhost:8501. Log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`, or create a patient. nginx in the `frontend` container forwards `/api/` to `app`.
 - API docs (Swagger): http://localhost:8000/docs. [api.md](api.md) has curl calls for the same API.
 - HAPI, the raw records: http://localhost:8080/fhir/swagger-ui/. A cited record opens at `http://localhost:8080/fhir/<Type>/<id>`, for example `/fhir/Observation/<id>`.
 
@@ -45,6 +45,18 @@ The data is kept. If you started the trace viewer, add the same `-f` flags as in
 ```bash
 docker compose down      # stop; the data is kept
 docker compose down -v   # stop and delete all data; then load the patients again (step 2)
+```
+
+## Work on the frontend
+
+The Vite dev server reloads the page on every code change. It needs Node.js 22 and forwards `/api/` to the `app` on port 8000, so start the stack first (step 1).
+
+```bash
+cd frontend
+npm ci          # once
+npm run dev     # http://localhost:5173
+npm run lint    # type check
+npm run build   # production build into dist/
 ```
 
 ## Load all 20 patients

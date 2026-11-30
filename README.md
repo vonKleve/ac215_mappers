@@ -23,7 +23,7 @@ correctly, and it is what the cloud runs. Each row links its evidence:
 | Access for the teaching staff: `app` accepts only callers with `roles/run.invoker`, which we grant with the stack setting `appInvokers` | [Cloud runbook, step 4](docs/runbooks/cloud.md#4-give-access) |
 | Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model); screenshot: [the two Gemini calls of one question](docs/milestone-3/images/cloud-trace-me-ask.png) |
 | Pause, resume, tear down and redeploy the stack with the settings `paused` and `protect` | [Cloud runbook](docs/runbooks/cloud.md#pause-and-resume) |
-| Frontend against the cloud: the Streamlit chat runs locally and calls the cloud `app` through `gcloud run services proxy` | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud) |
+| Frontend against the cloud: the chat runs locally and calls the cloud `app` through `gcloud run services proxy` | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud) |
 | Curl calls to the cloud `app` through the local proxy: log in as a demo patient, then ask a question; `app` answers with a cited record | Screenshots: [the proxy](docs/milestone-3/images/curl-cloud-setup-proxy.png), [login and question](docs/milestone-3/images/curl-cloud-via-local-proxy.png); [Cloud runbook, step 6](docs/runbooks/cloud.md#6-check-that-it-works) |
 | Login and sessions: login with a patient ID returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
 | Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
@@ -69,7 +69,7 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 | RAG pipeline: collection, chunking, vector database | [Ingestion](backend/src/ingestion/README.md), [data guide](docs/DATA.md) |
 | One retrieval, input and output | [Using the app](#using-the-app) |
 | Logs from a pipeline run | [docs/evidence/seed-job.log](docs/evidence/seed-job.log) |
-| App skeleton | Streamlit chat and FastAPI agent: [Using the app](#using-the-app) |
+| App skeleton | Chat (Streamlit then, React now) and FastAPI agent: [Using the app](#using-the-app) |
 | Architecture | [How it fits together](#how-it-fits-together), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | Tests | [Run the tests](#run-the-tests) |
 
@@ -115,8 +115,11 @@ IDs in `compose.yaml`, or [load all 20](#load-other-data).
 
 * **Chat:** http://localhost:8501. Log in as a patient by typing a patient ID from the table below,
   or as an admin by picking any patient from the list. Neither needs a password.
+  **Create a patient** on the login page makes a new, empty patient and logs you in as it.
   The patients appear once they are loaded into HAPI; refresh the page if it shows an error.
   After login, **Chat** answers questions and **Records** lists the patient's records by type, newest first.
+  A citation in an answer, such as `[Observation/123]`, opens that record type in **Records**.
+  Reloading the page logs you out, because the session token is kept in memory only.
   To use the chat with the cloud `app`, follow [step 7 of the cloud runbook](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud).
 * **API docs (Swagger):** http://localhost:8000/docs
 * **HAPI, the raw records:** http://localhost:8080/fhir/swagger-ui/
@@ -194,7 +197,9 @@ Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
 * **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
 * **Agent:** `pydantic-ai`, with two tools. `search_patient_records` searches the record index,
   and `query_patient_fhir` queries HAPI. Both are limited to the patient of the session.
-* **Frontend:** Streamlit chat. We don't deploy it to the cloud.
+* **Frontend:** React 19 and TypeScript, built with Vite and served by nginx. nginx also forwards
+  `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. We don't deploy
+  it to the cloud yet: there, the forwarding would also have to add a Google identity token.
 * **Patient records:** HAPI FHIR server (HL7 FHIR R4).
 * **Search index:** PostgreSQL 18 with `pgvector`.
 * **Embedding model:** through fastembed, inside the container: `BAAI/bge-base-en-v1.5` (the better one in our evaluation) in the cloud; locally `all-MiniLM-L6-v2` by default, or bge-base with `compose.bge.yaml`. The `app` and `ingestion` images include both.
@@ -222,7 +227,7 @@ ac215_mappers/
 │   ├── pyproject.toml     # Backend dependencies (uv), with "api" and "ingestion" groups
 │   ├── src/               # The backend code. See "Backend layers" below.
 │   └── tests/             # Unit and integration tests
-├── frontend/              # Streamlit chat: Dockerfile, pyproject.toml, src/app.py
+├── frontend/              # React chat (Vite, TypeScript), its nginx config and Dockerfile
 ├── evaluation/            # Tier 1 and Tier 2 evaluation, question sets, W&B tracking
 ├── infra/                 # Pulumi program for Google Cloud, the HAPI image, the Cloud Run environment
 ├── synthea/               # Generates the synthetic patients: Dockerfile.generator, generate.sh
@@ -235,13 +240,13 @@ ac215_mappers/
 ├── compose.yaml           # Every container, the seed jobs, and the DVC tool
 ├── compose.observability.yaml  # The local trace viewer (Grafana)
 ├── compose.bge.yaml       # Run app and ingestion on bge-base, in its own database
-├── pyproject.toml         # uv workspace (backend, frontend, evaluation) and pytest settings
+├── pyproject.toml         # uv workspace (backend, evaluation) and pytest settings
 └── uv.lock                # Exact versions of all dependencies
 
 ```
 
-Dependencies per container: `app` and `ingestion` use `backend/pyproject.toml`,
-and `frontend` uses `frontend/pyproject.toml` (both locked in `uv.lock`).
+Dependencies per container: `app` and `ingestion` use `backend/pyproject.toml` (locked in `uv.lock`),
+and `frontend` uses `frontend/package.json` (locked in `frontend/package-lock.json`).
 `synthea-generator` runs a Java program, so it has no Python dependencies.
 `dvc` pins DVC 3.67.1 in its Dockerfile.
 
@@ -347,7 +352,7 @@ The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.ya
 * The login has no password. Anyone who can reach `app` can log in as admin and open any patient, and
   `GET /api/v1/auth/patients` lists every patient. That is acceptable only because every record is synthetic.
   In the cloud, only callers with `roles/run.invoker` (or project Owners) reach `app`.
-* A session can't be ended early. Logging out forgets the token in the frontend,
+* A session can't be ended early. Logging out forgets the token in the browser,
   but the token stays valid until it expires, 8 hours after login.
 * Two datasets with the same FHIR IDs overwrite each other in `chunks`.
 * Answers that list a whole record, such as all active conditions or medicines, often stop short: about

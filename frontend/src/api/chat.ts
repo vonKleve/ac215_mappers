@@ -1,7 +1,7 @@
 import { apiClient } from "./client";
 import type { AskRequest, AskResponse } from "./types";
 
-/** Timeout for /me/ask: 120 seconds, matching the Streamlit frontend. */
+/** Timeout for /me/ask: 120 seconds, because an answer can take several model calls. */
 export async function ask(
   request: AskRequest,
   signal?: AbortSignal

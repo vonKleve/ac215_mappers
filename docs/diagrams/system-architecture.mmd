@@ -5,7 +5,7 @@ flowchart LR
 
   subgraph RUN["Runtime · docker compose up -d"]
     direction LR
-    FE["frontend<br/>Streamlit · :8501"]
+    FE["frontend<br/>React, served by nginx · :8501<br/>forwards /api/ to app"]
     APP["app<br/>FastAPI · :8000<br/>pydantic-ai agent<br/>MiniLM query embeddings"]
   end
 
@@ -27,7 +27,7 @@ flowchart LR
   GCS[("GCS<br/>DVC remote")]
 
   USER --> FE
-  FE -->|"REST"| APP
+  FE -->|"REST, /api/"| APP
   APP -->|"chat + tool calls<br/>(API key from ../secrets)"| GEMINI
   APP -->|"FHIR search"| HAPI
   APP -->|"vector search"| PG
