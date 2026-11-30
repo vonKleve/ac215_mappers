@@ -34,7 +34,10 @@ export function LoginPage() {
     let cancelled = false;
     listPatients()
       .then((data) => {
-        if (!cancelled) setPatients(data);
+        if (cancelled) return;
+        setPatients(data);
+        // Pick the first patient, as the Streamlit dropdown did, so Log in works right away
+        setSelectedPatient((current) => current ?? data[0] ?? null);
       })
       .catch((err) => {
         if (!cancelled) setError(apiErrorMessage(err));
@@ -46,12 +49,11 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
 
-    const id = role === "admin" && selectedPatient
-      ? selectedPatient.patient_id
-      : patientId.trim();
+    // An admin logs in as the patient picked in the list, never as the typed ID
+    const id = role === "admin" ? selectedPatient?.patient_id ?? "" : patientId.trim();
 
     if (!id) {
-      setError("Enter your patient ID.");
+      setError(role === "admin" ? "Pick a patient." : "Enter your patient ID.");
       return;
     }
 
