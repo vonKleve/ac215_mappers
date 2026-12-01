@@ -41,7 +41,7 @@ cd infra && pulumi install && pulumi stack select dev
 
 ## 3. Deploy
 
-Run this and every later command from `infra/`. `pulumi up` builds the `app`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run changes. Set the [login passwords](#passwords) first, or Pulumi generates them. [If something fails](#if-something-fails) lists common errors.
+Run this and every later command from `infra/`. `pulumi up` builds the `app`, `frontend`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run changes. Set the [login passwords](#passwords) first, or Pulumi generates them. [If something fails](#if-something-fails) lists common errors.
 
 ```bash
 pulumi preview   # builds nothing; a changed image shows as [unknown]
@@ -90,9 +90,27 @@ curl -s -i -H "X-MAP-Session: $SESSION" -H 'Content-Type: application/json' \
 
 A working stack answers with HTTP 200 and an answer that cites a record. Example screenshots: [the proxy](../milestone-3/images/curl-cloud-setup-proxy.png), [login and question](../milestone-3/images/curl-cloud-via-local-proxy.png).
 
-## 7. Optional: run the frontend against the cloud
+<a id="7-optional-run-the-frontend-against-the-cloud"></a>
+## 7. Open the frontend
 
-The frontend isn't deployed to the cloud. To use it with the deployed `app`, run its dev server on your machine, pointed at the proxy from step 6. It needs Node.js 22. In another terminal, from the repo root, run the commands below. Then open http://localhost:5173 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`, and the value of the secret `demo-patient-password`, or as the admin with the value of `admin-password`.
+The `frontend` service is public, so you need no proxy. Get its URL and open it in a browser:
+
+```bash
+pulumi stack output frontend_url
+```
+
+Log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`, and the value of the secret `demo-patient-password`, or as the admin with the value of `admin-password`. The two passwords are in Secret Manager:
+
+```bash
+gcloud secrets versions access latest --secret=admin-password
+gcloud secrets versions access latest --secret=demo-patient-password
+```
+
+`frontend` is public, but `app` is not. The frontend's nginx forwards only the API routes the UI uses, and adds its own Google identity token to each call, so nobody can reach the rest of `app` through it. Creating a patient on the login page works only while the `signup` feature flag is on ([feature-flags.md](feature-flags.md)).
+
+### Frontend development against the cloud
+
+To work on the frontend, run its dev server on your machine, pointed at the proxy from step 6. It needs Node.js 22. In another terminal, from the repo root, run:
 
 ```bash
 cd frontend
@@ -100,14 +118,7 @@ npm ci                                       # once
 API_UPSTREAM=http://localhost:8090 npm run dev
 ```
 
-The two passwords are in Secret Manager:
-
-```bash
-gcloud secrets versions access latest --secret=admin-password
-gcloud secrets versions access latest --secret=demo-patient-password
-```
-
-The browser calls only the dev server, which forwards `/api/` to the proxy, and the proxy adds your identity token.
+Then open http://localhost:5173. The browser calls only the dev server, which forwards `/api/` to the proxy, and the proxy adds your identity token.
 
 ## Passwords
 
@@ -165,7 +176,7 @@ After a code or settings change, run `pulumi up` from `infra/` again. It deploys
 
 ## Pause and resume
 
-Pausing stops the HAPI VM and Cloud SQL, so only storage bills: their disks, the buckets and the images. `app` stays deployed, and answers with a 503 until you resume. Resuming starts Cloud SQL first, then the VM. HAPI answers a few minutes later. Docker must run, because every `pulumi up` also checks the images.
+Pausing stops the HAPI VM and Cloud SQL, so only storage bills: their disks, the buckets and the images. `app` stays deployed, and answers with a 503 until you resume. `frontend` stays deployed but is no longer public, so visitors get Google's 403 page; resuming makes it public again at the same URL. Resuming starts Cloud SQL first, then the VM. HAPI answers a few minutes later. Docker must run, because every `pulumi up` also checks the images.
 
 ```bash
 pulumi config set paused true && pulumi up    # pause

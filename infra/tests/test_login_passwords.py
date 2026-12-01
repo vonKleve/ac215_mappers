@@ -5,8 +5,8 @@ PASSWORDS = ("admin-password", "demo-patient-password")
 
 def readers(resources: dict[str, dict], secret: str) -> list[str]:
     """The grants on this secret, by name (the member is computed, so the mocks omit it)."""
-    return [name for name, inputs in resources.items()
-            if inputs.get("secretId") == f"{secret}-id" and "role" in inputs]
+    return sorted(name for name, inputs in resources.items()   # sorted: resources register in varying order
+                  if inputs.get("secretId") == f"{secret}-id" and "role" in inputs)
 
 
 def test_both_passwords_are_secrets(deploy) -> None:

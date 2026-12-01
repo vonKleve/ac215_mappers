@@ -23,7 +23,7 @@ correctly, and it is what the cloud runs. Each row links its evidence:
 | Access for the teaching staff: `app` accepts only callers with `roles/run.invoker`, which we grant with the stack setting `appInvokers` | [Cloud runbook, step 4](docs/runbooks/cloud.md#4-give-access) |
 | Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model); screenshot: [the two Gemini calls of one question](docs/milestone-3/images/cloud-trace-me-ask.png) |
 | Pause, resume, tear down and redeploy the stack with the settings `paused` and `protect` | [Cloud runbook](docs/runbooks/cloud.md#pause-and-resume) |
-| Frontend against the cloud: the chat runs locally and calls the cloud `app` through `gcloud run services proxy` | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud) |
+| Frontend in the cloud: the public `frontend` service serves the chat and calls the private `app` with its own identity | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-open-the-frontend) |
 | Curl calls to the cloud `app` through the local proxy: log in as a demo patient, then ask a question; `app` answers with a cited record | Screenshots: [the proxy](docs/milestone-3/images/curl-cloud-setup-proxy.png), [login and question](docs/milestone-3/images/curl-cloud-via-local-proxy.png); [Cloud runbook, step 6](docs/runbooks/cloud.md#6-check-that-it-works) |
 | Login and sessions: login with a patient ID and password, or the admin password, returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
 | Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
@@ -90,7 +90,7 @@ cd ac215_mappers
 | Where | Runbook | What it covers |
 |---|---|---|
 | A laptop, with Docker Compose | [docs/runbooks/local.md](docs/runbooks/local.md) | Start the stack, load the 5 demo patients, open the chat, start the trace viewer |
-| Google Cloud | [docs/runbooks/cloud.md](docs/runbooks/cloud.md) | Deploy with one `pulumi up`, give access, load the data, check `app` with curl, run the frontend against the cloud, redeploy, pause, tear down |
+| Google Cloud | [docs/runbooks/cloud.md](docs/runbooks/cloud.md) | Deploy with one `pulumi up`, give access, load the data, check `app` with curl, open the frontend, redeploy, pause, tear down |
 
 Locally, `app` calls the Gemini API with a key in `../secrets/secrets.env`.
 In the cloud, it calls Vertex AI as its service account, so it needs no key.
@@ -123,7 +123,7 @@ IDs in `compose.yaml`, or [load all 20](#load-other-data).
   After login, **Chat** answers questions and **Records** lists the patient's records by type, newest first.
   A citation in an answer, such as `[Observation/123]`, opens that record type in **Records**.
   Reloading the page logs you out, because the session token is kept in memory only.
-  To use the chat with the cloud `app`, follow [step 7 of the cloud runbook](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud).
+  The cloud has its own `frontend` service: see [step 7 of the cloud runbook](docs/runbooks/cloud.md#7-open-the-frontend).
 * **API docs (Swagger):** http://localhost:8000/docs
 * **HAPI, the raw records:** http://localhost:8080/fhir/swagger-ui/
 
@@ -203,8 +203,8 @@ Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
 * **Agent:** `pydantic-ai`, with two tools. `search_patient_records` searches the record index,
   and `query_patient_fhir` queries HAPI. Both are limited to the patient of the session.
 * **Frontend:** React 19 and TypeScript, built with Vite and served by nginx. nginx also forwards
-  `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. We don't deploy
-  it to the cloud yet: there, the forwarding would also have to add a Google identity token.
+  `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. In the cloud it
+  runs as the public Cloud Run service `frontend`, and nginx adds a Google identity token to each call, because `app` is private.
 * **Patient records:** HAPI FHIR server (HL7 FHIR R4).
 * **Search index:** PostgreSQL 18 with `pgvector`.
 * **Embedding model:** through fastembed, inside the container: `BAAI/bge-base-en-v1.5` (the better one in our evaluation) in the cloud; locally `all-MiniLM-L6-v2` by default, or bge-base with `compose.bge.yaml`. The `app` and `ingestion` images include both.

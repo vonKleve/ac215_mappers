@@ -11,7 +11,8 @@ zone = config.get("zone") or f"{region}-b"
 hapi_machine_type = config.get("hapiMachineType") or "e2-medium"
 # Who may call app, e.g. ["user:someone@example.edu"]. Project Owners can call it anyway
 app_invokers: list[str] = config.get_object("appInvokers") or []
-# true stops the HAPI VM and Cloud SQL, so only storage bills. app stays and answers with errors
+# true stops the HAPI VM and Cloud SQL, so only storage bills. app stays and answers with errors;
+# frontend stays but is no longer public (cloud_run.py)
 paused = config.get_bool("paused") or False
 # Deletion protection: Cloud SQL can't be deleted, and destroy keeps the buckets' files. On unless
 # set to false, which only a teardown does
