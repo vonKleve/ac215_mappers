@@ -18,10 +18,15 @@
 #   DATABASE_URL=... uv run --env-file ../secrets/secrets.env python -m map_evaluation.judge \
 #       tier2-dev.json --out tier2-dev-judged.json [--questions <the run's question file>]
 #
+# A plain --judge-model calls the Gemini API with GEMINI_API_KEY. "google-cloud:<model>" (as in the
+# backend's LANGUAGE_MODEL) calls Gemini on Vertex AI instead, as the signed-in Google account: your
+# `gcloud auth application-default login` on a laptop, the service account in the pipeline. No key.
+#
 # --out is saved after every answer. If the judge stops (e.g. Gemini's limits), run the same command
 # with --resume: it continues --out and skips the answers already scored.
 import argparse
 import contextlib
+import functools
 import json
 import os
 import re
@@ -31,7 +36,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import google.auth
 import psycopg
+from google.auth.transport.requests import Request
 
 from map_evaluation.citations import BRACKETS, REFERENCE
 from map_evaluation.tier2 import COLUMNS, fhir_dir_for, load_questions, log_to_wandb, summarize
@@ -40,6 +47,10 @@ DEFAULT_MODEL = "gemini-3.8-flash"
 # The dataset whose chunks are the evidence, when neither --dataset nor the run names one
 DEFAULT_DATASET = os.environ.get("RAG_DATASET_ID", "synthea-boston-v2-demo")
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+# Gemini on Vertex AI, at location global (where the app's model runs too)
+VERTEX = "google-cloud:"
+VERTEX_API = ("https://aiplatform.googleapis.com/v1/projects/{project}/locations/global"
+              "/publishers/google/models/{model}:generateContent")
 RELEVANCE_SCORE = {"yes": 1.0, "partly": 0.5, "no": 0.0}
 # FHIR fields not shown to the judge: bookkeeping, the HTML summary, and base64 note text
 # (the chunk already holds the decoded note)
@@ -174,6 +185,30 @@ def without_citations(text: str) -> str:
     return re.sub(r"[ \t]+([.,;:)])", r"\1", re.sub(r"[ \t]{2,}", " ", text)).strip()
 
 
+# The signed-in Google account and its project, read once (gcloud's login, or the pipeline's
+# service account)
+@functools.cache
+def _google_login() -> tuple[google.auth.credentials.Credentials, str]:
+    credentials, project = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    if not project:
+        raise SystemExit("no Google Cloud project: run `gcloud config set project <project>` "
+                         "or set GOOGLE_CLOUD_PROJECT")
+    return credentials, project
+
+
+# Where one Gemini call goes and how it signs in: Vertex AI with an access token for
+# "google-cloud:<model>", else the Gemini API with the key
+def _endpoint(model: str) -> tuple[str, dict[str, str]]:
+    if not model.startswith(VERTEX):
+        return API.format(model=model), {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}
+    credentials, project = _google_login()
+    url = VERTEX_API.format(project=project, model=model.removeprefix(VERTEX))
+    headers: dict[str, str] = {}
+    # Adds the access token (refreshed when it expires) and, for a person's login, the quota project
+    credentials.before_request(Request(), "POST", url, headers)
+    return url, headers
+
+
 # One Gemini call that must return JSON in `schema`; retried when Gemini is busy, rate-limits us,
 # or the connection drops
 def _generate(model: str, instructions: str, prompt: str, schema: dict) -> dict:
@@ -181,9 +216,11 @@ def _generate(model: str, instructions: str, prompt: str, schema: dict) -> dict:
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json",
                                  "responseSchema": schema}}
-    headers = {"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]}
-    request = urllib.request.Request(API.format(model=model), json.dumps(body).encode(), headers)
     for attempt in range(4):
+        # Built on every try, so a retry after a long wait gets a fresh access token
+        url, headers = _endpoint(model)
+        request = urllib.request.Request(url, json.dumps(body).encode(),
+                                         {"Content-Type": "application/json"} | headers)
         try:
             with urllib.request.urlopen(request, timeout=180) as response:
                 reply = json.load(response)
@@ -233,7 +270,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("results", type=Path, help="a tier2 --out file")
     parser.add_argument("--questions", type=Path, default=Path(__file__).resolve().parents[2] / "datasets/ev-1.jsonl",
                         help="the question file the run asked (default: EV-1); a row's `response` is its answer key")
-    parser.add_argument("--judge-model", default=DEFAULT_MODEL)
+    parser.add_argument("--judge-model", default=DEFAULT_MODEL,
+                        help="a Gemini model; prefix it with google-cloud: to call it on Vertex AI")
     parser.add_argument("--dataset", help="the dataset whose chunks are the evidence (default: the one the "
                                           "run recorded, else $RAG_DATASET_ID, else synthea-boston-v2-demo)")
     parser.add_argument("--fhir-dir", type=Path, help="raw FHIR bundles, for the cited records "

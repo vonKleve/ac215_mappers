@@ -1,6 +1,8 @@
 # The judge's verdicts turned into scores, on verdicts written by hand (no Gemini calls).
+import io
 import json
 import urllib.error
+import urllib.request
 
 import pytest
 
@@ -120,6 +122,44 @@ def test_summary_includes_correctness():
     row = summarize([result])["all"]
     assert row["correct"] == 0.0 and row["key_facts"] == 0.5
     assert row["groundedness"] is None    # not judged on groundedness
+
+
+# Stands in for urlopen: keeps the request and answers with Gemini's reply shape
+def fake_gemini(monkeypatch) -> list[urllib.request.Request]:
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(request)
+        reply = {"candidates": [{"content": {"parts": [{"text": json.dumps({"ok": True})}]}}]}
+        return io.BytesIO(json.dumps(reply).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return sent
+
+
+# Stands in for a Google login: adds a token the way google-auth credentials do
+class FakeCredentials:
+    def before_request(self, request, method, url, headers):
+        headers["authorization"] = "Bearer token-1"
+
+
+def test_a_plain_model_calls_the_gemini_api_with_the_key(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "key-1")
+    sent = fake_gemini(monkeypatch)
+    assert judge._generate("gemini-3.8-flash", "instructions", "prompt", {}) == {"ok": True}
+    assert sent[0].full_url.startswith("https://generativelanguage.googleapis.com/")
+    assert sent[0].get_header("X-goog-api-key") == "key-1"
+
+
+def test_a_google_cloud_model_calls_vertex_ai_with_a_token_and_no_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(judge, "_google_login", lambda: (FakeCredentials(), "proj-1"))
+    sent = fake_gemini(monkeypatch)
+    assert judge._generate("google-cloud:gemini-3.8-flash", "instructions", "prompt", {}) == {"ok": True}
+    assert sent[0].full_url == ("https://aiplatform.googleapis.com/v1/projects/proj-1/locations/global"
+                                "/publishers/google/models/gemini-3.8-flash:generateContent")
+    assert sent[0].get_header("Authorization") == "Bearer token-1"
+    assert sent[0].get_header("X-goog-api-key") is None
 
 
 def test_the_judge_saves_as_it_goes_and_resumes_where_it_stopped(tmp_path, monkeypatch):

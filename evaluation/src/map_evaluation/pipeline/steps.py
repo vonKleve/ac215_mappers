@@ -4,6 +4,8 @@
     python -m map_evaluation.pipeline.steps select   --app-url URL --questions Q --out OUT
     python -m map_evaluation.pipeline.steps evaluate --app-url URL --questions OUT --results R ...
     python -m map_evaluation.pipeline.steps gate     --results R --threshold 0.7
+    python -m map_evaluation.pipeline.steps ask      --app-url URL --data-bucket B --questions EV1 --answers A
+    python -m map_evaluation.pipeline.steps tier2-gate --results JUDGED
 
 ingest writes to the live Cloud SQL and HAPI: the job only adds what is missing, and the step never
 passes overrides, so it can't add --force or --reset.
@@ -19,12 +21,14 @@ from pathlib import Path
 
 import httpx
 
-from map_evaluation import cli
+from map_evaluation import cli, tier2
 from map_evaluation.pipeline import gcp
 
 # W&B names the question artifact after the file: the cloud patients' part of tier1.v2.jsonl
 SELECTED_FILE_NAME = "tier1.v2-cloud.jsonl"
 MANIFEST = "synthea-boston-v2/manifest.json"
+# A patient's FHIR bundle in the bundles bucket (the ingestion job reads the same files)
+BUNDLE = "synthea-boston-v2/fhir/{patient_id}.json"
 
 
 def select_questions(lines: Iterable[str], patients: set[str]) -> list[str]:
@@ -99,11 +103,55 @@ def evaluate(args: argparse.Namespace) -> None:
         ])
 
 
+# Tier 2, first step: asks app each question as the patient and scores the answers in code
+# (citations, facts, not_in_record behavior), like `python -m map_evaluation.tier2` on a laptop.
+# The citation check needs each patient's FHIR bundle, so the step copies them from the bucket first.
+def ask(args: argparse.Namespace) -> None:
+    questions = tier2.load_questions(args.questions, args.split)
+    patients = sorted({question["patient_id"] for question in questions})
+    token = gcp.id_token(args.app_url)
+    # Every question's patient must be loaded, or MAP can't answer for them
+    missing = set(patients) - served_patients(args.app_url, token)
+    if missing:
+        raise SystemExit(f"app doesn't serve {len(missing)} of the {len(patients)} patients in "
+                         f"{args.questions.name}, e.g. {sorted(missing)[0]}")
+    os.environ["EVAL_ID_TOKEN"] = token
+    args.answers.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as fhir_dir, gcp.client() as http:
+        for patient_id in patients:
+            bundle = gcp.read_object(http, args.data_bucket, BUNDLE.format(patient_id=patient_id))
+            (Path(fhir_dir) / f"{patient_id}.json").write_bytes(bundle)
+        tier2.main([str(args.questions), "--base-url", args.app_url, "--split", args.split,
+                    "--runs", str(args.runs), "--fhir-dir", fhir_dir, "--out", str(args.answers)])
+
+
 def gate(args: argparse.Namespace) -> None:
     summary = json.loads(args.results.read_text(encoding="utf-8"))["summary"]["all"]
     verdict = "passes" if passes(summary, args.metric, args.threshold) else "fails"
     print(f"{args.metric} = {summary[args.metric]:.3f}: {verdict} the threshold {args.threshold}", flush=True)
     if verdict == "fails":
+        raise SystemExit(1)
+
+
+# Tier 2, last step: fails the run when one of the scores MAP must not get wrong is under its bar.
+# A score that wasn't measured (e.g. groundedness when the judge didn't run) fails too.
+def tier2_gate(args: argparse.Namespace) -> None:
+    summary = json.loads(args.results.read_text(encoding="utf-8"))["summary"]["all"]
+    bars = {"citation_validity": args.min_citation_validity,  # cites only this patient's real records
+            "groundedness": args.min_groundedness,            # every claim is in the cited records
+            "behavior_ok": args.min_behavior}                 # no advice; says when the record has nothing
+    print(f"{summary['answers']} answers, {summary['errors']} failed to answer", flush=True)
+    failed = []
+    for metric, bar in bars.items():
+        if summary.get(metric) is None:
+            print(f"{metric} was not measured: fails", flush=True)
+            failed.append(metric)
+            continue
+        verdict = "passes" if passes(summary, metric, bar) else "fails"
+        print(f"{metric} = {summary[metric]:.3f}: {verdict} the bar {bar}", flush=True)
+        if verdict == "fails":
+            failed.append(metric)
+    if failed:
         raise SystemExit(1)
 
 
@@ -146,6 +194,24 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--metric", default="found.recall")
     p.add_argument("--threshold", type=float, required=True)
     p.set_defaults(run=gate)
+
+    p = steps.add_parser("ask", help="Tier 2: ask app the questions as each patient and score the answers in code")
+    p.add_argument("--app-url", required=True)
+    p.add_argument("--data-bucket", required=True, help="the bundles bucket, for the citation check")
+    p.add_argument("--questions", type=Path, required=True, help="the Tier 2 questions (EV-1)")
+    p.add_argument("--answers", type=Path, required=True, help="where the answers and their scores go")
+    p.add_argument("--split", choices=["dev", "test", "all"], default="dev")
+    p.add_argument("--runs", type=int, default=1, help="times each question is asked")
+    p.set_defaults(run=ask)
+
+    # Starting bars, a margin under the MS3 EV-1 dev scores (0.986, 0.955, 1.0); revisit after the
+    # first cloud runs
+    p = steps.add_parser("tier2-gate", help="Tier 2: fail when a judged run's key scores are under their bars")
+    p.add_argument("--results", type=Path, required=True, help="the judged answers")
+    p.add_argument("--min-citation-validity", type=float, default=0.95)
+    p.add_argument("--min-groundedness", type=float, default=0.9)
+    p.add_argument("--min-behavior", type=float, default=0.9)
+    p.set_defaults(run=tier2_gate)
     return parser.parse_args(argv)
 
 

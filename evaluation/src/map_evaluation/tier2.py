@@ -22,7 +22,6 @@ import hashlib
 import json
 import os
 import statistics
-import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -34,6 +33,7 @@ import httpx
 from map_evaluation.citations import record_ids, score_citations
 from map_evaluation.client import SearchClient, admin_password_from_env
 from map_evaluation.facts import says_not_found, score_facts
+from map_evaluation.tracking import git_commit
 
 ROOT = Path(__file__).resolve().parents[3]
 FHIR_DIR = ROOT / "data/raw/synthea-boston-v2/fhir"   # EV-1's patients
@@ -229,10 +229,10 @@ def rescore(results: list[dict], questions: list[dict], fhir_dir: Path | None = 
 
 
 # What W&B records about the run, so it can be repeated: the code version and the exact question file
+# The code's commit (from git, or MAP_GIT_COMMIT in the evaluation image, which has no git) and the
+# question file's hash
 def _versions(questions_file: Path) -> dict:
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                            cwd=ROOT).stdout.strip()
-    return {"git_commit": commit or None,
+    return {"git_commit": git_commit(),
             "questions_sha256": hashlib.sha256(questions_file.read_bytes()).hexdigest()[:12]}
 
 

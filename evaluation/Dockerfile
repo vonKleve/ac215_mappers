@@ -1,5 +1,5 @@
-# The evaluation image: map_evaluation and the Tier 1 question set, for the steps of the Vertex AI
-# pipeline (python -m map_evaluation.pipeline.steps). Built from the repo root:
+# The evaluation image: map_evaluation and the Tier 1 and Tier 2 (EV-1) question sets, for the
+# steps of the Vertex AI pipeline (python -m map_evaluation.pipeline.steps). Built from the repo root:
 #   docker build -f evaluation/Dockerfile .
 # Pulumi builds and pushes it (infra/src/images.py). kfp is not in it: only `submit` needs kfp.
 
@@ -32,6 +32,7 @@ ENV PYTHONUNBUFFERED=1
 
 COPY --from=build /app/.venv /app/.venv
 COPY evaluation/datasets/tier1.v2.jsonl datasets/tier1.v2.jsonl
+COPY evaluation/datasets/ev-1.jsonl datasets/ev-1.jsonl
 
 # The commit the image was built from, for the W&B runs (map_evaluation.tracking.git_commit). Last,
 # because it changes with every commit
