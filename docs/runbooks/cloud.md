@@ -41,7 +41,7 @@ cd infra && pulumi install && pulumi stack select dev
 
 ## 3. Deploy
 
-Run this and every later command from `infra/`. `pulumi up` builds the `app`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run changes. [If something fails](#if-something-fails) lists common errors.
+Run this and every later command from `infra/`. `pulumi up` builds the `app`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run changes. Set the [login passwords](#passwords) first, or Pulumi generates them. [If something fails](#if-something-fails) lists common errors.
 
 ```bash
 pulumi preview   # builds nothing; a changed image shows as [unknown]
@@ -75,12 +75,13 @@ Start a local proxy that adds your identity token to each call, and keep it runn
 gcloud run services proxy app --region REGION --port 8090
 ```
 
-In a second terminal, log in as a demo patient and ask one question. The answer can take a few minutes. [api.md](api.md) has more calls, which work through the same proxy.
+In a second terminal, log in as a demo patient and ask one question. The demo patients' password is the secret `demo-patient-password`. The answer can take a few minutes. [api.md](api.md) has more calls, which work through the same proxy.
 
 ```bash
 API=http://localhost:8090
+DEMO_PASSWORD=$(gcloud secrets versions access latest --secret=demo-patient-password)
 SESSION=$(curl -s -H 'Content-Type: application/json' \
-  -d '{"role": "patient", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}' \
+  -d "{\"role\": \"patient\", \"patient_id\": \"bff9d9d5-ee3d-d852-9c67-36d8361a4a4a\", \"password\": \"$DEMO_PASSWORD\"}" \
   $API/api/v1/auth/login | jq -r .token)
 curl -s -i -H "X-MAP-Session: $SESSION" -H 'Content-Type: application/json' \
   -d '{"messages": [{"role": "user", "content": "What is my latest LDL cholesterol?"}]}' \
@@ -91,7 +92,7 @@ A working stack answers with HTTP 200 and an answer that cites a record. Example
 
 ## 7. Optional: run the frontend against the cloud
 
-The frontend isn't deployed to the cloud. To use it with the deployed `app`, run its dev server on your machine, pointed at the proxy from step 6. It needs Node.js 22. In another terminal, from the repo root, run the commands below. Then open http://localhost:5173 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`.
+The frontend isn't deployed to the cloud. To use it with the deployed `app`, run its dev server on your machine, pointed at the proxy from step 6. It needs Node.js 22. In another terminal, from the repo root, run the commands below. Then open http://localhost:5173 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`, and the value of the secret `demo-patient-password`, or as the admin with the value of `admin-password`.
 
 ```bash
 cd frontend
@@ -99,7 +100,38 @@ npm ci                                       # once
 API_UPSTREAM=http://localhost:8090 npm run dev
 ```
 
+The two passwords are in Secret Manager:
+
+```bash
+gcloud secrets versions access latest --secret=admin-password
+gcloud secrets versions access latest --secret=demo-patient-password
+```
+
 The browser calls only the dev server, which forwards `/api/` to the proxy, and the proxy adds your identity token.
+
+## Passwords
+
+The login uses two passwords, kept as the secrets `admin-password` (the admin) and `demo-patient-password` (every patient that did not choose its own password, such as the Synthea patients). Each must have 15 to 128 characters, or `app` fails at start-up. Set them before the first `pulumi up`:
+
+```bash
+pulumi config set --secret adminPassword '<value>'
+pulumi config set --secret demoPatientPassword '<value>'
+```
+
+When a setting is unset, Pulumi generates that password. Either way, this shows the current values:
+
+```bash
+gcloud secrets versions access latest --secret=admin-password
+gcloud secrets versions access latest --secret=demo-patient-password
+```
+
+A changed value reaches `app` only when its instances restart, because Cloud Run reads `latest` at instance start. A `pulumi up` that changes only a password deploys no new revision, so start one yourself:
+
+```bash
+gcloud run services update app --region REGION --update-labels=passwords-changed=$(date +%s)
+```
+
+The evaluation pipeline reads `admin-password` at each run.
 
 ## Run the evaluation pipeline
 
@@ -186,6 +218,8 @@ To remove everything, Pulumi's state included, delete the project instead: `gclo
 | `pulumi up` fails because an API is not enabled | Enabling an API takes a minute to propagate. Wait, then run `pulumi up` again. |
 | The image build fails with `no space left on device` | Free Docker's disk, or give its VM a larger disk. |
 | `curl` gets a 403 | Your account can't call `app`. Add it to `appInvokers` (step 4). |
+| Login answers 401 `login_failed` with the right patient ID | The password is wrong, or `app` still runs with an old value: Cloud Run reads the secrets when an instance starts ([Passwords](#passwords)). Check it with `gcloud secrets versions access latest --secret=demo-patient-password` (or `admin-password`). |
+| `pulumi up` fails because the new `app` revision doesn't start, and its log says `ADMIN_PASSWORD must be 15 to 128 characters.` (or the same for `DEMO_PATIENT_PASSWORD`) | Set a longer value with `pulumi config set --secret adminPassword '<value>'` (or `demoPatientPassword`), then run `pulumi up` again. |
 | `/api/v1/auth/patients` is empty, or a question finds no records | The data isn't loaded yet (step 5). |
 | Calls fail with 503 and `hapi_unavailable` or `postgres_unavailable` | The stack is paused, or still starting after a resume. Resume it, or wait a few minutes. |
 | `pulumi destroy` fails on the `map-vpc-*` network or `map-psa-range-*`, because a peering still uses it | Pulumi leaves Cloud SQL's peering in place (`deletion_policy="ABANDON"` in `infra/src/network.py`). Delete it, then run `pulumi destroy` again: `gcloud compute networks peerings delete servicenetworking-googleapis-com --network NETWORK`, where `NETWORK` is the `map-vpc-*` network. |

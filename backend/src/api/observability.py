@@ -10,6 +10,8 @@ import logging
 import time
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -47,6 +49,7 @@ SAFE_RESPONSES: dict[ErrorClass, tuple[int, str]] = {
     ErrorClass.UPLOAD_REJECTED: (422, "This file can't be loaded."),
     ErrorClass.FEATURE_PAUSED: (503, "This feature is paused. Try again later."),
     ErrorClass.DAILY_LIMIT: (429, "Today's question limit is reached. Try again tomorrow."),
+    ErrorClass.LOGIN_FAILED: (401, "Wrong patient ID or password."),
     ErrorClass.INTERNAL: (500, "Something went wrong."),
 }
 
@@ -67,7 +70,9 @@ class RequestFailure(Exception):
 def failure_response(error_class: ErrorClass, *, detail: str | None = None,
                      status_code: int | None = None) -> JSONResponse:
     default_status, default_detail = SAFE_RESPONSES[error_class]
-    return JSONResponse(status_code=status_code or default_status, content={
+    # HTTP requires a WWW-Authenticate header on a 401, as in api/dependencies.py
+    headers = {"WWW-Authenticate": "APIKey"} if (status_code or default_status) == 401 else None
+    return JSONResponse(status_code=status_code or default_status, headers=headers, content={
         "detail": detail or default_detail, "error_class": error_class.value, "trace_id": current_trace_id(),
     })
 
@@ -76,6 +81,12 @@ async def handle_request_failure(request: Request, failure: RequestFailure) -> J
     record_failure(failure.error_class, level="request", component=f"map.api{route_template(request.scope)}",
                    error=failure.__cause__)
     return failure_response(failure.error_class, detail=failure.detail, status_code=failure.status_code)
+
+
+async def handle_validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
+    """FastAPI's 422 body, without each error's `input`: it would send a rejected password back."""
+    errors = [{key: value for key, value in item.items() if key != "input"} for item in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": jsonable_encoder(errors)})
 
 
 def route_template(scope: Scope) -> str:
@@ -135,3 +146,4 @@ class RequestTelemetry:
 def install(app: FastAPI) -> None:
     app.add_middleware(RequestTelemetry)
     app.add_exception_handler(RequestFailure, handle_request_failure)
+    app.add_exception_handler(RequestValidationError, handle_validation_error)

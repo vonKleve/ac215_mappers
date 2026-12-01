@@ -25,7 +25,7 @@ correctly, and it is what the cloud runs. Each row links its evidence:
 | Pause, resume, tear down and redeploy the stack with the settings `paused` and `protect` | [Cloud runbook](docs/runbooks/cloud.md#pause-and-resume) |
 | Frontend against the cloud: the chat runs locally and calls the cloud `app` through `gcloud run services proxy` | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud) |
 | Curl calls to the cloud `app` through the local proxy: log in as a demo patient, then ask a question; `app` answers with a cited record | Screenshots: [the proxy](docs/milestone-3/images/curl-cloud-setup-proxy.png), [login and question](docs/milestone-3/images/curl-cloud-via-local-proxy.png); [Cloud runbook, step 6](docs/runbooks/cloud.md#6-check-that-it-works) |
-| Login and sessions: login with a patient ID returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
+| Login and sessions: login with a patient ID and password, or the admin password, returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
 | Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
 | Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-3/error-handling.md) |
 | Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md); screenshot: [one question in Cloud Trace](docs/milestone-3/images/cloud-trace-me-ask.png) |
@@ -113,9 +113,12 @@ IDs in `compose.yaml`, or [load all 20](#load-other-data).
 
 ### Using the app
 
-* **Chat:** http://localhost:8501. Log in as a patient by typing a patient ID from the table below,
-  or as an admin by picking any patient from the list. Neither needs a password.
-  **Create a patient** on the login page makes a new, empty patient and logs you in as it.
+* **Chat:** http://localhost:8501. Log in as a patient with a patient ID from the table below and
+  the demo patients' password, or as an admin with the admin password. Both passwords are in
+  `backend/.env.local-docker` (`DEMO_PATIENT_PASSWORD` and `ADMIN_PASSWORD`). An admin can then pick any
+  patient from the list in the sidebar.
+  **Create a patient** on the login page makes a new, empty patient with a password you choose
+  (15 to 128 characters) and logs you in as it. Save the patient ID: you need it and the password to log in again.
   The patients appear once they are loaded into HAPI; refresh the page if it shows an error.
   After login, **Chat** answers questions and **Records** lists the patient's records by type, newest first.
   A citation in an answer, such as `[Observation/123]`, opens that record type in **Records**.
@@ -139,7 +142,8 @@ To see that search on its own, without the LLM, use Swagger. The search accepts 
 needs an admin session:
 
 1. Choose `POST /api/v1/auth/login`, click **Try it out**, and send
-   `{"role": "admin", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}`. Copy the `token`.
+   `{"role": "admin", "password": "<ADMIN_PASSWORD>", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}`.
+   Copy the `token`.
 2. Click **Authorize** at the top of the page and paste the token.
 3. Choose `POST /api/v1/rag/query`, click **Try it out**, and send:
 
@@ -160,8 +164,9 @@ The patient comes from the token, so the patient endpoints take no patient ID.
 
 | Endpoint | Session | What it does |
 |---|---|---|
-| `GET /api/v1/auth/patients` | none | Every patient in HAPI, for the admin's list |
-| `POST /api/v1/auth/login` | none | `{"role", "patient_id"}` returns a session token, valid for 8 hours |
+| `GET /api/v1/auth/patients` | admin | Every patient in HAPI, for the admin's patient list |
+| `POST /api/v1/auth/login` | none | `{"role", "password", "patient_id"}` returns a session token, valid for 8 hours. `patient_id` is required for a patient and optional for the admin |
+| `POST /api/v1/auth/switch` | admin | `{"patient_id"}` returns a session for that patient, with the same expiry |
 | `GET /api/v1/me/records` | patient or admin | The record types one can browse |
 | `GET /api/v1/me/records/{type}?offset=0` | patient or admin | 50 records of one type, newest first |
 | `POST /api/v1/me/ask` | patient or admin | Ask the assistant; the body is `{"messages": [...]}`, the whole chat |
@@ -178,7 +183,7 @@ On the local stack, log in, then browse and ask (needs `jq`):
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8000/api/v1/auth/login -H 'content-type: application/json' \
-  -d '{"role": "patient", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}' | jq -r .token)
+  -d '{"role": "patient", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a", "password": "<DEMO_PATIENT_PASSWORD>"}' | jq -r .token)
 curl -s -H "X-MAP-Session: $TOKEN" localhost:8000/api/v1/me/records/Condition
 curl -s -X POST localhost:8000/api/v1/me/ask -H "X-MAP-Session: $TOKEN" -H 'content-type: application/json' \
   -d '{"messages": [{"role": "user", "content": "What was my last LDL result?"}]}'
@@ -335,11 +340,13 @@ Each teammate has their own key for the same service account.
 
 The other settings are in `backend/.env.local-docker`.
 None of them has a default in the code, so the app and the ingestion job stop at start-up and name any variable that is missing.
-One of them, `SESSION_SECRET`, is the key that signs session tokens; the value in that file is for local use only.
+Two of them are secrets: `SESSION_SECRET` signs session tokens, and `ADMIN_PASSWORD` and `DEMO_PATIENT_PASSWORD` are the login passwords (see [Limits](#limits)). The values in that file are for local use only.
 
 In the cloud, Pulumi generates the secrets `database-url`, `session-secret` and `hapi-db-password`
-and stores them in Secret Manager, with the W&B key `wandb-api-key` for the evaluation pipeline. Cloud Run passes `database-url` to `app` and `ingestion`,
-and `session-secret` to `app`. The HAPI VM reads `hapi-db-password` at boot.
+and stores them in Secret Manager, with the W&B key `wandb-api-key` for the evaluation pipeline. The secrets
+`admin-password` and `demo-patient-password` come from the stack settings `adminPassword` and `demoPatientPassword`,
+or are generated when a setting is unset ([Cloud runbook, Passwords](docs/runbooks/cloud.md#passwords)). Cloud Run passes `database-url` to `app` and `ingestion`,
+and `session-secret`, `admin-password` and `demo-patient-password` to `app`. The HAPI VM reads `hapi-db-password` at boot.
 `app` calls Vertex AI as its service account `map-app`, so the cloud has no Gemini API key.
 The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.yaml`.
 
@@ -349,8 +356,10 @@ The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.ya
 
 * The search uses text only. It does not read images (DICOM) or genomic data.
 * The search answer copies sentences from the evidence. It is not a diagnosis or treatment advice.
-* The login has no password. Anyone who can reach `app` can log in as admin and open any patient, and
-  `GET /api/v1/auth/patients` lists every patient. That is acceptable only because every record is synthetic.
+* Every login needs a password. The admin has one password (`ADMIN_PASSWORD`) and can open any
+  patient. A patient created by sign-up has its own, stored as an Argon2id hash. Every other patient, such as the
+  Synthea patients, shares `DEMO_PATIENT_PASSWORD`, so anyone who knows it can open all of them. That is acceptable
+  only because every record is synthetic. There is no lockout or rate limit on failed logins, and no password reset.
   In the cloud, only callers with `roles/run.invoker` (or project Owners) reach `app`.
 * A session can't be ended early. Logging out forgets the token in the browser,
   but the token stays valid until it expires, 8 hours after login.

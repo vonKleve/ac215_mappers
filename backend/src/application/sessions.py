@@ -30,13 +30,14 @@ class InvalidSessionError(Exception):
     """The token is malformed, forged, expired, or lacks a claim."""
 
 
-def issue(role: str, patient_id: str) -> tuple[str, Session]:
-    """A new token for this patient, valid for SESSION_HOURS, and the session it encodes."""
+def issue(role: str, patient_id: str, expires_at: datetime | None = None) -> tuple[str, Session]:
+    """A new token for this patient, valid for SESSION_HOURS, and the session it encodes.
+    `expires_at` keeps an existing session's expiry (an admin switching patient), so it never extends."""
     if role not in ROLES:
         raise ValueError(f"Unknown role {role!r}.")
     # JWT times are whole seconds, so drop the microseconds: the Session then matches what read() returns
     issued_at = datetime.now(UTC).replace(microsecond=0)
-    expires_at = issued_at + timedelta(hours=SESSION_HOURS)
+    expires_at = expires_at or issued_at + timedelta(hours=SESSION_HOURS)
     claims = {"sub": patient_id, "role": role, "iat": issued_at, "exp": expires_at}
     token = jwt.encode(claims, _key(), algorithm=_ALGORITHM)
     return token, Session(role=role, patient_id=patient_id, expires_at=expires_at)

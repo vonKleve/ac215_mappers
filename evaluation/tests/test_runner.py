@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from map_evaluation.cli import main
-from map_evaluation.client import SearchClient, SearchedChunk, SearchMetadata, SearchResponse
+from map_evaluation.client import SearchClient, admin_password_from_env, SearchedChunk, SearchMetadata, SearchResponse
 from map_evaluation.models import EvalQuestion, RetrievalGold
 from map_evaluation.runner import evaluate, evaluate_question, load_questions, ranked_chunks, run_config, summarize
 
@@ -141,7 +141,7 @@ def backend_transport(status_code: int = 200) -> tuple[httpx.MockTransport, list
 def test_client_posts_the_search_request_and_parses_the_response() -> None:
     transport, requests = backend_transport()
 
-    result = SearchClient("http://backend", transport=transport).search("LDL?", "patient-a", 8)
+    result = SearchClient("http://backend", admin_password="pw", transport=transport).search("LDL?", "patient-a", 8)
 
     assert requests == [{"prompt": "LDL?", "patient_id": "patient-a", "top_k": 8}]
     assert result.evidence[0].chunk_id == "series:ldl"
@@ -156,8 +156,8 @@ def test_client_sends_the_id_token_only_when_given_one() -> None:
         return httpx.Response(200, json=response([]).model_dump())
 
     transport = httpx.MockTransport(handle)
-    SearchClient("http://backend", id_token="token", transport=transport).search("LDL?", "patient-a", 8)
-    SearchClient("http://backend", transport=transport).search("LDL?", "patient-a", 8)
+    SearchClient("http://backend", admin_password="pw", id_token="token", transport=transport).search("LDL?", "patient-a", 8)
+    SearchClient("http://backend", admin_password="pw", transport=transport).search("LDL?", "patient-a", 8)
 
     assert seen == ["Bearer token", None]
 
@@ -171,12 +171,12 @@ def test_client_logs_in_as_admin_and_sends_the_session_on_each_search() -> None:
             return httpx.Response(200, json={"token": "session-token"})
         return httpx.Response(200, json=response([]).model_dump())
 
-    client = SearchClient("http://backend", transport=httpx.MockTransport(handle))
+    client = SearchClient("http://backend", admin_password="admin-pw", transport=httpx.MockTransport(handle))
     client.login("patient-a")
     client.search("LDL?", "patient-b", 8)
 
     assert calls == [
-        ("/api/v1/auth/login", {"role": "admin", "patient_id": "patient-a"}, None),
+        ("/api/v1/auth/login", {"role": "admin", "patient_id": "patient-a", "password": "admin-pw"}, None),
         ("/api/v1/rag/search", {"prompt": "LDL?", "patient_id": "patient-b", "top_k": 8}, "session-token"),
     ]
 
@@ -186,14 +186,14 @@ def test_client_raises_when_the_login_fails() -> None:
         return httpx.Response(404, json={"detail": "No such patient."})
 
     with pytest.raises(httpx.HTTPStatusError):
-        SearchClient("http://backend", transport=httpx.MockTransport(handle)).login("nobody")
+        SearchClient("http://backend", admin_password="pw", transport=httpx.MockTransport(handle)).login("nobody")
 
 
 def test_client_raises_when_the_backend_fails() -> None:
     transport, _ = backend_transport(status_code=503)
 
     with pytest.raises(httpx.HTTPStatusError):
-        SearchClient("http://backend", transport=transport).search("LDL?", "patient-a", 8)
+        SearchClient("http://backend", admin_password="pw", transport=transport).search("LDL?", "patient-a", 8)
 
 
 def test_cli_rejects_a_split_with_no_questions(tmp_path: Path) -> None:
@@ -202,3 +202,10 @@ def test_cli_rejects_a_split_with_no_questions(tmp_path: Path) -> None:
 
     with pytest.raises(SystemExit):
         main([str(path), "--split", "test"])
+
+
+def test_cli_stops_with_a_clear_message_when_the_admin_password_is_not_set(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MAP_ADMIN_PASSWORD", raising=False)
+
+    with pytest.raises(SystemExit, match="MAP_ADMIN_PASSWORD"):
+        admin_password_from_env()

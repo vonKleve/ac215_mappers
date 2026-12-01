@@ -82,11 +82,12 @@ file after a data or chunker change, run the builder with `DATABASE_URL` set, an
 ## Run
 
 With the backend and HAPI up. `/api/v1/rag/search` serves admins only, so the CLI first logs in as an admin
-(`POST /api/v1/auth/login`, no password) with the first question's patient. Dev questions by default;
-`--split test` is for the end.
+(`POST /api/v1/auth/login`) with the first question's patient. The admin password is the backend's
+`ADMIN_PASSWORD`; pass it as `MAP_ADMIN_PASSWORD` (locally, the value in `backend/.env.local-docker`). Dev
+questions by default; `--split test` is for the end.
 
 ```bash
-uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --out results.json
+MAP_ADMIN_PASSWORD=<value> uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --out results.json
 ```
 
 On the demo stack this gives Recall@8 0.57 and no out-of-scope chunks.
@@ -95,7 +96,7 @@ For the backend on Cloud Run, pass its URL and an identity token (your account n
 to invoke the service):
 
 ```bash
-EVAL_ID_TOKEN=$(gcloud auth print-identity-token) uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --base-url <service URL>
+EVAL_ID_TOKEN=$(gcloud auth print-identity-token) MAP_ADMIN_PASSWORD=<value> uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --base-url <service URL>
 ```
 
 The questions are sent to the search as written. In the app, the agent writes its own search text,
@@ -158,6 +159,9 @@ uv run --project evaluation python -m map_evaluation.labels agree \
 - `--split test` is for the final run only. `--rescore tier2.json` scores saved answers again
   after a check changes, without asking MAP.
 - For Cloud Run, add `--base-url <service URL>` and `EVAL_ID_TOKEN=$(gcloud auth print-identity-token)`.
+- Tier 2 logs in as each question's patient with `MAP_PATIENT_PASSWORD` (the backend's `DEMO_PATIENT_PASSWORD`),
+  and its retrieval check logs in as admin with `MAP_ADMIN_PASSWORD`. Both are in `backend/.env.local-docker` locally;
+  in the cloud they are the Secret Manager secrets `demo-patient-password` and `admin-password`.
 - The judge reads the cited records' chunks from Postgres and their FHIR fields from
   `data/raw/synthea-boston-v2/fhir`.
 

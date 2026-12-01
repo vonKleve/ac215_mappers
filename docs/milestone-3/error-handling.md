@@ -33,7 +33,8 @@ We have implemented the following error classes:
 | `hapi_rejected` | HAPI rejects the request: 4xx | 502 | The record server rejected the request. |
 | `feature_paused` | an operator switched the feature off (feature flags) | 503 | This feature is paused. Try again later. Chat: "Chat is paused. Try again later." Sign-up: "Sign-up is closed right now. Try again later." |
 | `daily_limit` | today's question limit is reached | 429 | Today's question limit is reached. Try again tomorrow. |
-| `patient_not_found` | no patient with this ID at login | 404 | No such patient. |
+| `patient_not_found` | no patient with this ID, at admin login or admin switch | 404 | No such patient. |
+| `login_failed` | a wrong password, or a patient ID that doesn't exist (the two look alike) | 401 | Wrong patient ID or password. (the admin gets "Wrong password.") |
 | `internal` | anything else | 500 | Something went wrong. |
 
 
@@ -64,7 +65,7 @@ In the Cloud, logs are stored and accessible in Cloud Logging, traces in Cloud T
 
 Login, the patient list and the `/rag` routes keep their own wording, with the same class. The
 severity is ERROR for request failures. It is WARNING for tool failures and `patient_not_found`,
-because a wrong ID is the user's mistake. Only `internal` failures log a stack trace.
+because a wrong ID is the user's mistake. `login_failed` is a deliberate refusal and logs at WARNING too; no log line, span or response carries a password. Only `internal` failures log a stack trace.
 
 ## Error example
 

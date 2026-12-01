@@ -35,10 +35,10 @@ def build_pipeline(image: str):
                                  args=["ingest", "--project", project, "--region", region, "--job", job])
 
     @dsl.container_component
-    def select_questions(app_url: str, questions: dsl.Output[dsl.Dataset]):
+    def select_questions(project: str, app_url: str, questions: dsl.Output[dsl.Dataset]):
         return dsl.ContainerSpec(image=image, command=STEPS,
-                                 args=["select", "--app-url", app_url, "--questions", QUESTIONS_IN_IMAGE,
-                                       "--out", questions.path])
+                                 args=["select", "--project", project, "--app-url", app_url,
+                                       "--questions", QUESTIONS_IN_IMAGE, "--out", questions.path])
 
     @dsl.container_component
     def evaluate_search(project: str, app_url: str, data_bucket: str, k: int, split: str, wandb_entity: str,
@@ -60,7 +60,7 @@ def build_pipeline(image: str):
                  k: int = 8, split: str = "dev", threshold: float = 0.7, wandb_entity: str = WANDB_ENTITY,
                  wandb_project: str = "map-eval"):
         loaded = ingest(project=project, region=region, job=ingestion_job).set_display_name("1 ingest")
-        selected = select_questions(app_url=app_url).set_display_name("2 select questions").after(loaded)
+        selected = select_questions(project=project, app_url=app_url).set_display_name("2 select questions").after(loaded)
         scored = evaluate_search(project=project, app_url=app_url, data_bucket=data_bucket, k=k, split=split,
                                  wandb_entity=wandb_entity, wandb_project=wandb_project,
                                  questions=selected.outputs["questions"]).set_display_name("3 evaluate search")

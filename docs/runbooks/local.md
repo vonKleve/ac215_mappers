@@ -26,7 +26,7 @@ docker compose --profile seed up --build ingestion
 
 ## 3. Open MAP
 
-- Frontend: http://localhost:8501. Log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`, or create a patient. nginx in the `frontend` container forwards `/api/` to `app`.
+- Frontend: http://localhost:8501. Log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`, and the demo patients' password, or as the admin with the admin password, or create a patient with a password of your own. The local passwords (`DEMO_PATIENT_PASSWORD` and `ADMIN_PASSWORD`) are in `backend/.env.local-docker`. nginx in the `frontend` container forwards `/api/` to `app`.
 - API docs (Swagger): http://localhost:8000/docs. [api.md](api.md) has curl calls for the same API.
 - HAPI, the raw records: http://localhost:8080/fhir/swagger-ui/. A cited record opens at `http://localhost:8080/fhir/<Type>/<id>`, for example `/fhir/Observation/<id>`.
 

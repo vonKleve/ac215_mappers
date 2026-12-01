@@ -10,11 +10,15 @@ sequenceDiagram
   participant PG as pgvector
   participant H as HAPI FHIR
 
-  P->>FE: log in: role and patient ID
-  FE->>API: POST /auth/login {role, patient_id}
+  P->>FE: log in: role, patient ID and password
+  FE->>API: POST /auth/login {role, patient_id, password}
+  API->>PG: the patient's password hash, if it has one
+  alt wrong password
+    API-->>FE: 401 (503 if the database is down)
+  end
   API->>H: does this Patient exist?
   alt no
-    API-->>FE: 404 (503 if HAPI is down)
+    API-->>FE: 401 for a patient, 404 for the admin (503 if HAPI is down)
   end
   API-->>FE: session token (JWT, 8 hours)
   P->>FE: ask a question

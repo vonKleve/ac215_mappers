@@ -1,12 +1,14 @@
-"""The secrets, in Secret Manager. Pulumi generates every value, so nobody types or sees them,
-except the W&B key, which comes from the stack setting wandbApiKey.
+"""The secrets, in Secret Manager. Pulumi generates most values, so nobody types or sees them.
+Three come from stack settings: the W&B key (wandbApiKey) and the two login passwords (adminPassword,
+demoPatientPassword). An unset password setting is generated instead, and
+`gcloud secrets versions access latest --secret=<name>` shows it.
 (Not named secrets.py, which would hide Python's own secrets module.)"""
 import pulumi
 import pulumi_gcp as gcp
 import pulumi_random as random
 
 from apis import after_apis
-from config import wandb_api_key
+from config import admin_password, demo_patient_password, wandb_api_key
 from database import database, ehr_db_bge, ehr_password, hapi_password
 
 # Each secret's current version. Cloud Run reads a secret as "latest" when an instance starts, so
@@ -41,3 +43,16 @@ session_secret = get_create_secret(
 )
 # the evaluation pipeline logs its runs to W&B with this key (evaluation/src/map_evaluation/pipeline)
 wandb_secret = get_create_secret("wandb-api-key", wandb_api_key) if wandb_api_key is not None else None
+
+# The login passwords (backend/src/application/passwords.py). From the stack setting when set, else
+# generated. The backend needs 15 to 128 characters, so a generated one has 24
+admin_password_secret = get_create_secret(
+    "admin-password",
+    admin_password if admin_password is not None
+    else random.RandomPassword("admin-password-generated", length=24, special=False).result,
+)
+demo_patient_password_secret = get_create_secret(
+    "demo-patient-password",
+    demo_patient_password if demo_patient_password is not None
+    else random.RandomPassword("demo-patient-password-generated", length=24, special=False).result,
+)

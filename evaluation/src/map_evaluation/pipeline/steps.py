@@ -38,9 +38,14 @@ def select_questions(lines: Iterable[str], patients: set[str]) -> list[str]:
     return kept
 
 
-def served_patients(app_url: str, token: str) -> set[str]:
-    response = httpx.get(f"{app_url}/api/v1/auth/patients", headers={"Authorization": f"Bearer {token}"},
-                         timeout=60.0)
+def served_patients(app_url: str, token: str, admin_password: str) -> set[str]:
+    """The patient list needs an admin session on top of the Cloud Run identity token."""
+    headers = {"Authorization": f"Bearer {token}"}
+    login = httpx.post(f"{app_url}/api/v1/auth/login", headers=headers, timeout=60.0,
+                       json={"role": "admin", "password": admin_password})
+    login.raise_for_status()
+    response = httpx.get(f"{app_url}/api/v1/auth/patients", timeout=60.0,
+                         headers=headers | {"X-MAP-Session": login.json()["token"]})
     response.raise_for_status()
     return {patient["patient_id"] for patient in response.json()}
 
@@ -56,7 +61,10 @@ def ingest(args: argparse.Namespace) -> None:
 
 
 def select(args: argparse.Namespace) -> None:
-    patients = served_patients(args.app_url, gcp.id_token(args.app_url))
+    token = gcp.id_token(args.app_url)
+    with gcp.client() as http:
+        admin_password = gcp.read_secret(http, args.project, args.admin_password_secret)
+    patients = served_patients(args.app_url, token, admin_password)
     kept = select_questions(args.questions.read_text(encoding="utf-8").splitlines(), patients)
     if not kept:
         raise SystemExit(f"no question in {args.questions.name} is about the {len(patients)} patients app serves")
@@ -71,8 +79,10 @@ def evaluate(args: argparse.Namespace) -> None:
     token = gcp.id_token(args.app_url)
     with gcp.client() as http:
         wandb_key = gcp.read_secret(http, args.project, args.wandb_secret)
+        admin_password = gcp.read_secret(http, args.project, args.admin_password_secret)
         manifest = gcp.read_object(http, args.data_bucket, MANIFEST)
-    os.environ.update({"EVAL_ID_TOKEN": token, "WANDB_API_KEY": wandb_key, "WANDB_DIR": tempfile.gettempdir()})
+    os.environ.update({"EVAL_ID_TOKEN": token, "MAP_ADMIN_PASSWORD": admin_password,
+                       "WANDB_API_KEY": wandb_key, "WANDB_DIR": tempfile.gettempdir()})
     args.results.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         questions = Path(tmp) / SELECTED_FILE_NAME
@@ -108,6 +118,8 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.set_defaults(run=ingest)
 
     p = steps.add_parser("select", help="keep the questions of the patients app serves")
+    p.add_argument("--project", required=True)
+    p.add_argument("--admin-password-secret", default="admin-password")
     p.add_argument("--app-url", required=True)
     p.add_argument("--questions", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -125,6 +137,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--wandb-entity", required=True)
     p.add_argument("--wandb-project", default="map-eval")
     p.add_argument("--wandb-secret", default="wandb-api-key")
+    p.add_argument("--admin-password-secret", default="admin-password")
     p.add_argument("--pipeline-job", default="")
     p.set_defaults(run=evaluate)
 

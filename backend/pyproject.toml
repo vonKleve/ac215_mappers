@@ -18,6 +18,7 @@ dependencies = [
 # (`--group api` or `--group ingestion`); a plain `uv sync` installs all of them.
 [dependency-groups]
 api = [
+    "argon2-cffi>=25.1.0",
     "fastapi[standard]>=0.110.0",
     "google-cloud-storage>=3.4",   # the patients' uploaded files (UPLOADS_BUCKET)
     "google-genai>=2.30.1",

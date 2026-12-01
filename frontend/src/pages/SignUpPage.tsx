@@ -9,6 +9,9 @@ import styles from "./LoginPage.module.css";
 
 const GENDERS: Gender[] = ["female", "male", "other", "unknown"]; // FHIR's values, which the backend accepts
 
+const MIN_PASSWORD = 15; // NIST SP 800-63B-4 for a password that is the only factor
+const MAX_PASSWORD = 128;
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 export function SignUpPage() {
@@ -19,6 +22,8 @@ export function SignUpPage() {
   const [family, setFamily] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [gender, setGender] = useState<Gender>("female");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
@@ -33,6 +38,18 @@ export function SignUpPage() {
       return;
     }
 
+    // Same range as the backend; checked here so a typo does not cost a round trip
+    if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
+      setFieldErrors({ password: `Use ${MIN_PASSWORD} to ${MAX_PASSWORD} characters.` });
+      setError("Check the details below.");
+      return;
+    }
+    if (password !== confirm) {
+      setFieldErrors({ confirm: "The passwords do not match." });
+      setError("Check the details below.");
+      return;
+    }
+
     setLoading(true);
     try {
       const created = await createPatient({
@@ -40,9 +57,10 @@ export function SignUpPage() {
         family,
         birth_date: birthDate,
         gender,
+        password,
       });
       // Log in as the new patient; the first screen shows the new ID once.
-      const session = await login("patient", created.patient_id);
+      const session = await login("patient", created.patient_id, password);
       saveSession(session);
       navigate("/app/chat", {
         replace: true,
@@ -129,6 +147,37 @@ export function SignUpPage() {
               ))}
             </select>
             {fieldError("gender")}
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="new-password" className="label">Password</label>
+            <input
+              id="new-password"
+              type="password"
+              className="input"
+              value={password}
+              minLength={MIN_PASSWORD}
+              maxLength={MAX_PASSWORD}
+              autoComplete="new-password"
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            <p className="caption">At least {MIN_PASSWORD} characters.</p>
+            {fieldError("password")}
+          </div>
+
+          <div className={styles.field}>
+            <label htmlFor="confirm-password" className="label">Confirm password</label>
+            <input
+              id="confirm-password"
+              type="password"
+              className="input"
+              value={confirm}
+              minLength={MIN_PASSWORD}
+              maxLength={MAX_PASSWORD}
+              autoComplete="new-password"
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+            {fieldError("confirm")}
           </div>
 
           <button type="submit" className="button" disabled={loading}>

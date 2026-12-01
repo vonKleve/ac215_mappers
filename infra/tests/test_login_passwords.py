@@ -1,0 +1,47 @@
+"""The login passwords: two secrets, who reads them, and how the app gets them."""
+
+PASSWORDS = ("admin-password", "demo-patient-password")
+
+
+def readers(resources: dict[str, dict], secret: str) -> list[str]:
+    """The grants on this secret, by name (the member is computed, so the mocks omit it)."""
+    return [name for name, inputs in resources.items()
+            if inputs.get("secretId") == f"{secret}-id" and "role" in inputs]
+
+
+def test_both_passwords_are_secrets(deploy) -> None:
+    resources = deploy()
+
+    for name in PASSWORDS:
+        assert resources[name]["secretId"] == name
+        assert f"{name}-version" in resources
+
+
+def test_the_app_reads_both_passwords_and_the_pipeline_only_the_admin_one(deploy) -> None:
+    resources = deploy()
+
+    assert readers(resources, "admin-password") == ["app-reads-admin-password", "pipeline-reads-admin-password"]
+    assert readers(resources, "demo-patient-password") == ["app-reads-demo-patient-password"]
+
+
+def test_the_apps_environment_refers_to_both_secrets(deploy) -> None:
+    envs = deploy()["app"]["template"]["containers"][0]["envs"]
+    refs = {e["name"]: e["valueSource"]["secretKeyRef"] for e in envs if "valueSource" in e}
+
+    assert refs["ADMIN_PASSWORD"] == {"secret": "admin-password", "version": "latest"}
+    assert refs["DEMO_PATIENT_PASSWORD"] == {"secret": "demo-patient-password", "version": "latest"}
+
+
+def test_unset_passwords_are_generated_with_24_characters(deploy) -> None:
+    resources = deploy()
+
+    for name in PASSWORDS:
+        assert resources[f"{name}-generated"]["length"] == 24
+
+
+def test_set_passwords_come_from_the_stack_settings_and_nothing_is_generated(deploy) -> None:
+    resources = deploy(adminPassword="admin-value-0123456", demoPatientPassword="demo-value-0123456")
+
+    assert resources["admin-password-version"]["secretData"]["value"] == "admin-value-0123456"
+    assert resources["demo-patient-password-version"]["secretData"]["value"] == "demo-value-0123456"
+    assert not any(name.endswith("-generated") for name in resources)

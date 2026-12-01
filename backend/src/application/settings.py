@@ -27,6 +27,11 @@ GOOGLE_PROVIDERS = ("google", "google-cloud")
 # The key that signs session tokens (application/sessions.py). RFC 7518 section 3.2 requires
 # an HS256 key of at least 256 bits, so at least 32 characters.
 SESSION_SECRET_MIN_LENGTH = 32
+# The length range of a password that is the only factor: NIST SP 800-63B-4 section 3.1.1.2 sets
+# the minimum at 15 and requires accepting at least 64 characters. Here to keep argon2 out of the
+# ingestion image, which imports this module; application/passwords.py imports them.
+PASSWORD_MIN_LENGTH = 15
+PASSWORD_MAX_LENGTH = 128
 # Where traces and logs may go (application/telemetry.py); "none" when the variable is unset
 TRACES_EXPORTERS = ("none", "otlp", "gcp_trace")
 LOGS_EXPORTERS = ("none", "otlp")
@@ -114,10 +119,10 @@ def check_feature_flags_env(values: Mapping[str, str]) -> None:
 def check_api_env(env: Mapping[str, str] | None = None) -> None:
     """The API's start-up check: the RAG settings, HAPI's address (the agent reads it), the
     language model and what it needs, the key that signs session tokens, and the daily question
-    limit."""
+    limit, and the admin's and the demo patients' passwords."""
     values = os.environ if env is None else env
     names = [*RAG_ENV, "FHIR_SERVER_URL", "SESSION_SECRET", "LANGUAGE_MODEL", "DAILY_QUESTION_LIMIT",
-             *language_model_env(values)]
+             "ADMIN_PASSWORD", "DEMO_PATIENT_PASSWORD", *language_model_env(values)]
     require_env(names, values)
     check_feature_flags_env(values)
     check_language_model(values)
@@ -128,6 +133,11 @@ def check_api_env(env: Mapping[str, str] | None = None) -> None:
             f"SESSION_SECRET must be at least {SESSION_SECRET_MIN_LENGTH} characters "
             "(RFC 7518 section 3.2: an HS256 key has at least 256 bits)."
         )
+    for name in ("ADMIN_PASSWORD", "DEMO_PATIENT_PASSWORD"):
+        # Only the name goes in the message, never the value
+        if not PASSWORD_MIN_LENGTH <= len(values[name]) <= PASSWORD_MAX_LENGTH:
+            raise ConfigurationError(
+                f"{name} must be {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_LENGTH} characters.")
 
 
 @dataclass(frozen=True)

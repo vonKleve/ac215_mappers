@@ -19,3 +19,10 @@ protect = config.get_bool("protect") is not False
 # The W&B API key of the evaluation pipeline: `pulumi config set --secret wandbApiKey <key>`.
 # Without it, Pulumi makes no wandb-api-key secret, and the pipeline's evaluate step fails
 wandb_api_key = config.get_secret("wandbApiKey")
+# The two passwords of the login (backend/src/application/passwords.py), 15 to 128 characters each:
+#   pulumi config set --secret adminPassword '<value>'
+#   pulumi config set --secret demoPatientPassword '<value>'
+# adminPassword is the admin's; demoPatientPassword is every patient's that has not chosen its own
+# (the Synthea patients). When one is unset, Pulumi generates it (see secret_store.py)
+admin_password = config.get_secret("adminPassword")
+demo_patient_password = config.get_secret("demoPatientPassword")
