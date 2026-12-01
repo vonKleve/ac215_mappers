@@ -30,7 +30,7 @@ docker compose --profile seed up --build ingestion
 - API docs (Swagger): http://localhost:8000/docs. [api.md](api.md) has curl calls for the same API.
 - HAPI, the raw records: http://localhost:8080/fhir/swagger-ui/. A cited record opens at `http://localhost:8080/fhir/<Type>/<id>`, for example `/fhir/Observation/<id>`.
 
-To try the [feature flags](cloud.md#switch-features-live) in Compose, write a JSON file such as `{"chat": false}` to `data/flags.json` and set `FEATURE_FLAGS=/app/data/flags.json` in `backend/.env.local-docker` (the commented example there). `./data` is mounted at `/app/data`, so edit the file while `app` runs; it picks up a change within 30 seconds.
+To try the [feature flags](feature-flags.md#on-the-local-stack) in Compose, write a JSON file such as `{"chat": false}` to `data/flags.json` and set `FEATURE_FLAGS=/app/data/flags.json` in `backend/.env.local-docker` (the commented example there). `./data` is mounted at `/app/data`, so edit the file while `app` runs; it picks up a change within 30 seconds.
 
 ## 4. Optional: start the trace viewer
 
