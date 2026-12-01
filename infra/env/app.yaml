@@ -22,3 +22,6 @@ OTEL_TRACES_EXPORTER: "gcp_trace"
 # at the global location only, not in us-east1
 LANGUAGE_MODEL: "google-cloud:gemini-3.1-flash-lite"
 GOOGLE_CLOUD_LOCATION: "global"
+# The default of the daily_question_limit feature flag; the flag file in the app-config bucket
+# can change it without a redeploy (backend/src/application/feature_flags.py)
+DAILY_QUESTION_LIMIT: "1000"
