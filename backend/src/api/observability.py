@@ -45,6 +45,8 @@ SAFE_RESPONSES: dict[ErrorClass, tuple[int, str]] = {
     ErrorClass.HAPI_REJECTED: (502, "The record server rejected the request."),
     ErrorClass.PATIENT_NOT_FOUND: (404, "No such patient."),
     ErrorClass.UPLOAD_REJECTED: (422, "This file can't be loaded."),
+    ErrorClass.FEATURE_PAUSED: (503, "This feature is paused. Try again later."),
+    ErrorClass.DAILY_LIMIT: (429, "Today's question limit is reached. Try again tomorrow."),
     ErrorClass.INTERNAL: (500, "Something went wrong."),
 }
 

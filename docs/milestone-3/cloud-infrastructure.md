@@ -16,7 +16,7 @@ The following components are deployed:
 | Evaluation pipeline | Vertex AI Pipelines | Tier 1 search evaluation, started by hand: runs `ingestion`, scores the search through `app`, logs to W&B ([evaluation-pipeline.md](evaluation-pipeline.md)) |
 | Supporting services | Secret Manager | Holds credentials, encryption keys |
 | Supporting services | Artifact Registry | Holds docker images which are deployed in Cloud Run or Compute Engine VM |
-| Supporting services | Cloud Storage | Buckets storage - data bundles, the pipeline's outputs, `pulumi` state |
+| Supporting services | Cloud Storage | Buckets storage - data bundles, the pipeline's outputs, the feature flags file, `pulumi` state |
 | Supporting services | Cloud Logging | Collecting logs |
 | Supporting services | Cloud Trace | Collecting traces |
 
@@ -128,6 +128,10 @@ The setting `LANGUAGE_MODEL` controls the target:
   self-hosted model at `VLLM_BASE_URL`, and a Gemini model tuned on Vertex AI is
   `google-cloud:projects/<number>/locations/<location>/endpoints/<id>`. Verified at startup.
 
+## Feature flags
+
+The bucket `ac215-map-app-config` holds `flags.json`, which switches `chat`, `signup` and `daily_question_limit` without a deploy. `app` gets its address in `FEATURE_FLAGS`. Each instance reads the file when a request needs a flag and its copy is older than 30 seconds, so no job polls it. `map-app` has only `roles/storage.objectViewer` on the bucket, so operators write the file with their own accounts. Object versioning keeps each version. [The cloud runbook](../runbooks/cloud.md#switch-features-live) has the commands.
+
 ## Deployment
 
 `pulumi up` in `infra/` deploys everything: the infrastructure, the four images, and both Cloud
@@ -156,7 +160,7 @@ the links. Pulumi adds a suffix to some names (shown as `-*`), so those links op
 | VM running HAPI | `hapi` | [VM instances](https://console.cloud.google.com/compute/instances?project=ac215-map) |
 | VPC, subnet, Cloud SQL peering range | `map-vpc-*`, `map-subnet-*`, `map-psa-range-*` | [VPC networks](https://console.cloud.google.com/networking/networks/list?project=ac215-map) |
 | Firewall rules | `allow-hapi-from-subnet-*`, `allow-ssh-from-iap-*` | [firewall](https://console.cloud.google.com/networking/firewalls/list?project=ac215-map) |
-| Buckets | `ac215-map-data-bundles`, `ac215-map-pipeline-artifacts` | [buckets](https://console.cloud.google.com/storage/browser?project=ac215-map) |
+| Buckets | `ac215-map-data-bundles`, `ac215-map-pipeline-artifacts`, `ac215-map-patient-uploads`, `ac215-map-app-config` | [buckets](https://console.cloud.google.com/storage/browser?project=ac215-map) |
 | Image registry | `map` (`app`, `ingestion`, `hapi`, `evaluation`) | [Artifact Registry](https://console.cloud.google.com/artifacts/docker/ac215-map/us-east1/map?project=ac215-map) |
 | Secrets | `database-url`, `session-secret`, `hapi-db-password`, `wandb-api-key` | [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=ac215-map) |
 | Pipeline runs | `map-eval-tier1-*` | [Vertex AI Pipelines](https://console.cloud.google.com/vertex-ai/pipelines/runs?project=ac215-map) |

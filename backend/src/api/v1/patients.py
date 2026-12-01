@@ -6,9 +6,10 @@ once; the login screen shows it to the visitor and logs them in with it.
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Depends, status
 from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
+from api.dependencies import require_signup_enabled
 from api.observability import RequestFailure
 from application import patients, records
 
@@ -38,7 +39,8 @@ class CreatePatientResponse(BaseModel):
     label: str
 
 
-@router.post("", response_model=CreatePatientResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CreatePatientResponse, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(require_signup_enabled)])
 def create_patient(request: CreatePatientRequest) -> CreatePatientResponse:
     """Create a patient with an empty record. Returns its new ID (a random UUID) and label."""
     try:

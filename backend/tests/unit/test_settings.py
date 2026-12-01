@@ -15,7 +15,7 @@ INGESTION_VALUES = {
 # What the API's start-up check needs, except the Gemini key
 API_VALUES = {name: "set" for name in RAG_ENV} | {
     "FHIR_SERVER_URL": "set", "SESSION_SECRET": "x" * SESSION_SECRET_MIN_LENGTH,
-    "LANGUAGE_MODEL": "google:gemini-3.1-flash-lite"}
+    "LANGUAGE_MODEL": "google:gemini-3.1-flash-lite", "DAILY_QUESTION_LIMIT": "1000"}
 # The same model on Vertex AI, as Cloud Run calls it: a project and a location instead of a key
 VERTEX_VALUES = API_VALUES | {"LANGUAGE_MODEL": "google-cloud:gemini-3.1-flash-lite",
                               "GOOGLE_CLOUD_PROJECT": "ac215-map", "GOOGLE_CLOUD_LOCATION": "global"}
@@ -51,7 +51,7 @@ def test_ingestion_settings_name_every_missing_variable(clean_env: pytest.Monkey
 def test_api_check_reports_hapi_the_session_key_and_the_model() -> None:
     env = {name: "set" for name in RAG_ENV}
 
-    with pytest.raises(ConfigurationError, match="FHIR_SERVER_URL, SESSION_SECRET, LANGUAGE_MODEL$"):
+    with pytest.raises(ConfigurationError, match="FHIR_SERVER_URL, SESSION_SECRET, LANGUAGE_MODEL, DAILY_QUESTION_LIMIT$"):
         check_api_env(env)
 
 
@@ -126,3 +126,27 @@ def test_api_check_reports_what_another_provider_needs(monkeypatch: pytest.Monke
 
     with pytest.raises(ConfigurationError, match=variable):
         check_api_env(API_VALUES | {"LANGUAGE_MODEL": model})
+
+
+def test_api_check_needs_the_daily_question_limit() -> None:
+    env = {name: value for name, value in VERTEX_VALUES.items() if name != "DAILY_QUESTION_LIMIT"}
+
+    with pytest.raises(ConfigurationError, match="Missing environment variables: DAILY_QUESTION_LIMIT"):
+        check_api_env(env)
+
+
+@pytest.mark.parametrize("value", ["many", "-1", "1.5", "1e3"])
+def test_api_check_refuses_a_bad_daily_question_limit(value: str) -> None:
+    with pytest.raises(ConfigurationError, match="DAILY_QUESTION_LIMIT must be an integer of 0 or more"):
+        check_api_env(VERTEX_VALUES | {"DAILY_QUESTION_LIMIT": value})
+
+
+def test_api_check_accepts_a_zero_limit_and_the_flag_file_locations() -> None:
+    for location in ("", "/app/data/flags.json", "gs://bucket/flags.json"):
+        check_api_env(VERTEX_VALUES | {"DAILY_QUESTION_LIMIT": "0", "FEATURE_FLAGS": location})
+
+
+@pytest.mark.parametrize("location", ["gs://", "gs://bucket", "gs://bucket/", "gs:///flags.json"])
+def test_api_check_refuses_a_flag_file_without_bucket_or_object(location: str) -> None:
+    with pytest.raises(ConfigurationError, match="FEATURE_FLAGS must be gs://<bucket>/<object>"):
+        check_api_env(VERTEX_VALUES | {"FEATURE_FLAGS": location})
