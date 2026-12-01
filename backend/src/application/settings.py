@@ -98,12 +98,28 @@ def check_language_model(values: Mapping[str, str]) -> None:
             raise ConfigurationError(f"LANGUAGE_MODEL={values['LANGUAGE_MODEL']}: {error}") from None
 
 
+def check_feature_flags_env(values: Mapping[str, str]) -> None:
+    """DAILY_QUESTION_LIMIT is the default of a feature flag (application/feature_flags.py);
+    FEATURE_FLAGS, if set, is a gs:// object or a local path."""
+    limit = values["DAILY_QUESTION_LIMIT"].strip()
+    if not (limit.isascii() and limit.isdigit()):
+        raise ConfigurationError("DAILY_QUESTION_LIMIT must be an integer of 0 or more.")
+    location = values.get("FEATURE_FLAGS", "").strip()
+    if location.startswith("gs://"):
+        bucket, _, name = location.removeprefix("gs://").partition("/")
+        if not bucket or not name:
+            raise ConfigurationError("FEATURE_FLAGS must be gs://<bucket>/<object> or a local file path.")
+
+
 def check_api_env(env: Mapping[str, str] | None = None) -> None:
     """The API's start-up check: the RAG settings, HAPI's address (the agent reads it), the
-    language model and what it needs, and the key that signs session tokens."""
+    language model and what it needs, the key that signs session tokens, and the daily question
+    limit."""
     values = os.environ if env is None else env
-    names = [*RAG_ENV, "FHIR_SERVER_URL", "SESSION_SECRET", "LANGUAGE_MODEL", *language_model_env(values)]
+    names = [*RAG_ENV, "FHIR_SERVER_URL", "SESSION_SECRET", "LANGUAGE_MODEL", "DAILY_QUESTION_LIMIT",
+             *language_model_env(values)]
     require_env(names, values)
+    check_feature_flags_env(values)
     check_language_model(values)
     check_telemetry_env(values)
     if len(values["SESSION_SECRET"]) < SESSION_SECRET_MIN_LENGTH:

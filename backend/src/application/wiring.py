@@ -8,12 +8,14 @@ from functools import lru_cache
 
 from adapters.embeddings.fastembed_embedder import FastEmbedEmbedder
 from adapters.embeddings.query_embedder import FastEmbedQueryEmbedder, LazyFastEmbedBackend
+from adapters.files.flag_file import FlagFile, open_flag_file
 from adapters.files.upload_files import GcsUploadFiles, LocalUploadFiles, UploadFiles
 from adapters.fhir.hapi_client import HapiFhirClient
 from adapters.store.chunk_store import PgVectorStore
 from adapters.store.ingestion_adapter import IngestionEvidenceStore
 from adapters.store.ingestion_metadata import IngestionIndexMetadata
 from adapters.store.uploads_store import UploadsStore
+from adapters.store.usage_store import DailyUsageStore
 from application.rag_config import RAGSettings
 from application.settings import Settings, require_env
 from domains.retrieval.answerer import ExtractiveDraftAnswerer
@@ -106,3 +108,18 @@ def api_upload_files() -> UploadFiles:
     if bucket:
         return GcsUploadFiles(bucket)
     return LocalUploadFiles(os.environ.get("UPLOADS_DIR", "").strip() or "data/uploads")
+
+
+@lru_cache(maxsize=1)
+def api_flag_file() -> FlagFile | None:
+    """The feature flag file named by FEATURE_FLAGS; None when it is unset, so every flag takes
+    its default. One per process, so the GCS client is created once."""
+    location = os.environ.get("FEATURE_FLAGS", "").strip()
+    return open_flag_file(location) if location else None
+
+
+@lru_cache(maxsize=1)
+def api_usage_store() -> DailyUsageStore:
+    """The daily question counter, in the same database as the records."""
+    require_env(["DATABASE_URL"])
+    return DailyUsageStore(_pg_store(os.environ["DATABASE_URL"]))

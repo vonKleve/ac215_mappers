@@ -17,3 +17,22 @@ def spans() -> InMemorySpanExporter:
     """The spans finished during this test."""
     SPANS.clear()
     return SPANS
+
+
+class _UnlimitedUsage:
+    def try_take_question(self, limit: int) -> bool:
+        return True
+
+
+@pytest.fixture(autouse=True)
+def feature_flags_off(monkeypatch: pytest.MonkeyPatch):
+    """No flag file, a high daily limit and no database: tests that need otherwise set their own."""
+    from application import feature_flags, wiring
+
+    monkeypatch.delenv("FEATURE_FLAGS", raising=False)
+    monkeypatch.setenv("DAILY_QUESTION_LIMIT", "1000")
+    monkeypatch.setattr(wiring, "api_flag_file", lambda: None)
+    monkeypatch.setattr(wiring, "api_usage_store", lambda: _UnlimitedUsage())
+    feature_flags.reset()
+    yield
+    feature_flags.reset()

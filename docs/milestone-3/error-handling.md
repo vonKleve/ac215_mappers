@@ -31,6 +31,8 @@ We have implemented the following error classes:
 | `database_error` | the record index fails a query | 503 | the same |
 | `hapi_unavailable` | HAPI does not answer: timeout, no connection, 5xx | 503 | The patient records are unavailable (is HAPI running?). |
 | `hapi_rejected` | HAPI rejects the request: 4xx | 502 | The record server rejected the request. |
+| `feature_paused` | an operator switched the feature off (feature flags) | 503 | This feature is paused. Try again later. Chat: "Chat is paused. Try again later." Sign-up: "Sign-up is closed right now. Try again later." |
+| `daily_limit` | today's question limit is reached | 429 | Today's question limit is reached. Try again tomorrow. |
 | `patient_not_found` | no patient with this ID at login | 404 | No such patient. |
 | `internal` | anything else | 500 | Something went wrong. |
 

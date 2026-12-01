@@ -140,6 +140,27 @@ pulumi config set paused true && pulumi up    # pause
 pulumi config set paused false && pulumi up   # resume
 ```
 
+## Switch features live
+
+Three flags limit the demo's use and cost. They are read from a file in the config bucket, so a change needs no deploy.
+
+| Flag | Default | Effect |
+|---|---|---|
+| `chat` | `true` | `false`: `POST /api/v1/me/ask` answers 503 `feature_paused`, "Chat is paused." |
+| `signup` | `true` | `false`: `POST /api/v1/patients` answers 503 `feature_paused`, "Sign-up is closed right now." |
+| `daily_question_limit` | `DAILY_QUESTION_LIMIT` in `infra/env/app.yaml` (1000) | Once this many questions have been asked on a UTC day, `POST /api/v1/me/ask` answers 429 `daily_limit` until the next day |
+
+```bash
+FLAGS=$(pulumi stack output feature_flags)              # gs://PROJECT-app-config/flags.json
+echo '{"chat": false}' | gcloud storage cp - "$FLAGS"   # pause chat; the other flags keep their defaults
+gcloud storage cat "$FLAGS"                             # what is set now
+gcloud storage rm "$FLAGS"                              # back to the defaults
+```
+
+Every instance picks up a change within 30 seconds. A file with only some keys leaves the other flags at their defaults, and without the file all flags are at their defaults. If the file has an unknown key or a wrong type, `app` ignores the whole file and keeps the last good flags (the log shows `feature_flags_unreadable`). The bucket keeps every version of the file: `gcloud storage ls -a "$FLAGS"`. `map-app` can only read the file, so write it with your own account.
+
+The default limit is `DAILY_QUESTION_LIMIT` in `infra/env/app.yaml`. Changing that value needs `pulumi up`; the `daily_question_limit` flag does not.
+
 ## Tear down
 
 Teardown deletes everything `pulumi up` created, including the database and the uploaded bundles. It keeps the project, the state bucket, the KMS key and the enabled APIs, so steps 3 to 5 redeploy into the same project. If the stack is paused, resume it first. Each command is safe to rerun. If `pulumi destroy` stops partway, run it again.
@@ -169,4 +190,5 @@ To remove everything, Pulumi's state included, delete the project instead: `gclo
 | Calls fail with 503 and `hapi_unavailable` or `postgres_unavailable` | The stack is paused, or still starting after a resume. Resume it, or wait a few minutes. |
 | `pulumi destroy` fails on the `map-vpc-*` network or `map-psa-range-*`, because a peering still uses it | Pulumi leaves Cloud SQL's peering in place (`deletion_policy="ABANDON"` in `infra/src/network.py`). Delete it, then run `pulumi destroy` again: `gcloud compute networks peerings delete servicenetworking-googleapis-com --network NETWORK`, where `NETWORK` is the `map-vpc-*` network. |
 | `pulumi up` fails on an image with `booting builder: context deadline exceeded` | Docker's builder was slow to start, which can happen on the first deploy from a machine, when all four images build at once. Run `pulumi up` again: it reuses the images that did build. Until it succeeds, Cloud Run may not be updated. |
+| Chat answers "Chat is paused", or sign-up "Sign-up is closed right now" (503 `feature_paused`), or a question gets 429 `daily_limit` | An operator switched the feature off or the day's limit is reached. Check the file with `gcloud storage cat "$FLAGS"`, then set the flag or remove the file ([Switch features live](#switch-features-live)). |
 | A question fails with `model_error`, and the log shows HTTP 403 or 404 from Vertex AI | A new IAM grant can take a few minutes to apply, so retry first. Otherwise `map-app` lacks `roles/aiplatform.user`, or the model isn't served at `GOOGLE_CLOUD_LOCATION` in `infra/env/app.yaml`. `gemini-3.1-flash-lite` needs `global`. |

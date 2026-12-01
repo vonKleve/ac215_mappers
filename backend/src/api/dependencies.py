@@ -5,8 +5,10 @@ from fastapi.security import APIKeyHeader
 from pydantic_ai import Agent
 
 from agent import map_agent
-from application import answer, sessions
+from api.observability import RequestFailure
+from application import answer, feature_flags, sessions
 from application.rag_config import RAGSettings
+from domains.observability import ErrorClass
 from domains.retrieval.errors import ConfigurationError
 from domains.retrieval.models import RetrievalResult
 from domains.retrieval.service import RAGEngine
@@ -67,3 +69,14 @@ def _not_signed_in() -> HTTPException:
     # HTTP requires a WWW-Authenticate header on a 401; FastAPI's own API-key schemes send "APIKey"
     return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=_NOT_SIGNED_IN,
                          headers={"WWW-Authenticate": "APIKey"})
+
+
+# Sync, so FastAPI runs them in its threadpool: reading the flag file may block on GCS
+def require_chat_enabled() -> None:
+    if not feature_flags.current().chat:
+        raise RequestFailure(ErrorClass.FEATURE_PAUSED, detail="Chat is paused. Try again later.")
+
+
+def require_signup_enabled() -> None:
+    if not feature_flags.current().signup:
+        raise RequestFailure(ErrorClass.FEATURE_PAUSED, detail="Sign-up is closed right now. Try again later.")
