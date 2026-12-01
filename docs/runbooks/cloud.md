@@ -203,7 +203,7 @@ To remove everything, Pulumi's state included, delete the project instead: `gclo
 ## Where to look
 
 - **Logs:** Logs Explorer, with `resource.type="cloud_run_revision" resource.labels.service_name="app"` for `app`, or `resource.type="cloud_run_job"` for `ingestion`.
-- **Traces:** Trace Explorer, filtered by the `X-Trace-ID` header of a response. [observability-cloud.md](../milestone-3/observability-cloud.md#how-to-access-logs-and-traces) has the queries and console links.
+- **Traces:** Trace Explorer, filtered by the `X-Trace-ID` header of a response. [observability-cloud.md](../milestone-4/observability-cloud.md#how-to-access-logs-and-traces) has the queries and console links.
 
 ## If something fails
 

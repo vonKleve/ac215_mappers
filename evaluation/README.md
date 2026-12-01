@@ -9,8 +9,8 @@ don't carry evaluation-only dependencies. Both tiers are tracked in Weights & Bi
 - **Tier 2** checks MAP's answers from `/me/ask`: citations and facts in code; correctness,
   groundedness, relevance and advice with an LLM judge. On the 194 test questions, bge-base with
   20 search results answers 85.8% correctly after review:
-  [test results](../docs/milestone-3/evaluation-tier2-test.md), [EV-1 results](../docs/milestone-3/evaluation-tier2.md) (dev).
-- **On Vertex AI Pipelines,** Tier 1 runs against the cloud stack: [evaluation pipeline](../docs/milestone-3/evaluation-pipeline.md).
+  [test results](../docs/milestone-4/evaluation-tier2-test.md), [EV-1 results](../docs/milestone-3/evaluation-tier2.md) (dev).
+- **On Vertex AI Pipelines,** Tier 1 runs against the cloud stack: [evaluation pipeline](../docs/milestone-4/evaluation-pipeline.md).
 
 The question sets: `tier1.v2.jsonl` (266 questions, from templates), EV-1 (50, hand-made), and the
 synthetic set (1,943 LLM-written questions with cited answers; [how it was made](../docs/milestone-3/synthetic-questions.md)).
@@ -155,7 +155,7 @@ uv run --project evaluation python -m map_evaluation.labels agree \
 ```
 
 - The test-set runs (MiniLM, bge-base, bge-base with 20 results) have their own commands:
-  [How to run](../docs/milestone-3/evaluation-tier2-test.md#how-to-run).
+  [How to run](../docs/milestone-4/evaluation-tier2-test.md#how-to-run).
 - `--split test` is for the final run only. `--rescore tier2.json` scores saved answers again
   after a check changes, without asking MAP.
 - For Cloud Run, add `--base-url <service URL>` and `EVAL_ID_TOKEN=$(gcloud auth print-identity-token)`.

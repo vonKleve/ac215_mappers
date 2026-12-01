@@ -1,19 +1,21 @@
 # MAP on Google Cloud: milestone 4
 
-This page updates [milestone 3's cloud infrastructure](../milestone-3/cloud-infrastructure.md). The main change is that the React frontend now runs in the cloud as a public Cloud Run service, `frontend`, at `https://frontend-665rkmopuq-ue.a.run.app`. The API service `app` stays private: nginx in `frontend` calls it with its own Google identity, and forwards only the routes the UI uses. Login now needs a password, and feature flags and the `paused` setting can take features or the whole site offline.
+This page updates [milestone 3's cloud infrastructure](../milestone-3/cloud-infrastructure.md). The main change is that the React frontend now runs in the cloud as a public Cloud Run service, `frontend`, at `https://frontend-665rkmopuq-ue.a.run.app`. The API service `app` stays private: nginx in `frontend` calls it with its own Google identity, and forwards only the routes the UI uses. The cloud also runs the best search of our evaluation, bge-base with 20 results. Login now needs a password, and feature flags and the `paused` setting can take features or the whole site offline.
 
 ## What changed since milestone 3
 
 | Area | Milestone 3 | Milestone 4 |
 |---|---|---|
-| Frontend | Ran only on a laptop, against the cloud through `gcloud run services proxy` | Public Cloud Run service `frontend`; anyone can open the login page |
+| Search | MiniLM embeddings, 8 results per search, index in `ehr_db` | bge-base embeddings, 20 results per search, index in `ehr_db_bge`, since 2026-11-21 ([below](#the-deployed-search-bge-base-20-results)) |
+| Frontend | Streamlit, run only on a laptop against the cloud through `gcloud run services proxy` | A React app behind nginx, deployed as the public Cloud Run service `frontend`; anyone can open the login page |
+| Patients | Only the demo patients loaded by `ingestion` | Visitors can also create a patient (sign-up), and the API takes a patient's FHIR JSON uploads, kept in the bucket `ac215-map-patient-uploads`. The public frontend forwards neither uploads nor, while the `signup` flag is off, sign-ups |
 | Who can call `app` | Members of `appInvokers` and `map-pipeline` | The same, plus `map-frontend`, the frontend's service account |
 | Login | A patient ID or the admin's patient picker, no password | A password: the admin's, the demo patients' shared one, or a sign-up patient's own ([Security](#security)) |
 | Switching features | Only by deploying | Feature flags in a bucket, read within 30 seconds ([Feature flags](#feature-flags)) |
 | `paused` | Stops HAPI and Cloud SQL | Also takes `frontend` offline ([Pausing](#pausing-takes-the-site-offline)) |
 | Images | 4 | 5, with `frontend` |
 
-Everything else is unchanged: the search (bge-base, 20 results), the language model (Gemini 3.1 Flash-Lite on Vertex AI), HAPI, Cloud SQL and the evaluation pipeline. [Milestone 3](../milestone-3/cloud-infrastructure.md) describes them.
+Everything else is unchanged: the language model (Gemini 3.1 Flash-Lite on Vertex AI), the HAPI VM, the Cloud SQL instance and the evaluation pipeline. [Milestone 3](../milestone-3/cloud-infrastructure.md) describes them.
 
 ## Components
 
@@ -27,6 +29,36 @@ Everything else is unchanged: the search (bge-base, 20 results), the language mo
 | Language model | Vertex AI | Gemini 3.1 Flash-Lite; `app` calls it as its service account |
 | Evaluation pipeline | Vertex AI Pipelines | Tier 1 search evaluation, started by hand |
 | Supporting services | Secret Manager, Artifact Registry, Cloud Storage, Cloud Logging, Cloud Trace | Secrets and passwords; the 5 images; buckets, including the feature flags file; logs and traces |
+
+## The deployed search: bge-base, 20 results
+
+Since 2026-11-21 the cloud runs the best setup of our Tier 2 evaluation, 85.8% correct on the test
+set ([Tier 2 test results](evaluation-tier2-test.md)). `app` and `ingestion` embed with
+`BAAI/bge-base-en-v1.5` (768 dimensions), and each record search gives the agent the patient's 20
+closest chunks. The index has its own database, `ehr_db_bge`, because a pgvector column holds one
+vector size; `ehr_db` keeps the earlier MiniLM index.
+
+The check, through the local proxy ([cloud runbook, step 6](../runbooks/cloud.md#6-check-that-it-works)):
+one search as an admin, then one question as the demo patient Rosario Ortiz.
+
+```text
+POST /api/v1/rag/search  {"prompt": "cholesterol", "top_k": 20}
+{"model": "BAAI/bge-base-en-v1.5", "found": 20}
+
+POST /api/v1/me/ask  "What is my latest LDL cholesterol?"
+HTTP/1.1 200 OK
+X-Trace-Id: 1319efc010e53e29b65d627dbac9f1bc
+{"response": "Your latest LDL cholesterol measurement is **107.44 mg/dL**, recorded on June 17, 2026
+[Observation/bff9d9d5-ee3d-d852-da69-b0e349a3d2bc]. ... an active diagnosis of hyperlipidemia
+[Condition/bff9d9d5-ee3d-d852-1658-18e02f5cbade] ..."}
+```
+
+The answer is correct: it is the newest of Rosario's 7 LDL readings in her raw FHIR record, and both
+citations are her records. The question's trace in Cloud Trace: Gemini on Vertex AI asks for the
+record search, which reads the index metadata, embeds the question (29 ms), runs the vector search
+(6 ms) and builds the context; a second Gemini call writes the answer. 2.9 s in all.
+
+![Cloud Trace of one question: agent, Gemini calls and the record search](images/cloud-trace-me-ask.png)
 
 ## Architecture
 
@@ -167,6 +199,8 @@ New or changed since milestone 3. [Milestone 3's table](../milestone-3/cloud-inf
 | Resource | Name | Console |
 |---|---|---|
 | Cloud Run service | `frontend` | [revisions](https://console.cloud.google.com/run/detail/us-east1/frontend/revisions?project=ac215-map) |
+| Cloud SQL (PostgreSQL 18: `hapi_db`, `ehr_db_bge`, `ehr_db`) | `map-db-*` | [instances](https://console.cloud.google.com/sql/instances?project=ac215-map) |
+| Buckets | `ac215-map-data-bundles`, `ac215-map-pipeline-artifacts`, `ac215-map-patient-uploads`, `ac215-map-app-config` | [buckets](https://console.cloud.google.com/storage/browser?project=ac215-map) |
 | Cloud Run service | `app` | [revisions](https://console.cloud.google.com/run/detail/us-east1/app/revisions?project=ac215-map) |
 | Service account | `map-frontend` | [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts?project=ac215-map) |
 | Image registry | `map` (`app`, `frontend`, `ingestion`, `hapi`, `evaluation`) | [Artifact Registry](https://console.cloud.google.com/artifacts/docker/ac215-map/us-east1/map?project=ac215-map) |

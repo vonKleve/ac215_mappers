@@ -34,14 +34,14 @@ All data is synthetic (Synthea) and already in the project.
 |---|---|---|
 | FHIR bundles, 20 patients | `gs://ac215-map-data-bundles/synthea-boston-v2/`, uploaded from DVC `data/raw/synthea-boston-v2` | Step 1: the `ingestion` job loads 5 of them |
 | Tier 1 questions: 266 for 20 patients | `evaluation/datasets/tier1.v2.jsonl`, built into the image | Step 2 keeps the 5 cloud patients' 73 questions: 44 dev, 29 test |
-| Patient list | `app`, `GET /api/v1/auth/patients`, after an admin login with the secret `admin-password` | Step 2, so the questions follow what `ingestion` loaded |
+| Patient list | `app`, `GET /api/v1/auth/patients` | Step 2, so the questions follow what `ingestion` loaded |
 
 The gate uses the dev split only, because test patients stay out of any tuning. `--split test` is
 for a final run.
 
 ## Where data is ingested
 
-Into the live stack: there is one environment, so step 1 writes to the same Cloud SQL (`ehr_db_bge`) and
+Into the live stack: there is one environment, so step 1 writes to the same Cloud SQL (`ehr_db`) and
 HAPI that `app` serves. The job runs as Pulumi defines it, without `--force` or `--reset`: it skips
 patients and chunks already loaded, and deletes nothing. With an unchanged bucket it writes nothing.
 The same rule means it can't replace changed data; that needs a versioned index (MS5).
@@ -63,7 +63,7 @@ The same rule means it can't replace changed data; that needs a versioned index 
 | `evaluation/src/map_evaluation/pipeline/steps.py` | The four steps |
 | `evaluation/src/map_evaluation/pipeline/gcp.py` | The Google Cloud calls, over REST: run a job, read a secret, get an identity token for `app` |
 | `infra/src/images.py` | Builds and pushes the `evaluation` image, with the git commit as a build argument |
-| `infra/src/secret_store.py` | The secrets `wandb-api-key`, from the stack setting `wandbApiKey`, and `admin-password`, which the steps read to log in as the admin |
+| `infra/src/secret_store.py` | The secret `wandb-api-key`, from the stack setting `wandbApiKey` |
 | `infra/src/service_accounts.py`, `infra/src/cloud_run.py` | What `map-pipeline` may do: call `app`, run the `ingestion` job, follow its execution, read `wandb-api-key` |
 
 To start a run, see [Run the evaluation pipeline](../runbooks/cloud.md#run-the-evaluation-pipeline).
