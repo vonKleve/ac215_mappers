@@ -50,3 +50,15 @@
 .logoutButton:hover {
   background: var(--color-bg);
 }
+
+.switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 1rem;
+}
+
+.error {
+  font-size: 0.8125rem;
+  color: var(--color-error);
+}

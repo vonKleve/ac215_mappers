@@ -36,3 +36,32 @@ def feature_flags_off(monkeypatch: pytest.MonkeyPatch):
     feature_flags.reset()
     yield
     feature_flags.reset()
+
+
+ADMIN_PASSWORD = "test-admin-password-123"
+DEMO_PASSWORD = "test-demo-password-123"
+
+
+class FakePasswordsStore:
+    """PatientPasswordsStore in memory: the hashes by patient ID."""
+
+    def __init__(self) -> None:
+        self.hashes: dict[str, str] = {}
+
+    def get_hash(self, patient_id: str) -> str | None:
+        return self.hashes.get(patient_id)
+
+    def add(self, patient_id: str, password_hash: str) -> None:
+        self.hashes[patient_id] = password_hash
+
+
+@pytest.fixture(autouse=True)
+def passwords_store(monkeypatch: pytest.MonkeyPatch) -> FakePasswordsStore:
+    """The admin and demo passwords, and an in-memory table of the patients' own: no database."""
+    from application import wiring
+
+    store = FakePasswordsStore()
+    monkeypatch.setenv("ADMIN_PASSWORD", ADMIN_PASSWORD)
+    monkeypatch.setenv("DEMO_PATIENT_PASSWORD", DEMO_PASSWORD)
+    monkeypatch.setattr(wiring, "api_passwords_store", lambda: store)
+    return store

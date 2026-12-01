@@ -97,7 +97,7 @@ def search_client(evidence: list[dict]) -> SearchClient:
             "evidence": evidence, "delivered_chunk_ids": [],
             "query_metadata": {"dataset_id": "synthea-boston-1k-test",
                                "embedding_model_id": "sentence-transformers/all-MiniLM-L6-v2"}})
-    return SearchClient("http://backend", transport=httpx.MockTransport(backend))
+    return SearchClient("http://backend", admin_password="pw", transport=httpx.MockTransport(backend))
 
 
 def test_backend_reports_its_dataset_and_embedder():
@@ -136,3 +136,20 @@ def test_progress_is_saved_after_each_question(tmp_path):
     saved = []
     evaluate(QUESTIONS, FakeClient(), runs=2, fhir_dir=tmp_path, save=lambda results: saved.append(len(results)))
     assert saved == [2, 4]
+
+
+def test_patient_login_sends_the_demo_password_from_the_environment(monkeypatch):
+    sent = []
+    client = tier2.MapClient("http://backend")
+    monkeypatch.setattr(client, "_post", lambda path, body, session=None: sent.append((path, body)) or {"token": "t"})
+    monkeypatch.setenv("MAP_PATIENT_PASSWORD", "demo-pw")
+
+    assert client.login("p1") == "t"
+    assert sent == [("/api/v1/auth/login", {"role": "patient", "patient_id": "p1", "password": "demo-pw"})]
+
+
+def test_patient_login_stops_when_the_demo_password_is_not_set(monkeypatch):
+    monkeypatch.delenv("MAP_PATIENT_PASSWORD", raising=False)
+
+    with pytest.raises(SystemExit, match="MAP_PATIENT_PASSWORD"):
+        tier2.MapClient("http://backend").login("p1")

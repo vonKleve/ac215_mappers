@@ -54,7 +54,7 @@ export function AppPage() {
         {newPatientId && (
           <Banner
             variant="success"
-            message={`Your patient was created. Save this ID: you need it to log in again. ${newPatientId}`}
+            message={`Your patient was created. Save this ID: you need it and your password to log in again. ${newPatientId}`}
             onDismiss={() => setNewPatientId(null)}
           />
         )}

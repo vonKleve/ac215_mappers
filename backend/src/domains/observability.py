@@ -29,6 +29,7 @@ class ErrorClass(StrEnum):
     UPLOAD_REJECTED = "upload_rejected"            # an uploaded file MAP can't load: format, size, patient
     FEATURE_PAUSED = "feature_paused"              # an operator switched the feature off (feature flags)
     DAILY_LIMIT = "daily_limit"                    # today's question limit is reached
+    LOGIN_FAILED = "login_failed"                  # wrong patient ID or password at login
     INTERNAL = "internal"                          # any other failure
 
 
@@ -40,8 +41,8 @@ class ClassifiedError(Exception):
 
 # Failures caused by what the caller sent, not by the system: logged as warnings
 _CALLER_MISTAKES = frozenset({ErrorClass.PATIENT_NOT_FOUND, ErrorClass.UPLOAD_REJECTED})
-# Deliberate states, not failures: an operator paused a feature or a limit was reached. Also warnings.
-_DELIBERATE_REFUSALS = frozenset({ErrorClass.FEATURE_PAUSED, ErrorClass.DAILY_LIMIT})
+# Deliberate states, not failures: an operator paused a feature, a limit was reached, or a login was refused. Also warnings.
+_DELIBERATE_REFUSALS = frozenset({ErrorClass.FEATURE_PAUSED, ErrorClass.DAILY_LIMIT, ErrorClass.LOGIN_FAILED})
 
 # Where a failure happened. A request failure ends the request. A tool failure goes back to
 # the model and the agent continues, so the user may still get an answer.

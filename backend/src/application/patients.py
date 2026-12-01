@@ -1,11 +1,12 @@
 """Sign-up: a visitor creates a patient, and the chat knows when that patient has no records yet.
 
-The new Patient goes to HAPI under a random UUID (PUT), never HAPI's own sequential IDs, which
-anyone could guess. Its Patient chunk goes to the index at once, in the dataset the record search
+The visitor's password is stored first, as a hash (application/passwords.py). The new Patient
+goes to HAPI under a random UUID (PUT), never HAPI's own sequential IDs, which anyone could guess. Its Patient chunk goes to the index at once, in the dataset the record search
 reads, so search works from the first question.
 
-Privacy: the name and birth date go to HAPI and to the chunk only. Logs and spans get the
-patient's pseudonym (telemetry.bind_patient), never the name, birth date or raw ID.
+Privacy: the password goes into its hash only. The name and birth date go to HAPI and to the
+chunk only. Logs and spans get the patient's pseudonym (telemetry.bind_patient), never the name,
+birth date or raw ID.
 """
 import uuid
 from datetime import date
@@ -13,7 +14,7 @@ from datetime import date
 import psycopg
 
 from adapters.store.ingestion_adapter import database_error
-from application import records, telemetry, wiring
+from application import passwords, records, telemetry, wiring
 from application.rag_config import RAGSettings
 from domains.observability import ClassifiedError, ErrorClass, record_failure
 from domains.retrieval.chunks import Chunk
@@ -49,17 +50,24 @@ def is_sign_up(patient: dict) -> bool:
                for tag in (patient.get("meta") or {}).get("tag", []))
 
 
-def create_patient(given: str, family: str, birth_date: date, gender: str) -> tuple[str, str]:
-    """Create the patient in HAPI and index its Patient chunk. Returns (patient_id, label).
+def create_patient(given: str, family: str, birth_date: date, gender: str,
+                   password: str) -> tuple[str, str]:
+    """Store the password's hash, create the patient in HAPI and index its Patient chunk.
+    Returns (patient_id, label).
 
-    Raises records.RecordsUnavailableError when HAPI can't be reached, PatientRejectedError when it
-    refuses the resource. A failure to index is recorded but does not fail the sign-up: HAPI holds
-    the patient, so login works, and the chat falls back to its FHIR tool when the search is empty.
+    The hash goes first, so every new patient has its own password and never falls back to the demo
+    one. If HAPI then fails, the hash stays: the random ID belongs to no one, and if HAPI stored the
+    patient after all (a timeout after the write), that patient still needs the visitor's password.
+
+    Raises DatabaseUnavailableError when the hash can't be stored, records.RecordsUnavailableError
+    when HAPI can't be reached, PatientRejectedError when it refuses the resource. A failure to
+    index is recorded but does not fail the sign-up: HAPI holds the patient, so login works, and the chat falls back to its FHIR tool when the search is empty.
     """
     patient_id = str(uuid.uuid4())
     # From here on, the span and log lines of this request show the pseudonym, not the ID
     telemetry.bind_patient(patient_id)
     resource = new_patient_resource(patient_id, given, family, birth_date, gender)
+    passwords.set_patient_password(patient_id, password)
     try:
         stored = wiring.api_hapi_client().update("Patient", patient_id, resource)
     except FhirError as error:

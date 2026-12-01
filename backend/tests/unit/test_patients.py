@@ -14,6 +14,7 @@ import pytest
 from adapters.fhir.hapi_client import HapiFhirClient
 from application import patients, records, wiring
 from domains.retrieval.chunks import Chunk
+from domains.retrieval.errors import DatabaseUnavailableError
 from ingestion.chunker import process_bundle
 
 BASE = "http://hapi:8080/fhir"
@@ -77,8 +78,11 @@ def echo_put(request: httpx.Request) -> httpx.Response:
     return httpx.Response(201, json=json.loads(request.content))
 
 
+PASSWORD = "a-long-enough-password"
+
+
 def create() -> tuple[str, str]:
-    return patients.create_patient("Ada", "Lovelace", date(1990, 12, 10), "female")
+    return patients.create_patient("Ada", "Lovelace", date(1990, 12, 10), "female", PASSWORD)
 
 
 # ---------- the Patient resource ----------
@@ -124,6 +128,48 @@ def test_create_puts_the_patient_under_a_random_uuid(hapi, index: FakeIndex) -> 
     assert sent["id"] == patient_id and patients.is_sign_up(sent)
     assert label == "Ada Lovelace, gender female, born 1990-12-10"
     assert records.FHIR_ID.fullmatch(patient_id)   # so login accepts it
+
+
+def test_create_stores_the_hash_of_the_password_under_the_new_id(hapi, index: FakeIndex,
+                                                                 passwords_store) -> None:
+    hapi(echo_put)
+
+    patient_id, _ = create()
+
+    assert list(passwords_store.hashes) == [patient_id]
+    assert passwords_store.hashes[patient_id].startswith("$argon2id$")
+    assert PASSWORD not in passwords_store.hashes[patient_id]
+
+
+def test_the_password_is_stored_before_hapi_is_called(hapi, index: FakeIndex, passwords_store) -> None:
+    seen: list[int] = []
+    hapi(lambda request: (seen.append(len(passwords_store.hashes)), echo_put(request))[1])
+
+    create()
+
+    assert seen == [1]
+
+
+def test_a_failed_put_keeps_the_hash(hapi, index: FakeIndex, passwords_store) -> None:
+    # A timeout can come after HAPI stored the patient: the hash must still guard it
+    hapi(lambda request: httpx.Response(500, json={}))
+
+    with pytest.raises(records.RecordsUnavailableError):
+        create()
+    assert len(passwords_store.hashes) == 1
+
+
+def test_a_database_failure_stops_the_sign_up_before_hapi(hapi, index: FakeIndex, passwords_store,
+                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    received = hapi(echo_put)
+
+    def broken(patient_id: str, password_hash: str) -> None:
+        raise psycopg.OperationalError("connection refused")
+    monkeypatch.setattr(passwords_store, "add", broken)
+
+    with pytest.raises(DatabaseUnavailableError):
+        create()
+    assert received == []
 
 
 def test_two_sign_ups_get_different_ids(hapi, index: FakeIndex) -> None:

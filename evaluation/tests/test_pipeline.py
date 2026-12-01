@@ -131,3 +131,25 @@ def test_config_pairs_are_parsed_and_checked() -> None:
     assert cli.extra_config(["pipeline_job=run-1", "a=b=c"], parser) == {"pipeline_job": "run-1", "a": "b=c"}
     with pytest.raises(SystemExit):
         cli.extra_config(["no-equals"], parser)
+
+
+def test_select_logs_in_as_admin_and_lists_patients_with_both_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[httpx.Request] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/api/v1/auth/login":
+            return httpx.Response(200, json={"token": "session"})
+        return httpx.Response(200, json=[{"patient_id": SERVED}])
+
+    http = httpx.Client(transport=httpx.MockTransport(handle))
+    monkeypatch.setattr(httpx, "post", lambda url, **kwargs: http.post(url, **kwargs))
+    monkeypatch.setattr(httpx, "get", lambda url, **kwargs: http.get(url, **kwargs))
+
+    patients = steps.served_patients("http://app", "id-token", "admin-pw")
+
+    assert patients == {SERVED}
+    assert json.loads(seen[0].content) == {"role": "admin", "password": "admin-pw"}
+    assert seen[0].headers["Authorization"] == "Bearer id-token"
+    assert seen[1].headers["Authorization"] == "Bearer id-token"
+    assert seen[1].headers["X-MAP-Session"] == "session"

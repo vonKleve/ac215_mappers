@@ -36,6 +36,14 @@ def test_an_issued_token_reads_back_as_the_same_session() -> None:
     assert expected - timedelta(seconds=2) <= session.expires_at <= expected + timedelta(seconds=2)
 
 
+def test_issue_can_keep_an_expiry() -> None:
+    expires_at = datetime.now(UTC).replace(microsecond=0) + timedelta(hours=1)
+    token, session = sessions.issue("admin", "patient-b", expires_at)
+
+    assert session.expires_at == expires_at
+    assert sessions.read(token) == session
+
+
 def test_issue_refuses_an_unknown_role() -> None:
     with pytest.raises(ValueError):
         sessions.issue("doctor", "patient-a")

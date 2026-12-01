@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 from map_evaluation import tracking
-from map_evaluation.client import SearchClient
+from map_evaluation.client import SearchClient, admin_password_from_env
 from map_evaluation.runner import evaluate, load_questions, run_config, summarize
 
 COLUMNS = ("n", "found.recall", "delivered.recall", "found.precision", "found.mrr",
@@ -70,7 +70,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.wandb:
         import wandb   # only when asked: plain runs and the tests work without a W&B login
 
-    client = SearchClient(args.base_url, id_token=os.environ.get("EVAL_ID_TOKEN"))
+    client = SearchClient(args.base_url, admin_password=admin_password_from_env(),
+                          id_token=os.environ.get("EVAL_ID_TOKEN"))
     client.login(questions[0].patient_id)
     # The first search loads the embedding model, which would distort the timings
     client.search(questions[0].question, questions[0].patient_id, max(args.k))

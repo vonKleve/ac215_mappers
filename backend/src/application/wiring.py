@@ -14,6 +14,7 @@ from adapters.fhir.hapi_client import HapiFhirClient
 from adapters.store.chunk_store import PgVectorStore
 from adapters.store.ingestion_adapter import IngestionEvidenceStore
 from adapters.store.ingestion_metadata import IngestionIndexMetadata
+from adapters.store.passwords_store import PatientPasswordsStore
 from adapters.store.uploads_store import UploadsStore
 from adapters.store.usage_store import DailyUsageStore
 from application.rag_config import RAGSettings
@@ -123,3 +124,10 @@ def api_usage_store() -> DailyUsageStore:
     """The daily question counter, in the same database as the records."""
     require_env(["DATABASE_URL"])
     return DailyUsageStore(_pg_store(os.environ["DATABASE_URL"]))
+
+
+@lru_cache(maxsize=1)
+def api_passwords_store() -> PatientPasswordsStore:
+    """The patients' own password hashes, in the same database as the records."""
+    require_env(["DATABASE_URL"])
+    return PatientPasswordsStore(_pg_store(os.environ["DATABASE_URL"]))

@@ -6,6 +6,7 @@ Skipped unless these are set, e.g. after `docker compose up` and the demo seed:
     MAP_TEST_HAPI_URL=http://localhost:8080/fhir
     MAP_TEST_BUNDLE=data/raw/synthea-boston-v2/fhir/<a seeded patient>.json   (under 10 MB)
     MAP_TEST_UPLOADS_DIR=data/uploads    (optional: where Compose keeps the uploaded files)
+    MAP_TEST_ADMIN_PASSWORD              (optional: defaults to the one in backend/.env.local-docker)
 
 It signs up a new patient (left in HAPI), uploads the seeded patient's bundle to them, checks the
 records, the chat and the original patient, then deletes the upload. The chat step calls Gemini.
@@ -23,6 +24,9 @@ API, HAPI, BUNDLE = (os.environ.get(name) for name in ("MAP_TEST_API_URL", "MAP_
 UPLOADS_DIR = os.environ.get("MAP_TEST_UPLOADS_DIR")
 pytestmark = pytest.mark.skipif(not (API and HAPI and BUNDLE),
                                 reason="set MAP_TEST_API_URL, MAP_TEST_HAPI_URL and MAP_TEST_BUNDLE")
+# The admin password of backend/.env.local-docker; the new patient gets its own
+ADMIN_PASSWORD = os.environ.get("MAP_TEST_ADMIN_PASSWORD", "Testing19Application29-!")
+PASSWORD = "upload-tester-password"
 FRESH = {"Cache-Control": "no-cache", "Accept": "application/fhir+json"}
 
 
@@ -58,10 +62,12 @@ def ask(headers: dict, question: str) -> str | None:
 @pytest.fixture(scope="module")
 def session() -> dict:
     created = httpx.post(f"{API}/patients", json={"given": "Upload", "family": "Tester",
-                                                  "birth_date": "1980-01-01", "gender": "unknown"}, timeout=60)
+                                                  "birth_date": "1980-01-01", "gender": "unknown",
+                                                  "password": PASSWORD}, timeout=60)
     assert created.status_code == 201, created.text
     patient_id = created.json()["patient_id"]
-    login = httpx.post(f"{API}/auth/login", json={"role": "patient", "patient_id": patient_id}, timeout=30)
+    login = httpx.post(f"{API}/auth/login", json={"role": "patient", "patient_id": patient_id, "password": PASSWORD},
+                          timeout=30)
     return {"patient_id": patient_id, "headers": {"X-MAP-Session": login.json()["token"]}}
 
 
@@ -91,7 +97,8 @@ def test_the_acceptance_criteria(session: dict) -> None:
         assert (Path(UPLOADS_DIR) / "patients" / me / upload["upload_id"] / Path(BUNDLE).name).is_file()
 
     # ... the record search (the chat's tool) finds them under their new IDs ...
-    admin = httpx.post(f"{API}/auth/login", json={"role": "admin", "patient_id": me}, timeout=30).json()["token"]
+    admin = httpx.post(f"{API}/auth/login", json={"role": "admin", "patient_id": me, "password": ADMIN_PASSWORD},
+                         timeout=30).json()["token"]
     found = httpx.post(f"{API}/rag/search", headers={"X-MAP-Session": admin}, timeout=120,
                        json={"prompt": "conditions diagnoses", "patient_id": me, "top_k": 20}).json()["evidence"]
     mine = {r["id"] for r in everything(me)}

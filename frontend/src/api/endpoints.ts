@@ -32,13 +32,28 @@ export interface ChatMessage {
   content: string;
 }
 
+/** Admin only: the token the client sends decides. */
 export const listPatients = () => api<PatientOption[]>("/auth/patients");
 
-export const login = (role: Role, patientId: string) =>
-  api<Session>("/auth/login", { method: "POST", body: { role, patient_id: patientId } });
+/** An admin may omit the patient ID (null): the server then picks the first patient. */
+export const login = (role: Role, patientId: string | null, password: string) =>
+  api<Session>("/auth/login", {
+    method: "POST",
+    body: { role, ...(patientId === null ? {} : { patient_id: patientId }), password },
+  });
+
+/** Admin only: the same session response as login, for another patient. */
+export const switchPatient = (patientId: string) =>
+  api<Session>("/auth/switch", { method: "POST", body: { patient_id: patientId } });
 
 /** Sign-up: a new patient with an empty record. No session needed. */
-export const createPatient = (patient: { given: string; family: string; birth_date: string; gender: Gender }) =>
+export const createPatient = (patient: {
+  given: string;
+  family: string;
+  birth_date: string;
+  gender: Gender;
+  password: string;
+}) =>
   api<PatientOption>("/patients", { method: "POST", body: patient, timeoutMs: 20_000 });
 
 export const getRecordTypes = async () => (await api<{ types: string[] }>("/me/records")).types;

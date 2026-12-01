@@ -69,8 +69,9 @@ The caller logs in once, then sends each question with two tokens.
 
 1. **Get an identity token.** The caller runs `gcloud auth print-identity-token`. The token is
    valid for 1 hour.
-2. **Log in.** The caller sends `POST /api/v1/auth/login` with a patient ID.
+2. **Log in.** The caller sends `POST /api/v1/auth/login` with a patient ID and password.
    - Cloud Run's front end checks the identity token and the invoker role.
+   - `app` checks the password: the patient's own hash in Cloud SQL, or `demo-patient-password`.
    - `app` reads `Patient/<id>` from HAPI.
 3. **Get a session token.** `app` returns a session JWT for that patient, valid for 8 hours.
 4. **Ask.** The caller sends `POST /api/v1/me/ask` with:
@@ -105,7 +106,7 @@ Cloud SQL databases are protected by user-password authentication, initially set
 
 Cloud Run instances of the main application use JWT token to decide which patient the call is about.
 It is passed in `X-MAP-Session` header and signed with HS256 using `session-secret`. It contains the following claims: `sub` (patient), `role` (admin/patient), `exp` (expiration), `iat`.
-Currently, patients do not have to enter password to self-authenticate, only their Patient ID, but JWT usage is a step in that direction.
+The login needs a password. The admin's is the secret `admin-password`. A patient created by sign-up has its own, kept as an Argon2id hash in the `patient_passwords` table of `ehr_db`. Every other patient uses the secret `demo-patient-password`. Pulumi sets both secrets from the stack settings `adminPassword` and `demoPatientPassword`, or generates them ([Cloud runbook, Passwords](../runbooks/cloud.md#passwords)). Only `app` reads both; the evaluation pipeline reads `admin-password`.
 
 ## Language model
 
@@ -162,7 +163,7 @@ the links. Pulumi adds a suffix to some names (shown as `-*`), so those links op
 | Firewall rules | `allow-hapi-from-subnet-*`, `allow-ssh-from-iap-*` | [firewall](https://console.cloud.google.com/networking/firewalls/list?project=ac215-map) |
 | Buckets | `ac215-map-data-bundles`, `ac215-map-pipeline-artifacts`, `ac215-map-patient-uploads`, `ac215-map-app-config` | [buckets](https://console.cloud.google.com/storage/browser?project=ac215-map) |
 | Image registry | `map` (`app`, `ingestion`, `hapi`, `evaluation`) | [Artifact Registry](https://console.cloud.google.com/artifacts/docker/ac215-map/us-east1/map?project=ac215-map) |
-| Secrets | `database-url`, `session-secret`, `hapi-db-password`, `wandb-api-key` | [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=ac215-map) |
+| Secrets | `database-url`, `session-secret`, `hapi-db-password`, `wandb-api-key`, `admin-password`, `demo-patient-password` | [Secret Manager](https://console.cloud.google.com/security/secret-manager?project=ac215-map) |
 | Pipeline runs | `map-eval-tier1-*` | [Vertex AI Pipelines](https://console.cloud.google.com/vertex-ai/pipelines/runs?project=ac215-map) |
 | Service accounts | `map-app`, `map-ingestion`, `map-hapi-vm`, `map-pipeline` | [service accounts](https://console.cloud.google.com/iam-admin/serviceaccounts?project=ac215-map) |
 | Project roles of the service accounts | — | [IAM](https://console.cloud.google.com/iam-admin/iam?project=ac215-map) |

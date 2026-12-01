@@ -32,7 +32,7 @@ from pathlib import Path
 import httpx
 
 from map_evaluation.citations import record_ids, score_citations
-from map_evaluation.client import SearchClient
+from map_evaluation.client import SearchClient, admin_password_from_env
 from map_evaluation.facts import says_not_found, score_facts
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -60,9 +60,15 @@ class MapClient:
         with urllib.request.urlopen(request, timeout=180) as response:
             return json.load(response)
 
-    # Signs in as the patient (no password); returns a session token that lasts 8 hours
+    # Signs in as the patient with MAP_PATIENT_PASSWORD, the demo patients' password (the backend's
+    # DEMO_PATIENT_PASSWORD); returns a session token that lasts 8 hours
     def login(self, patient_id: str) -> str:
-        return self._post("/api/v1/auth/login", {"role": "patient", "patient_id": patient_id})["token"]
+        password = os.environ.get("MAP_PATIENT_PASSWORD")
+        if not password:
+            raise SystemExit("MAP_PATIENT_PASSWORD is not set: it must hold the backend's "
+                             "DEMO_PATIENT_PASSWORD (locally, the value in backend/.env.local-docker)")
+        body = {"role": "patient", "patient_id": patient_id, "password": password}
+        return self._post("/api/v1/auth/login", body)["token"]
 
     # Asks one question as a new conversation and returns the answer text
     def ask(self, session: str, question: str) -> str:
@@ -305,7 +311,8 @@ def main(argv: list[str] | None = None) -> None:
     else:
         id_token = os.environ.get("EVAL_ID_TOKEN")
         try:
-            backend = backend_index(SearchClient(args.base_url, id_token=id_token), questions[0])
+            backend = backend_index(SearchClient(args.base_url, admin_password=admin_password_from_env(),
+                                                id_token=id_token), questions[0])
         except httpx.HTTPStatusError as error:
             parser.error(f"{error.request.url.path} returned {error.response.status_code}. Is patient "
                          f"{questions[0]['patient_id']} loaded into HAPI, and does the app's RAG_DATASET_ID "

@@ -21,8 +21,11 @@ TRACE_ID = re.compile(r"[0-9a-f]{32}")
 DOCUMENTED: dict[tuple[str, str], tuple[set[str] | None, set[str] | None]] = {
     ("GET", "/health"): (None, None),
     ("GET", "/api/v1/auth/patients"): (None, {"patient_id", "label"}),
-    ("POST", "/api/v1/auth/login"): ({"role", "patient_id"}, {"token", "expires_at", "role", "patient_id", "label"}),
-    ("POST", "/api/v1/patients"): ({"given", "family", "birth_date", "gender"}, {"patient_id", "label"}),
+    ("POST", "/api/v1/auth/login"): ({"role", "patient_id", "password"},
+                                     {"token", "expires_at", "role", "patient_id", "label"}),
+    ("POST", "/api/v1/auth/switch"): ({"patient_id"}, {"token", "expires_at", "role", "patient_id", "label"}),
+    ("POST", "/api/v1/patients"): ({"given", "family", "birth_date", "gender", "password"},
+                                   {"patient_id", "label"}),
     ("GET", "/api/v1/me/records"): (None, {"types"}),
     ("GET", "/api/v1/me/records/{resource_type}"): (None, {"resource_type", "offset", "records", "next_offset"}),
     ("POST", "/api/v1/me/ask"): ({"messages"}, {"response"}),
@@ -37,11 +40,13 @@ DOCUMENTED: dict[tuple[str, str], tuple[set[str] | None, set[str] | None]] = {
                                       "warnings"}),
 }
 # Callable without a session
-PUBLIC = {("GET", "/health"), ("GET", "/api/v1/auth/patients"), ("POST", "/api/v1/auth/login"),
-          ("POST", "/api/v1/patients")}
+PUBLIC = {("GET", "/health"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/patients")}
+# Auth routes that need an admin session
+ADMIN_AUTH_ROUTES = {"/api/v1/auth/patients", "/api/v1/auth/switch"}
 # The body each route gets in these tests: valid, so only the session decides the answer
 BODIES = {
     "/api/v1/me/ask": {"messages": [{"role": "user", "content": "Hi"}]},
+    "/api/v1/auth/switch": {"patient_id": "patient-b"},
     "/api/v1/rag/query": {"prompt": "Question", "patient_id": "patient-a"},
     "/api/v1/rag/search": {"prompt": "Question", "patient_id": "patient-a"},
 }
@@ -82,7 +87,8 @@ def test_every_route_but_the_public_ones_needs_a_session(method: str, path: str,
     assert response.json() == NOT_SIGNED_IN
 
 
-@pytest.mark.parametrize(("method", "path"), [route for route in ROUTES if route[1].startswith("/api/v1/rag/")])
+@pytest.mark.parametrize(("method", "path"), [route for route in ROUTES if route[1].startswith("/api/v1/rag/")
+                                                          or route[1] in ADMIN_AUTH_ROUTES])
 def test_a_patient_session_cannot_reach_the_admin_routes(method: str, path: str) -> None:
     response = TestClient(app, headers=session("patient")).request(method, path, json=BODIES.get(path))
 

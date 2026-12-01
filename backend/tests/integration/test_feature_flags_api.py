@@ -21,7 +21,8 @@ map_agent_module = importlib.import_module("agent.map_agent")
 
 SESSION_SECRET = "test-session-secret-of-at-least-32-chars"
 ASK = {"messages": [{"role": "user", "content": "What medications am I on?"}]}
-SIGN_UP = {"given": "Ada", "family": "Lovelace", "birth_date": "1990-12-10", "gender": "female"}
+SIGN_UP = {"given": "Ada", "family": "Lovelace", "birth_date": "1990-12-10", "gender": "female",
+           "password": "a-long-enough-password"}
 
 
 class Usage:

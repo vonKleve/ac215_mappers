@@ -188,7 +188,7 @@ def test_cli_runs_each_k_and_writes_one_results_file_each(tmp_path: Path, monkey
     calls: list[int] = []
 
     class FakeClient:
-        def __init__(self, base_url: str, *, id_token: str | None = None) -> None: ...
+        def __init__(self, base_url: str, *, admin_password: str, id_token: str | None = None) -> None: ...
         def login(self, patient_id: str) -> None: ...
 
         def search(self, question: str, patient_id: str, k: int) -> SearchResponse:
@@ -199,6 +199,7 @@ def test_cli_runs_each_k_and_writes_one_results_file_each(tmp_path: Path, monkey
                 query_metadata=SearchMetadata(dataset_id="ds", embedding_model_id="m"))
 
     monkeypatch.setattr(cli, "SearchClient", FakeClient)
+    monkeypatch.setenv("MAP_ADMIN_PASSWORD", "pw")
 
     cli.main([str(path), "--k", "5", "8", "--out", str(tmp_path / "results.json")])
 
