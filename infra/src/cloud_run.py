@@ -17,9 +17,11 @@ from images import app_image, ingestion_image
 from network import network, subnet
 from secret_store import database_url, secret_versions, session_secret
 from service_accounts import app_sa, bucket_access, ingestion_sa, pipeline_sa, secret_access, vertex_access
-from storage import data_bucket, uploads_bucket
+from storage import config_bucket, data_bucket, uploads_bucket
 
 ENV_DIR = Path(__file__).parent.parent / "env"
+# The feature flags file in the config bucket; FEATURE_FLAGS and the stack output share this URI
+feature_flags = pulumi.Output.concat("gs://", config_bucket.name, "/flags.json")
 
 def env_vars(name: str, secrets: dict[str, pulumi.Input[str]],
              extra: dict[str, pulumi.Input[str]] | None = None) -> list[dict]:
@@ -56,7 +58,7 @@ app_service = gcp.cloudrunv2.Service(
             "envs": env_vars("app", {
                 "DATABASE_URL": database_url.secret_id,
                 "SESSION_SECRET": session_secret.secret_id,
-            }, {"UPLOADS_BUCKET": uploads_bucket.name}),
+            }, {"UPLOADS_BUCKET": uploads_bucket.name, "FEATURE_FLAGS": feature_flags}),
             # /health answers as soon as the app runs; 12 tries, 5 s apart, cover a cold start
             "startup_probe": {
                 "http_get": {"path": "/health", "port": 8000},

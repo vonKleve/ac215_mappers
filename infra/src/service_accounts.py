@@ -5,7 +5,7 @@ import pulumi_gcp as gcp
 from apis import after_apis
 from config import project, region
 from secret_store import database_url, hapi_db_password, session_secret, wandb_secret
-from storage import data_bucket, image_registry, pipeline_bucket, uploads_bucket
+from storage import config_bucket, data_bucket, image_registry, pipeline_bucket, uploads_bucket
 
 def get_create_service_account(account_id: str, description: str) -> gcp.serviceaccount.Account:
     return gcp.serviceaccount.Account(
@@ -43,6 +43,8 @@ bucket_access = [
         ("pipeline-wrties-artifacts", pipeline_bucket, "roles/storage.objectAdmin", pipeline_sa),
         # POST /me/documents keeps the original file; DELETE removes it
         ("app-keeps-uploads", uploads_bucket, "roles/storage.objectAdmin", app_sa),
+        # the app only reads its flags; operators write them with their own accounts
+        ("app-reads-feature-flags", config_bucket, "roles/storage.objectViewer", app_sa),
     ]
 ]
 

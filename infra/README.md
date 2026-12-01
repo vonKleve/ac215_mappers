@@ -6,6 +6,7 @@ region `us-east1`. `pulumi up` creates or updates everything:
 - the network, Cloud SQL and the HAPI VM
 - the secrets
 - the images, which it builds and pushes
+- the buckets, including `app-config` for the feature flags
 - the `app` service and the `ingestion` job on Cloud Run
 - the evaluation pipeline's image, secret and permissions (the pipeline itself runs on demand)
 
@@ -38,7 +39,7 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 | `network.py` | The VPC `map-vpc`, the subnet `10.10.0.0/24`, the peering for Cloud SQL, and two firewall rules: 8080 to HAPI from the subnet, and SSH from IAP |
 | `database.py` | Cloud SQL (PostgreSQL 18, private IP only) with `hapi_db`, `ehr_db_bge` (the record index, bge-base) and `ehr_db` (the earlier MiniLM index), and their users |
 | `secret_store.py` | The secrets `hapi-db-password`, `database-url` and `session-secret`, all generated, and `wandb-api-key` from the setting `wandbApiKey` |
-| `storage.py` | The Artifact Registry repository `map`, and the buckets `ac215-map-data-bundles` and `ac215-map-pipeline-artifacts` |
+| `storage.py` | The Artifact Registry repository `map`, and the buckets `ac215-map-data-bundles`, `ac215-map-pipeline-artifacts`, `ac215-map-patient-uploads` and `ac215-map-app-config` (the feature flags file, with object versioning) |
 | `service_accounts.py` | One service account each for app, the ingestion job, the pipeline and the HAPI VM, and everything each one may read |
 | `images.py` | The `app`, `ingestion`, `hapi` and `evaluation` images, built for amd64 and pushed |
 | `hapi_vm.py` | The VM `hapi` (e2-medium, no public IP), which runs HAPI with the same settings as `compose.yaml` |
