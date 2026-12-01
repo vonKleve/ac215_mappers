@@ -51,7 +51,7 @@ def test_the_gate_fails_the_step_under_the_threshold(tmp_path: Path) -> None:
 
 
 def judged_file(tmp_path: Path, **scores: float | None) -> Path:
-    summary = {"answers": 30, "errors": 0, "citation_validity": 0.95, "groundedness": 0.9, "behavior_ok": 0.9}
+    summary = {"answers": 30, "errors": 0, "citation_validity": 0.95, "groundedness": 0.9, "behavior_ok": 0.8}
     path = tmp_path / "judged.json"
     path.write_text(json.dumps({"config": {}, "summary": {"all": summary | scores}, "results": []}))
     return path
@@ -63,7 +63,7 @@ def test_the_tier2_gate_passes_at_its_bars(tmp_path: Path, capsys: pytest.Captur
     assert capsys.readouterr().out.count("passes") == 3
 
 
-@pytest.mark.parametrize("scores", [{"citation_validity": 0.94}, {"groundedness": 0.89}, {"behavior_ok": 0.8},
+@pytest.mark.parametrize("scores", [{"citation_validity": 0.94}, {"groundedness": 0.89}, {"behavior_ok": 0.7},
                                     {"groundedness": None}])
 def test_the_tier2_gate_fails_when_a_score_is_low_or_not_measured(tmp_path: Path, scores: dict) -> None:
     with pytest.raises(SystemExit) as exit_:
