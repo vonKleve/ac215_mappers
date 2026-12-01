@@ -106,7 +106,7 @@ gcloud secrets versions access latest --secret=admin-password
 gcloud secrets versions access latest --secret=demo-patient-password
 ```
 
-`frontend` is public, but `app` is not. The frontend's nginx forwards only the API routes the UI uses, and adds its own Google identity token to each call, so nobody can reach the rest of `app` through it. Creating a patient on the login page works only while the `signup` feature flag is on ([feature-flags.md](feature-flags.md)).
+`frontend` is public, but `app` is not. The frontend's nginx forwards only the API routes the UI uses, and adds its own Google identity token to each call, so nobody can reach the rest of `app` through it. [Cloud infrastructure, milestone 4](../milestone-4/cloud-infrastructure.md#how-the-public-frontend-reaches-the-private-app) explains how it works. Creating a patient on the login page works only while the `signup` feature flag is on ([feature-flags.md](feature-flags.md)).
 
 ### Frontend development against the cloud
 
