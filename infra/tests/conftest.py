@@ -30,7 +30,13 @@ class RecordingMocks(pulumi.runtime.Mocks):
 
     def new_resource(self, args: pulumi.runtime.MockResourceArgs) -> tuple[str, dict]:
         self.inputs[args.name] = args.inputs
-        return f"{args.name}-id", args.inputs | COMPUTED.get(args.typ, {})
+        computed = COMPUTED.get(args.typ, {})
+        if args.typ == "gcp:cloudrunv2/service:Service":
+            computed = {"uri": f"https://{args.name}.run.test"}   # each service's own URL
+        if args.typ == "gcp:serviceaccount/account:Account":
+            email = f"{args.name}@test-project.iam.gserviceaccount.com"
+            computed = {"email": email, "member": f"serviceAccount:{email}"}
+        return f"{args.name}-id", args.inputs | computed
 
     def call(self, args: pulumi.runtime.MockCallArgs) -> dict:
         return {"accessToken": "token"}   # gcp.organizations.get_client_config, for the registry login

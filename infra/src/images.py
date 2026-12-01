@@ -54,6 +54,17 @@ hapi_image = docker_build.Image(
     registries=registries,
 )
 
+# The React app behind nginx (frontend/Dockerfile), which serves the build and forwards the UI's API routes
+frontend_image = docker_build.Image(
+    "frontend-image",
+    context=docker_build.BuildContextArgs(location="../../frontend"),
+    dockerfile=docker_build.DockerfileArgs(location="../../frontend/Dockerfile"),
+    platforms=[docker_build.Platform.LINUX_AMD64],
+    tags=[pulumi.Output.concat(registry_url, "/frontend:latest")],
+    push=True,
+    registries=registries,
+)
+
 
 def git_commit() -> str:
     """The working tree's commit, "+dirty" with uncommitted changes, so W&B runs name the code they ran."""

@@ -40,10 +40,10 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 | `database.py` | Cloud SQL (PostgreSQL 18, private IP only) with `hapi_db`, `ehr_db_bge` (the record index, bge-base) and `ehr_db` (the earlier MiniLM index), and their users |
 | `secret_store.py` | The secrets `hapi-db-password`, `database-url` and `session-secret`, generated; `wandb-api-key` from the setting `wandbApiKey`; and `admin-password` and `demo-patient-password` from `adminPassword` and `demoPatientPassword`, generated when a setting is unset |
 | `storage.py` | The Artifact Registry repository `map`, and the buckets `ac215-map-data-bundles`, `ac215-map-pipeline-artifacts`, `ac215-map-patient-uploads` and `ac215-map-app-config` (the feature flags file, with object versioning) |
-| `service_accounts.py` | One service account each for app, the ingestion job, the pipeline and the HAPI VM, and everything each one may read |
-| `images.py` | The `app`, `ingestion`, `hapi` and `evaluation` images, built for amd64 and pushed |
+| `service_accounts.py` | One service account each for app, frontend, the ingestion job, the pipeline and the HAPI VM, and everything each one may read |
+| `images.py` | The `app`, `frontend`, `ingestion`, `hapi` and `evaluation` images, built for amd64 and pushed |
 | `hapi_vm.py` | The VM `hapi` (e2-medium, no public IP), which runs HAPI with the same settings as `compose.yaml` |
-| `cloud_run.py` | The `app` service (IAM only) and the `ingestion` job, with their environment from `env/*.yaml`, and who may call or run them |
+| `cloud_run.py` | The `app` service (IAM only), the public `frontend` service and the `ingestion` job, with their environment from `env/*.yaml`, and who may call or run them |
 
 ## Deploy
 
