@@ -1,11 +1,13 @@
-"""The pipeline's four steps, one command each, run in the evaluation image (evaluation/Dockerfile).
+"""The pipeline's steps, one command each, run in the evaluation image (evaluation/Dockerfile):
+Tier 1's four (ingest, select, evaluate, gate), then Tier 2's three (ask, judge, tier2-gate).
 
     python -m map_evaluation.pipeline.steps ingest   --project P --region R --job ingestion
     python -m map_evaluation.pipeline.steps select   --app-url URL --questions Q --out OUT
     python -m map_evaluation.pipeline.steps evaluate --app-url URL --questions OUT --results R ...
     python -m map_evaluation.pipeline.steps gate     --results R --threshold 0.7
     python -m map_evaluation.pipeline.steps ask      --app-url URL --data-bucket B --questions EV1 --answers A
-    python -m map_evaluation.pipeline.steps tier2-gate --results JUDGED
+    python -m map_evaluation.pipeline.steps judge    --app-url URL --data-bucket B --answers A --judged J ...
+    python -m map_evaluation.pipeline.steps tier2-gate --results J
 
 ingest writes to the live Cloud SQL and HAPI: the job only adds what is missing, and the step never
 passes overrides, so it can't add --force or --reset.
@@ -21,7 +23,7 @@ from pathlib import Path
 
 import httpx
 
-from map_evaluation import cli, tier2
+from map_evaluation import cli, judge, tier2
 from map_evaluation.pipeline import gcp
 
 # W&B names the question artifact after the file: the cloud patients' part of tier1.v2.jsonl
@@ -123,12 +125,43 @@ def ask(args: argparse.Namespace) -> None:
     os.environ.update({"EVAL_ID_TOKEN": token, "MAP_ADMIN_PASSWORD": admin_password,
                        "MAP_PATIENT_PASSWORD": patient_password})
     args.answers.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as fhir_dir, gcp.client() as http:
-        for patient_id in patients:
-            bundle = gcp.read_object(http, args.data_bucket, BUNDLE.format(patient_id=patient_id))
-            (Path(fhir_dir) / f"{patient_id}.json").write_bytes(bundle)
+    with tempfile.TemporaryDirectory() as fhir_dir:
+        copy_bundles(args.data_bucket, patients, Path(fhir_dir))
         tier2.main([str(args.questions), "--base-url", args.app_url, "--split", args.split,
                     "--runs", str(args.runs), "--fhir-dir", fhir_dir, "--out", str(args.answers)])
+
+
+# Tier 2, second step: Gemini on Vertex AI judges the answers (groundedness, relevance, advice) as
+# map-pipeline, with each cited record's chunk from app and its FHIR fields from the bundle. The
+# judged run then goes to W&B, next to Tier 1's runs.
+def judge_answers(args: argparse.Namespace) -> None:
+    answers = json.loads(args.answers.read_text(encoding="utf-8"))
+    asked = {result["qid"] for result in answers["results"]}
+    patients = sorted({question["patient_id"] for question in tier2.load_questions(args.questions, "all")
+                       if question["qid"] in asked})
+    token = gcp.id_token(args.app_url)
+    with gcp.client() as http:
+        admin_password = gcp.read_secret(http, args.project, args.admin_password_secret)
+        wandb_key = gcp.read_secret(http, args.project, args.wandb_secret)
+    # The chunk endpoint needs an admin session; the judge calls Vertex AI in this project
+    os.environ.update({"EVAL_ID_TOKEN": token, "MAP_ADMIN_PASSWORD": admin_password, "WANDB_API_KEY": wandb_key,
+                       "WANDB_DIR": tempfile.gettempdir(), "GOOGLE_CLOUD_PROJECT": args.project})
+    args.judged.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as fhir_dir:
+        copy_bundles(args.data_bucket, patients, Path(fhir_dir))
+        judge.main([str(args.answers), "--questions", str(args.questions), "--base-url", args.app_url,
+                    "--fhir-dir", fhir_dir, "--judge-model", args.judge_model, "--out", str(args.judged),
+                    "--wandb", "--wandb-entity", args.wandb_entity, "--wandb-project", args.wandb_project,
+                    "--wandb-group", "vertex-pipeline", "--name", f"tier2-{answers['config']['split']}"])
+
+
+# Copies the patients' FHIR bundles from the bucket into `folder`, as <patient ID>.json: the
+# citation check and the judge read each cited record's fields from them
+def copy_bundles(bucket: str, patients: Iterable[str], folder: Path) -> None:
+    with gcp.client() as http:
+        for patient_id in patients:
+            bundle = gcp.read_object(http, bucket, BUNDLE.format(patient_id=patient_id))
+            (folder / f"{patient_id}.json").write_bytes(bundle)
 
 
 def gate(args: argparse.Namespace) -> None:
@@ -212,6 +245,20 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--admin-password-secret", default="admin-password")
     p.add_argument("--patient-password-secret", default="demo-patient-password")
     p.set_defaults(run=ask)
+
+    p = steps.add_parser("judge", help="Tier 2: judge the answers with Gemini on Vertex AI, log the run to W&B")
+    p.add_argument("--project", required=True, help="where Vertex AI and the secrets are")
+    p.add_argument("--app-url", required=True, help="the cited chunks come from its POST /api/v1/rag/chunks")
+    p.add_argument("--data-bucket", required=True, help="the bundles bucket, for the cited records' FHIR fields")
+    p.add_argument("--questions", type=Path, required=True, help="the question file the answers came from")
+    p.add_argument("--answers", type=Path, required=True, help="the ask step's answers")
+    p.add_argument("--judged", type=Path, required=True, help="where the judged answers go")
+    p.add_argument("--judge-model", default="google-cloud:gemini-3.8-flash")
+    p.add_argument("--wandb-entity", required=True)
+    p.add_argument("--wandb-project", default="map-eval")
+    p.add_argument("--admin-password-secret", default="admin-password")
+    p.add_argument("--wandb-secret", default="wandb-api-key")
+    p.set_defaults(run=judge_answers)
 
     # Starting bars, a margin under the MS3 EV-1 dev scores (0.986, 0.955, 1.0); revisit after the
     # first cloud runs. Behavior allows 2 misses of the 10 dev questions: with 20 search results, MAP

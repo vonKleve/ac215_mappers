@@ -120,15 +120,20 @@ def test_the_pipeline_runs_its_steps_uncached_in_the_image() -> None:
 
     tasks = spec["root"]["dag"]["tasks"]
     assert sorted(task["taskInfo"]["name"] for task in tasks.values()) == [
-        "1 ingest", "2 select questions", "3 evaluate search", "4 gate", "tier 2: ask"]
-    # Tier 2 waits only for ingest, so it runs next to Tier 1
+        "1 ingest", "2 select questions", "3 evaluate search", "4 gate",
+        "tier 2: ask", "tier 2: gate", "tier 2: judge"]
+    # Tier 2 waits only for ingest, so it runs next to Tier 1; then judge, then gate
     assert tasks["ask-questions"]["dependentTasks"] == ["ingest"]
+    assert tasks["judge-answers"]["dependentTasks"] == ["ask-questions"]
+    assert tasks["tier2-gate"]["dependentTasks"] == ["judge-answers"]
     assert not any(task.get("cachingOptions", {}).get("enableCache") for task in tasks.values())
     images = {executor["container"]["image"] for executor in spec["deploymentSpec"]["executors"].values()}
     assert images == {"registry/evaluation@sha256:abc"}
     defaults = spec["root"]["inputDefinitions"]["parameters"]
     assert defaults["threshold"]["defaultValue"] == 0.7
     assert defaults["split"]["defaultValue"] == "dev"
+    assert defaults["judge_model"]["defaultValue"] == "google-cloud:gemini-3.8-flash"
+    assert defaults["tier2_min_behavior"]["defaultValue"] == 0.8
 
 
 def test_the_image_is_named_by_digest_alone() -> None:
@@ -216,6 +221,46 @@ def test_ask_stops_when_app_does_not_serve_a_patient(tmp_path: Path, monkeypatch
         steps.main(ask_args(tmp_path))
 
     assert calls == []
+
+
+def test_judge_reads_chunks_from_app_judges_on_vertex_and_logs_to_wandb(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def judge_main(argv: list[str]) -> None:
+        fhir_dir = Path(argv[argv.index("--fhir-dir") + 1])
+        calls.append({"argv": argv, "bundles": sorted(path.name for path in fhir_dir.iterdir()),
+                      **{name: os.environ.get(name) for name in
+                         ("EVAL_ID_TOKEN", "MAP_ADMIN_PASSWORD", "WANDB_API_KEY", "GOOGLE_CLOUD_PROJECT")}})
+
+    for name in ("EVAL_ID_TOKEN", "MAP_ADMIN_PASSWORD", "WANDB_API_KEY", "WANDB_DIR", "GOOGLE_CLOUD_PROJECT"):
+        monkeypatch.setenv(name, "before")   # restored after the test
+    monkeypatch.setattr(gcp, "id_token", lambda audience: "token-1")
+    monkeypatch.setattr(gcp, "client", contextlib.nullcontext)
+    monkeypatch.setattr(gcp, "read_secret", lambda http, project, secret: f"{secret}-value")
+    monkeypatch.setattr(gcp, "read_object", lambda http, bucket, name: f"{bucket}/{name}".encode())
+    monkeypatch.setattr(steps.judge, "main", judge_main)
+    questions = tmp_path / "ev-1.jsonl"
+    questions.write_text("\n".join([question("a", SERVED, []), question("c", OTHER, [], split="test")]))
+    answers = tmp_path / "answers.json"
+    answers.write_text(json.dumps({"config": {"split": "dev"}, "results": [{"qid": "a", "run": 1}]}))
+
+    steps.main(["judge", "--project", "p", "--app-url", "https://app", "--data-bucket", "p-data",
+                "--questions", str(questions), "--answers", str(answers), "--judged", str(tmp_path / "j" / "judged.json"),
+                "--wandb-entity", "team"])
+
+    # Only the answered questions' patients' bundles; the judge runs as the pipeline, on Vertex AI
+    assert calls[0]["bundles"] == [f"{SERVED}.json"]
+    assert calls[0]["EVAL_ID_TOKEN"] == "token-1"
+    assert calls[0]["MAP_ADMIN_PASSWORD"] == "admin-password-value"
+    assert calls[0]["WANDB_API_KEY"] == "wandb-api-key-value"
+    assert calls[0]["GOOGLE_CLOUD_PROJECT"] == "p"
+    argv = calls[0]["argv"]
+    assert argv[argv.index("--base-url") + 1] == "https://app"   # the cited chunks come from app
+    assert argv[argv.index("--judge-model") + 1] == "google-cloud:gemini-3.8-flash"
+    assert argv[argv.index("--wandb-group") + 1] == "vertex-pipeline"
+    assert argv[argv.index("--name") + 1] == "tier2-dev"
+    assert (tmp_path / "j").is_dir()
 
 
 def test_the_image_commit_names_the_code(monkeypatch: pytest.MonkeyPatch) -> None:

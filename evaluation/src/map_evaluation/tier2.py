@@ -238,10 +238,10 @@ def _versions(questions_file: Path) -> dict:
 
 # Logs one Tier 2 run to W&B: its config, the summary scores, and a table with every answer
 def log_to_wandb(config: dict, summary: dict, results: list[dict], project: str, entity: str | None,
-                 name: str | None) -> None:
+                 name: str | None, group: str | None = None) -> None:
     import wandb  # only needed with --wandb
 
-    run = wandb.init(project=project, entity=entity, name=name, job_type="tier2", config=config)
+    run = wandb.init(project=project, entity=entity, name=name, group=group, job_type="tier2", config=config)
     # Flat keys, e.g. "all/fact_accuracy" and "type:trend/fact_accuracy", so runs can be compared
     run.summary.update({f"{group}/{metric}": value for group, row in summary.items()
                         for metric, value in row.items() if value is not None})

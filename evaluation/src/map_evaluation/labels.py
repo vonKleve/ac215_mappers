@@ -21,7 +21,8 @@ from pathlib import Path
 
 import psycopg
 
-from map_evaluation.judge import DEFAULT_DATASET, RELEVANCE_SCORE, bundle_records, evidence_for, without_citations
+from map_evaluation.judge import (DEFAULT_DATASET, RELEVANCE_SCORE, bundle_records, database_chunks, evidence_for,
+                                  without_citations)
 from map_evaluation.tier2 import fhir_dir_for, load_questions
 
 QUESTIONS = Path(__file__).resolve().parents[2] / "datasets/ev-1.jsonl"
@@ -77,7 +78,7 @@ def write_sheet(picked: list[dict], questions: dict, conn: psycopg.Connection, o
     for result in picked:
         question = questions[result["qid"]]
         records = bundle_records(fhir_dir_for(question) / f"{question['patient_id']}.json")
-        evidence = evidence_for(conn, question["patient_id"], result["citations"], records, dataset)
+        evidence = evidence_for(database_chunks(conn, dataset), question["patient_id"], result["citations"], records)
         lines += ["", "---", "", f"## {result['qid']} (run {result['run']})", "",
                   f"**Question:** {question['question']}", "", "**Answer:**", "", result["answer"], ""]
         if question.get("response"):

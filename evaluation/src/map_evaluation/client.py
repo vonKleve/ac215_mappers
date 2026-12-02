@@ -59,3 +59,11 @@ class SearchClient:
                                    json={"prompt": question, "patient_id": patient_id, "top_k": k})
         response.raise_for_status()
         return SearchResponse.model_validate(response.json())
+
+    # The chunk text of cited records (POST /api/v1/rag/chunks), for the Tier 2 judge: the dataset
+    # app reads, and {record as asked: text} for each record that has a chunk
+    def record_chunks(self, patient_id: str, record_ids: list[str]) -> tuple[str, dict[str, str]]:
+        response = self._http.post("/api/v1/rag/chunks", json={"patient_id": patient_id, "record_ids": record_ids})
+        response.raise_for_status()
+        body = response.json()
+        return body["dataset_id"], {chunk["record_id"]: chunk["text"] for chunk in body["chunks"]}
