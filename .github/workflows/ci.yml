@@ -1,13 +1,18 @@
-# CI: on every push and pull request, build, lint and test MAP. Nothing is deployed (CD is
+# CI: on pull requests and on master, build, lint and test MAP. Nothing is deployed (CD is
 # milestone 5) and nothing calls Gemini, W&B or Google Cloud: the tests mock them, and Tier 1 and
 # Tier 2 run in the Vertex AI pipeline. The four jobs run in parallel; each step's command is the
 # one to run locally (see the README's "Continuous integration" section).
+#
+# To keep the bill down, the job `changes` decides what runs: nothing but itself for a change to
+# Markdown or docs/ only, and the Docker builds on a pull request only when an image's inputs changed.
 name: CI
 
 on:
+  # A branch is tested through its pull request, and master after each merge, so no push runs twice
   push:
+    branches: [master]
   pull_request:
-  workflow_dispatch:   # a "Run workflow" button on the Actions tab
+  workflow_dispatch:   # a "Run workflow" button on the Actions tab; it runs every job
 
 # A newer push to the same branch or pull request cancels the run still going (master's always finish)
 concurrency:
@@ -22,8 +27,74 @@ env:
   PYTHON_VERSION: "3.14"
 
 jobs:
+  changes:
+    # Which jobs to run. A skipped job counts as passed, so a required check never waits on one
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read   # on a pull request, paths-filter lists its files through the API
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+      images: ${{ steps.decide.outputs.images }}
+    steps:
+      # On master, paths-filter compares with the commit before the push, which it may fetch, so
+      # this checkout keeps its read-only token. No other step runs here
+      - uses: actions/checkout@v7
+      - name: Code changed (anything but Markdown and docs/)
+        id: code
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d   # v4.0.3
+        with:
+          predicate-quantifier: every   # a file counts when it matches all three patterns
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+      - name: Image inputs changed (what the four Dockerfiles copy in)
+        id: images
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d   # v4.0.3
+        with:
+          filters: |
+            images:
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'backend/pyproject.toml'
+              - 'backend/Dockerfile'
+              - 'backend/src/**'
+              - 'evaluation/pyproject.toml'
+              - 'evaluation/Dockerfile'
+              - 'evaluation/src/**'
+              - 'evaluation/datasets/*.jsonl'
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+      - name: Decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          CODE: ${{ steps.code.outputs.code }}
+          IMAGES: ${{ steps.images.outputs.images }}
+        # A manual run runs everything. On master the images build after any code change; on a
+        # pull request only when their inputs changed, and never for a Markdown-only change
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            CODE=true IMAGES=true
+          elif [ "$EVENT" = push ]; then
+            IMAGES=$CODE
+          elif [ "$CODE" != true ]; then
+            IMAGES=false
+          fi
+          echo "code=${CODE:-false}" >> "$GITHUB_OUTPUT"
+          echo "images=${IMAGES:-false}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE:-false}, images=${IMAGES:-false}"
+
   python:
     name: Python (ruff, import layers, tests)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -53,6 +124,8 @@ jobs:
 
   infra:
     name: Infra (Pulumi program tests, mocked)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -75,6 +148,8 @@ jobs:
 
   frontend:
     name: Frontend (type check, build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -99,6 +174,8 @@ jobs:
   docker:
     # The images Pulumi deploys, built but not pushed (HAPI's is Docker Hub's image, unchanged)
     name: Docker build (${{ matrix.image }})
+    needs: changes
+    if: needs.changes.outputs.images == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
