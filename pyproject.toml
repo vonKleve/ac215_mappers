@@ -10,3 +10,17 @@ testpaths = ["backend/tests", "evaluation/tests"]
 # A plain `uv sync` / `uv run` from the root installs every member's dependency
 # groups (backend's api, ingestion and dev), so local dev and tests get everything.
 default-groups = "all"
+
+# Ruff (linter), run by CI: `uv run ruff check .` from the repo root. One config for all the
+# repo's Python (backend/, evaluation/, infra/, scripts); ruff skips .gitignored paths (data/, .venv/).
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+# Ruff's default rules (413 since ruff 0.16), except import sorting (I001): its fix would rewrite
+# the import block of 81 files. To adopt it later, in a PR of its own: `uv run ruff check --select I --fix .`
+ignore = ["I001"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's dependency markers are meant to be called in argument defaults (B008 would flag them)
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Security"]
