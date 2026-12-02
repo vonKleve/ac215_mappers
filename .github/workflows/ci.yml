@@ -224,7 +224,9 @@ jobs:
     name: System tests (Compose stack, Playwright)
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.55 (e2e/package.json) supports Ubuntu up to 24.04, and ubuntu-latest is
+    # now 26.04, where `playwright install` fails. Move both together when upgrading Playwright
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       COMPOSE_FILES: -f compose.yaml -f compose.ci.yaml
