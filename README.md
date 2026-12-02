@@ -18,24 +18,24 @@ correctly, and it is what the cloud runs. Each row links its evidence:
 
 | Deliverable | Where |
 |---|---|
-| Cloud deployment: one `pulumi up` from `infra/` deploys the Cloud Run service `app`, the Cloud Run job `ingestion`, Cloud SQL (PostgreSQL with pgvector) and a VM for HAPI, in project `ac215-map`, `us-east1` | [Cloud runbook](docs/runbooks/cloud.md), [cloud architecture](docs/milestone-3/cloud-infrastructure.md) |
-| The best model in the cloud: `app` embeds with bge-base and gives the agent 20 search results, the winner of the comparison below. Checked on 2026-11-21 with one search and one question | [The check and its output](docs/milestone-3/cloud-infrastructure.md#the-deployed-search-bge-base-20-results); screenshot: [Cloud Trace of the question](docs/milestone-3/images/cloud-trace-me-ask.png) |
+| Cloud deployment: one `pulumi up` from `infra/` deploys the Cloud Run services `app` and `frontend`, the Cloud Run job `ingestion`, Cloud SQL (PostgreSQL with pgvector) and a VM for HAPI, in project `ac215-map`, `us-east1` | [Cloud runbook](docs/runbooks/cloud.md), cloud architecture: [milestone 4](docs/milestone-4/cloud-infrastructure.md), [milestone 3](docs/milestone-3/cloud-infrastructure.md) |
+| The best model in the cloud: `app` embeds with bge-base and gives the agent 20 search results, the winner of the comparison below. Checked on 2026-11-21 with one search and one question | [The check and its output](docs/milestone-4/cloud-infrastructure.md#the-deployed-search-bge-base-20-results); screenshot: [Cloud Trace of the question](docs/milestone-4/images/cloud-trace-me-ask.png) |
 | Access for the teaching staff: `app` accepts only callers with `roles/run.invoker`, which we grant with the stack setting `appInvokers` | [Cloud runbook, step 4](docs/runbooks/cloud.md#4-give-access) |
-| Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model); screenshot: [the two Gemini calls of one question](docs/milestone-3/images/cloud-trace-me-ask.png) |
+| Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model); screenshot: [the two Gemini calls of one question](docs/milestone-4/images/cloud-trace-me-ask.png) |
 | Pause, resume, tear down and redeploy the stack with the settings `paused` and `protect` | [Cloud runbook](docs/runbooks/cloud.md#pause-and-resume) |
-| Frontend in the cloud: the public `frontend` service serves the chat and calls the private `app` with its own identity | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-open-the-frontend) |
+| Frontend in the cloud: the public `frontend` service serves the chat and calls the private `app` with its own identity, forwarding only the UI's routes | [How it works](docs/milestone-4/cloud-infrastructure.md#how-the-public-frontend-reaches-the-private-app), [Cloud runbook, step 7](docs/runbooks/cloud.md#7-open-the-frontend) |
 | Curl calls to the cloud `app` through the local proxy: log in as a demo patient, then ask a question; `app` answers with a cited record | Screenshots: [the proxy](docs/milestone-3/images/curl-cloud-setup-proxy.png), [login and question](docs/milestone-3/images/curl-cloud-via-local-proxy.png); [Cloud runbook, step 6](docs/runbooks/cloud.md#6-check-that-it-works) |
 | Login and sessions: login with a patient ID and password, or the admin password, returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
-| Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
-| Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-3/error-handling.md) |
-| Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md); screenshot: [one question in Cloud Trace](docs/milestone-3/images/cloud-trace-me-ask.png) |
-| Tests: 396 (299 unit, 97 integration), plus 9 tests of the Pulumi program; all pass (2026-11-21) | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
+| Documented API, checked by contract tests | [api.md](docs/milestone-4/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
+| Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-4/error-handling.md) |
+| Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-4/observability-cloud.md), [locally](docs/milestone-3/observability-local.md); screenshot: [one question in Cloud Trace](docs/milestone-4/images/cloud-trace-me-ask.png) |
+| Tests: 396 (299 unit, 97 integration), plus 9 tests of the Pulumi program; all pass (2026-11-21) | [testing.md](docs/milestone-4/testing.md), [Run the tests](#run-the-tests) |
 | Model comparison on the search (Tier 1): five embedding models score the record search with code only. bge-base finds the most: Recall@8 +0.11 over MiniLM, on 200 patients of the synthetic set | [Tier 1 results](docs/milestone-3/evaluation-tier1.md), [evaluation/](evaluation/README.md); charts: [recall by K](docs/milestone-3/images/tier1-recall-by-k.png), [gain over MiniLM](docs/milestone-3/images/tier1-gain-vs-minilm.png) |
-| Model comparison on the answers (Tier 2): code checks and an LLM judge, tracked in W&B. On the 194 test questions, correct after review: MiniLM 74.2%, bge-base 77.1%, bge-base with 20 search results 85.8%. Before that, the 50 hand-made EV-1 questions on dev | [Tier 2 test results](docs/milestone-3/evaluation-tier2-test.md); W&B: [summary](docs/milestone-3/images/wandb-tier2-test-summary.png), [correct answers](docs/milestone-3/images/wandb-tier2-test-correct.png), [config](docs/milestone-3/images/wandb-tier2-test-config.png), [answers](docs/milestone-3/images/wandb-tier2-test-answers.png). [EV-1 results](docs/milestone-3/evaluation-tier2.md); W&B: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
-| Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-3/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
+| Model comparison on the answers (Tier 2): code checks and an LLM judge, tracked in W&B. On the 194 test questions, correct after review: MiniLM 74.2%, bge-base 77.1%, bge-base with 20 search results 85.8%. Before that, the 50 hand-made EV-1 questions on dev | [Tier 2 test results](docs/milestone-4/evaluation-tier2-test.md); W&B: [summary](docs/milestone-4/images/wandb-tier2-test-summary.png), [correct answers](docs/milestone-4/images/wandb-tier2-test-correct.png), [config](docs/milestone-4/images/wandb-tier2-test-config.png), [answers](docs/milestone-4/images/wandb-tier2-test-answers.png). [EV-1 results](docs/milestone-3/evaluation-tier2.md); W&B: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
+| Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-4/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
 | Data: `dataset_v4` to `dataset_v6` add 1,000 living Boston patients and 1,943 synthetic question-answer pairs | [Data versioning](#data-versioning), [Synthetic patients](docs/milestone-3/synthetic-patients.md), [Synthetic questions](docs/milestone-3/synthetic-questions.md) |
 
-![Cloud architecture](docs/milestone-3/diagrams/cloud-architecture.png)
+![Cloud architecture](docs/milestone-4/diagrams/cloud-architecture.png)
 
 ### Milestone 3 documents
 
@@ -43,7 +43,7 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 
 | Document | What it covers |
 |---|---|
-| [cloud-infrastructure.md](docs/milestone-3/cloud-infrastructure.md) | What the cloud runs now, with its check, the deployed components, the architecture, the request flow, security, the language model, and links to each resource in the console |
+| [cloud-infrastructure.md](docs/milestone-3/cloud-infrastructure.md) | The cloud as handed in: the deployed components, the architecture, the request flow, security, the language model, and links to each resource in the console |
 | [api.md](docs/milestone-3/api.md) | Every endpoint, with its request, response and errors |
 | [error-handling.md](docs/milestone-3/error-handling.md) | The error classes, what the caller sees, and the trace ID |
 | [observability-cloud.md](docs/milestone-3/observability-cloud.md), [observability-local.md](docs/milestone-3/observability-local.md) | Logs and traces, in the cloud and locally |
@@ -56,6 +56,21 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 | [evaluation-pipeline.md](docs/milestone-3/evaluation-pipeline.md) | The Tier 1 evaluation pipeline on Vertex AI |
 | [images/](docs/milestone-3/images/) | Screenshots: curl calls to the cloud `app` through the local proxy, Cloud Trace, W&B runs, Tier 1 charts |
 | [diagrams/](docs/milestone-3/diagrams/) | The architecture and request-flow diagrams, with their sources |
+
+### Milestone 4 documents
+
+[`docs/milestone-4/`](docs/milestone-4/) holds what changed after Milestone 3 was handed in. Each document that also exists in `docs/milestone-3/` links to its handed-in version.
+
+| Document | What it covers |
+|---|---|
+| [cloud-infrastructure.md](docs/milestone-4/cloud-infrastructure.md) | What changed in the cloud since Milestone 3, and how the public `frontend` reaches the private `app` |
+| [api.md](docs/milestone-4/api.md) | Every endpoint, with passwords, sign-up, uploads and feature flags |
+| [error-handling.md](docs/milestone-4/error-handling.md) | The error classes, with `login_failed`, `feature_paused` and `daily_limit` |
+| [observability-cloud.md](docs/milestone-4/observability-cloud.md) | Logs and traces in the cloud, with one question to the deployed `app` in Cloud Trace |
+| [testing.md](docs/milestone-4/testing.md) | The tests, as of 2026-11-21 |
+| [evaluation-tier2-test.md](docs/milestone-4/evaluation-tier2-test.md) | Tier 2 on the test set, after a second pass |
+| [evaluation-pipeline.md](docs/milestone-4/evaluation-pipeline.md) | The evaluation pipeline, which now logs in as the admin |
+| [images/](docs/milestone-4/images/), [diagrams/](docs/milestone-4/diagrams/) | Screenshots, and the architecture and frontend request-flow diagrams with their sources |
 
 ---
 
@@ -174,8 +189,8 @@ The patient comes from the token, so the patient endpoints take no patient ID.
 | `GET /health` | none | 200 while the app runs |
 
 Every response except `/health` has an `X-Trace-ID` header.
-A classified failure returns `{detail, error_class, trace_id}` ([error handling](docs/milestone-3/error-handling.md)).
-[api.md](docs/milestone-3/api.md) is the full contract, and `test_api_contract.py` checks the app against it.
+A classified failure returns `{detail, error_class, trace_id}` ([error handling](docs/milestone-4/error-handling.md)).
+[api.md](docs/milestone-4/api.md) is the full contract, and `test_api_contract.py` checks the app against it.
 On Cloud Run, each call also needs a Google identity token; `gcloud run services proxy` adds it.
 [docs/runbooks/api.md](docs/runbooks/api.md) has calls for both the local stack and Cloud Run.
 
@@ -197,7 +212,7 @@ curl -s -X POST localhost:8000/api/v1/me/ask -H "X-MAP-Session: $TOKEN" -H 'cont
 
 The diagram shows the local stack. In the cloud, the same `app` and `ingestion` images run on
 Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
-([cloud architecture](docs/milestone-3/cloud-infrastructure.md)).
+([cloud architecture](docs/milestone-4/cloud-infrastructure.md)).
 
 * **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
 * **Agent:** `pydantic-ai`, with two tools. `search_patient_records` searches the record index,
@@ -240,6 +255,7 @@ ac215_mappers/
 ├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
 ├── docs/                  # Architecture, data guide, diagrams, screenshots, run logs
 │   ├── milestone-3/       # Cloud, API, errors, observability, testing, evaluation, synthetic data
+│   ├── milestone-4/       # What changed since Milestone 3: frontend in the cloud, API, errors
 │   └── runbooks/          # How to run MAP locally and on Google Cloud
 ├── data/                  # Generated data (not in git); raw.dvc and synth-qa.dvc are the DVC pointers
 ├── compose.yaml           # Every container, the seed jobs, and the DVC tool
@@ -365,7 +381,7 @@ The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.ya
   but the token stays valid until it expires, 8 hours after login.
 * Two datasets with the same FHIR IDs overwrite each other in `chunks`.
 * Answers that list a whole record, such as all active conditions or medicines, often stop short: about
-  a third are incomplete, even with 20 search results ([Tier 2 test results](docs/milestone-3/evaluation-tier2-test.md)).
+  a third are incomplete, even with 20 search results ([Tier 2 test results](docs/milestone-4/evaluation-tier2-test.md)).
 
 ---
 
@@ -472,7 +488,7 @@ uv run pytest -q                       # backend and evaluation
 (cd infra && uv run pytest -q)         # the Pulumi program
 ```
 
-[docs/milestone-3/testing.md](docs/milestone-3/testing.md) describes what each kind of test covers.
+[docs/milestone-4/testing.md](docs/milestone-4/testing.md) describes what each kind of test covers.
 
 ---
 

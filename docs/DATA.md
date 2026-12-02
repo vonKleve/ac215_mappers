@@ -157,7 +157,7 @@ HAPI and checks the numbers and dates.
   each one looks like a close match. Searching only `ObservationSeries` returns the full series.
   The agent now gets 20 search results per search and can query HAPI for the full series, but
   trend answers still often summarize a long series instead of listing it
-  ([Tier 2 test results](milestone-3/evaluation-tier2-test.md#what-still-fails)).
+  ([Tier 2 test results](milestone-4/evaluation-tier2-test.md#what-still-fails)).
 - **Embedding is the slow step.** The first full Coherent run took about 1.5 hours on a fast
   Windows laptop (i9-14900HX, 64 GB RAM), almost all of it embedding 255,264 chunks at roughly
   50 to 70 per second. It runs on the **CPU only**: Docker containers don't see the GPU by

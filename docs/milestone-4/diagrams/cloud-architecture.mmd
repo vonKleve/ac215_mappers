@@ -1,0 +1,34 @@
+flowchart LR
+  visitor(["Visitor's browser"])
+  team(["Team laptop<br/>curl or dev server,<br/>through gcloud run services proxy"])
+
+  subgraph gcp["Google Cloud · project ac215-map · us-east1"]
+    subgraph run["Cloud Run"]
+      frontend["frontend · public<br/>nginx: React build,<br/>allowed /api/ routes<br/>as map-frontend"]
+      app["app · IAM only<br/>FastAPI, agent, bge-base<br/>as map-app"]
+      job["ingestion job<br/>as map-ingestion"]
+    end
+    pipeline["Vertex AI Pipelines<br/>Tier 1 evaluation<br/>as map-pipeline"]
+    gemini["Gemini 3.1 Flash-Lite<br/>Vertex AI, location global"]
+    subgraph vpc["Private network · VPC map-vpc · no public IPs"]
+      hapi["HAPI FHIR<br/>VM, port 8080"]
+      sql[("Cloud SQL · PostgreSQL 18<br/>hapi_db, ehr_db_bge")]
+    end
+    subgraph shared["Shared services · each workload uses its own service account"]
+      secrets["Secret Manager<br/>passwords and keys"]
+      registry["Artifact Registry<br/>5 images"]
+      storage["Cloud Storage<br/>bundles, uploads,<br/>flags.json"]
+      logs["Cloud Logging,<br/>Cloud Trace"]
+    end
+  end
+
+  visitor -->|"HTTPS, no Google account"| frontend
+  frontend -->|"HTTPS + identity token<br/>invoker role checked"| app
+  team -->|"HTTPS + identity token"| app
+  pipeline -->|"scores the search"| app
+  app -->|"prompts"| gemini
+  app -->|"Direct VPC egress"| hapi
+  app --> sql
+  job --> hapi
+  job --> sql
+  hapi --> sql
