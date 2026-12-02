@@ -23,7 +23,7 @@ class RAGSettings:
     model_cache_dir: str | None = None
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str] | None = None) -> "RAGSettings":
+    def from_env(cls, env: Mapping[str, str] | None = None) -> RAGSettings:
         values = os.environ if env is None else env
         require_env(RAG_ENV, values)   # no defaults: a missing variable is an error
         # Query embeddings must live in the same vector space as the ingested chunks: a model MAP

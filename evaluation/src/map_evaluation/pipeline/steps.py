@@ -121,7 +121,7 @@ def ask(args: argparse.Namespace) -> None:
     missing = set(patients) - served_patients(args.app_url, token, admin_password)
     if missing:
         raise SystemExit(f"app doesn't serve {len(missing)} of the {len(patients)} patients in "
-                         f"{args.questions.name}, e.g. {sorted(missing)[0]}")
+                         f"{args.questions.name}, e.g. {min(missing)}")
     os.environ.update({"EVAL_ID_TOKEN": token, "MAP_ADMIN_PASSWORD": admin_password,
                        "MAP_PATIENT_PASSWORD": patient_password})
     args.answers.parent.mkdir(parents=True, exist_ok=True)

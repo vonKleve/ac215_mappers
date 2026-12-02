@@ -1,8 +1,6 @@
 """Feature flags: the file, the 30 s cache, the fallbacks, and the two stores behind them.
 Fakes only: a local file or a function stands in for GCS, and a fake connection for Postgres."""
-import json
 import logging
-import sys
 import types
 from pathlib import Path
 
@@ -205,7 +203,7 @@ class FakeConnection:
     def __init__(self, row: tuple | None) -> None:
         self.row, self.executed = row, []
 
-    def execute(self, sql: str, params: dict | None = None) -> "FakeConnection":
+    def execute(self, sql: str, params: dict | None = None) -> FakeConnection:
         self.executed.append((sql, params))
         return self
 

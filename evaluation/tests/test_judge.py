@@ -7,7 +7,7 @@ import urllib.request
 import httpx
 import pytest
 
-import map_evaluation.judge as judge
+from map_evaluation import judge
 from map_evaluation.client import SearchClient
 from map_evaluation.judge import database_chunks, evidence_for, score_correctness, score_verdict, without_citations
 from map_evaluation.tier2 import behavior_ok, summarize

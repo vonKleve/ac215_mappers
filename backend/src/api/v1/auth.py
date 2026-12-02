@@ -43,7 +43,7 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=PASSWORD_MAX_LENGTH)
 
     @model_validator(mode="after")
-    def patient_needs_an_id(self) -> "LoginRequest":
+    def patient_needs_an_id(self) -> LoginRequest:
         if self.role == "patient" and self.patient_id is None:
             raise ValueError("patient_id is required for a patient")
         return self

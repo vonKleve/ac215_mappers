@@ -316,7 +316,7 @@ def build_chunks(fhir_dir: Path, out_dir: Path, dataset: str, limit: int | None 
 
     manifest = {"dataset": dataset, "source_dir": fhir_dir.as_posix(), "patients": n_patients,
                 "chunks": sum(counts.values()), "by_type": dict(counts.most_common()),
-                "built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+                "built_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds")}
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
     print(f"\n{n_patients} patients, {sum(counts.values())} chunks -> {out_path}")
