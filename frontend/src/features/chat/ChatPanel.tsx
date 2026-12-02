@@ -23,6 +23,54 @@ function linkCitations(text: string): string {
   );
 }
 
+// An answer is revealed at about 2 characters per frame (60 fps), but never takes longer than this,
+// so a long answer does not keep the user waiting
+const MS_PER_CHAR = 8;
+const MAX_TYPING_MS = 2000;
+
+const prefersReducedMotion = () =>
+  typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** How many characters of `text` to show: all of them unless `animate`, else growing frame by frame. */
+function useTypedLength(text: string, animate: boolean, onProgress: () => void): number {
+  const [shown, setShown] = useState(animate ? 0 : text.length);
+  // Latest callback without restarting the animation when the parent re-renders
+  const progress = useRef(onProgress);
+  useEffect(() => { progress.current = onProgress; });
+
+  useEffect(() => {
+    if (!animate || text.length === 0) return;
+    const duration = Math.min(text.length * MS_PER_CHAR, MAX_TYPING_MS);
+    const start = performance.now();
+    let frame = 0;
+    const tick = () => {
+      const fraction = Math.min(1, (performance.now() - start) / duration);
+      setShown(Math.ceil(text.length * fraction));
+      progress.current();
+      if (fraction < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [text, animate]);
+
+  return animate ? shown : text.length;
+}
+
+function TypedMarkdown({
+  content,
+  animate,
+  onProgress,
+  onCitationClick,
+}: {
+  content: string;
+  animate: boolean;
+  onProgress: () => void;
+  onCitationClick: (resourceType: string) => void;
+}) {
+  const shown = useTypedLength(content, animate, onProgress);
+  return <CitationMarkdown content={content.slice(0, shown)} onCitationClick={onCitationClick} />;
+}
+
 export function ChatPanel() {
   const { messages, setMessages } = useSessionData();
   const [input, setInput] = useState("");
@@ -30,11 +78,17 @@ export function ChatPanel() {
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const endRef = useRef<HTMLDivElement>(null);
+  // The answer being typed out. Only a fresh answer is; this panel remounts when the user returns
+  // from the Records tab, and the earlier answers then show in full at once.
+  const [typingIndex, setTypingIndex] = useState<number | null>(null);
 
   // Scroll to bottom on new messages
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  // ... and while an answer grows (instant: a smooth scroll restarted every frame lags behind)
+  const scrollToEnd = () => endRef.current?.scrollIntoView({ behavior: "auto" });
 
   const handleSend = async () => {
     const trimmed = input.trim();
@@ -50,6 +104,7 @@ export function ChatPanel() {
     try {
       const response = await ask(updated);
       setMessages([...updated, { role: "assistant", content: response }]);
+      setTypingIndex(prefersReducedMotion() ? null : updated.length);
     } catch (err) {
       setError(apiErrorMessage(err));
     } finally {
@@ -81,7 +136,12 @@ export function ChatPanel() {
             {msg.role === "user" ? (
               <p>{msg.content}</p>
             ) : (
-              <CitationMarkdown content={msg.content} onCitationClick={handleCitationClick} />
+              <TypedMarkdown
+                content={msg.content}
+                animate={i === typingIndex}
+                onProgress={scrollToEnd}
+                onCitationClick={handleCitationClick}
+              />
             )}
           </div>
         ))}

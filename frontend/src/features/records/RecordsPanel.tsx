@@ -13,15 +13,19 @@ export function RecordsPanel() {
     recordTypes, setRecordTypes, loadedRecords, setLoadedRecords, lastRecordType, setLastRecordType,
   } = useSessionData();
   const [typesError, setTypesError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [pageError, setPageError] = useState<string | null>(null);
+  // The type the error belongs to, so it does not show on another type; dismissed hides the banner
+  // but keeps the failure, so the panel does not start a spinner that nothing will end
+  const [pageError, setPageError] = useState<{ type: string; message: string; dismissed: boolean } | null>(null);
 
   // The URL holds the selected type, so a citation link (/app/records?type=Observation) opens it
   // (the tab link has no type, so it reopens the type chosen last)
   const requestedType = searchParams.get("type") ?? lastRecordType;
   const selectedType = recordTypes?.includes(requestedType) ? requestedType : "";
   const loaded = selectedType ? loadedRecords[selectedType] : undefined;
+  const failed = pageError !== null && pageError.type === selectedType;
+  // The first page is on its way: a type is selected, nothing loaded yet, and no failure
+  const loading = selectedType !== "" && !loaded && !failed;
 
   useEffect(() => {
     if (selectedType) setLastRecordType(selectedType);
@@ -41,18 +45,19 @@ export function RecordsPanel() {
   useEffect(() => {
     if (!selectedType || loaded) return;
     let cancelled = false;
-    setPageError(null);
-    setLoading(true);
     getRecordPage(selectedType, 0)
       .then((page) => {
         if (!cancelled) {
           setLoadedRecords((prev) => ({
             ...prev, [selectedType]: { records: page.records, nextOffset: page.next_offset },
           }));
+          // A page that loads ends an earlier failure of the same type
+          setPageError((e) => (e?.type === selectedType ? null : e));
         }
       })
-      .catch((err) => { if (!cancelled) setPageError(apiErrorMessage(err)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .catch((err) => {
+        if (!cancelled) setPageError({ type: selectedType, message: apiErrorMessage(err), dismissed: false });
+      });
     return () => { cancelled = true; };
   }, [selectedType, loaded, setLoadedRecords]);
 
@@ -71,8 +76,9 @@ export function RecordsPanel() {
         ...prev,
         [type]: { records: [...(prev[type]?.records ?? []), ...page.records], nextOffset: page.next_offset },
       }));
+      setPageError((e) => (e?.type === type ? null : e));
     } catch (err) {
-      setPageError(apiErrorMessage(err));
+      setPageError({ type, message: apiErrorMessage(err), dismissed: false });
     } finally {
       setLoadingMore(false);
     }
@@ -115,8 +121,12 @@ export function RecordsPanel() {
         </select>
       </div>
 
-      {pageError && (
-        <Banner variant="error" message={pageError} onDismiss={() => setPageError(null)} />
+      {pageError && failed && !pageError.dismissed && (
+        <Banner
+          variant="error"
+          message={pageError.message}
+          onDismiss={() => setPageError({ ...pageError, dismissed: true })}
+        />
       )}
 
       {!selectedType && (

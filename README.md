@@ -8,6 +8,27 @@ All patients come from [Synthea](https://synthea.mitre.org/), so no real people 
 
 ---
 
+## Milestone 4 at a glance
+
+In Milestone 4 we replaced the Streamlit chat with a React frontend, added login with passwords and
+feature flags, and put the whole application under continuous integration: GitHub Actions lints,
+tests and builds MAP on every pull request and on `master`, including end-to-end tests that drive the
+real frontend in a browser. Each row links its evidence:
+
+| Deliverable | Where |
+|---|---|
+| Application design: the user interface and its main flow, solution and technical architecture, data flow, a sequence diagram, the API contract summary, the code organization | [application-design.md](docs/milestone-4/application-design.md) |
+| Frontend connected to the API, end to end: chat with typed-out answers and clickable citations, Records, sign-up, the admin's patient picker; loading, error and empty states | Screenshots in [the user flow](docs/milestone-4/application-design.md#the-primary-user-flow-today) |
+| Containerized and run locally with one command: `docker compose up -d --build` starts Postgres, HAPI, the API at http://localhost:8000 and the frontend at http://localhost:8501 | [Local runbook](docs/runbooks/local.md), [Run MAP](#run-map) |
+| API: every endpoint, with its request, response and errors; Swagger at http://localhost:8000/docs | [api.md](docs/milestone-4/api.md), [error-handling.md](docs/milestone-4/error-handling.md) |
+| Continuous integration on GitHub Actions: Ruff, import layers, `tsc` and ESLint; unit, integration, system and end-to-end tests; the Docker builds | [Continuous integration](#continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| Automated tests: 629 Python tests (unit and integration), 31 frontend unit tests, 2 system tests against the running stack, 3 Playwright end-to-end tests, 24 infra tests | [testing.md](docs/milestone-4/testing.md) |
+| Coverage in CI: 78% of the backend and evaluation code (80% for the backend alone), with CI failing under 70% | [testing.md, Coverage](docs/milestone-4/testing.md#coverage) |
+| Test documentation: the tools, what each kind of test covers, how to run them locally | [testing.md](docs/milestone-4/testing.md), [Run the tests](#run-the-tests) |
+| Also new since Milestone 3: passwords, feature flags, and the frontend deployed to Cloud Run in front of the private API | [Cloud infrastructure, milestone 4](docs/milestone-4/cloud-infrastructure.md), [feature flags](docs/runbooks/feature-flags.md) |
+
+---
+
 ## Milestone 3 at a glance
 
 In Milestone 3 we deployed MAP to Google Cloud, added logs and traces, documented and tested the API,
@@ -63,6 +84,7 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 
 | Document | What it covers |
 |---|---|
+| [application-design.md](docs/milestone-4/application-design.md) | The application design: the user interface and its main flow, the solution and technical architecture, data flow, a sequence diagram, the API contract summary and the code organization |
 | [cloud-infrastructure.md](docs/milestone-4/cloud-infrastructure.md) | What changed in the cloud since Milestone 3, and how the public `frontend` reaches the private `app` |
 | [api.md](docs/milestone-4/api.md) | Every endpoint, with passwords, sign-up, uploads and feature flags |
 | [error-handling.md](docs/milestone-4/error-handling.md) | The error classes, with `login_failed`, `feature_paused` and `daily_limit` |
@@ -249,6 +271,7 @@ ac215_mappers/
 │   └── tests/             # Unit and integration tests
 ├── frontend/              # React chat (Vite, TypeScript), its nginx config and Dockerfile
 ├── evaluation/            # Tier 1 and Tier 2 evaluation, question sets, W&B tracking
+├── e2e/                   # Playwright end-to-end tests of the main user flows (README.md: how to run)
 ├── infra/                 # Pulumi program for Google Cloud, the HAPI image, the Cloud Run environment
 ├── synthea/               # Generates the synthetic patients: Dockerfile.generator, generate.sh
 ├── data-versioning/       # The DVC container and how we version the data
@@ -261,6 +284,8 @@ ac215_mappers/
 ├── compose.yaml           # Every container, the seed jobs, and the DVC tool
 ├── compose.observability.yaml  # The local trace viewer (Grafana)
 ├── compose.bge.yaml       # Run app and ingestion on bge-base, in its own database
+├── compose.ci.yaml        # The stub language model and test fixtures, for the system tests
+├── .github/workflows/     # CI: lint, test and build on every pull request and on master
 ├── pyproject.toml         # uv workspace (backend, evaluation) and pytest settings
 └── uv.lock                # Exact versions of all dependencies
 
@@ -479,16 +504,35 @@ docker compose exec app python -m cli.ingest search "blood pressure" --patient R
 
 ### Run the tests
 
-The tests need no Docker and no network: the integration tests mock Postgres, HAPI, Gemini and the
-embedding model. `uv run pytest` runs 396 tests (299 unit, 97 integration) in about 15 seconds.
-The Pulumi program is its own uv project, so its 9 tests run from `infra/`, with every Google Cloud call mocked.
+The Python tests need no Docker and no network: the integration tests mock Postgres, HAPI, Gemini and
+the embedding model. The frontend's unit tests run in jsdom. The system and end-to-end tests need
+the stack: [e2e/README.md](e2e/README.md) has their commands.
 
 ```bash
-uv run pytest -q                       # backend and evaluation
-(cd infra && uv run pytest -q)         # the Pulumi program
+uv run pytest -q                       # backend and evaluation: 629 tests
+uv run ruff check . && (cd backend && uv run lint-imports)
+(cd infra && uv run pytest -q)         # the Pulumi program, with every Google Cloud call mocked
+(cd frontend && npm ci && npm run typecheck && npm run lint && npm test)
 ```
 
-[docs/milestone-4/testing.md](docs/milestone-4/testing.md) describes what each kind of test covers.
+[docs/milestone-4/testing.md](docs/milestone-4/testing.md) describes the tools, what each kind of test
+covers, and the coverage.
+
+### Continuous integration
+
+GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every pull request and on
+every push to `master`; the Actions tab shows each run, and each job's command is the one above.
+
+| Job | What it checks |
+|---|---|
+| What changed | Decides which jobs run: none for a change to Markdown or `docs/` only, and the Docker builds on a pull request only when an image's inputs changed |
+| Python | `uv.lock` is up to date, Ruff, the import layers, the backend and evaluation tests; coverage under 70% fails the job |
+| Infra | The Pulumi program's tests |
+| Frontend | `tsc`, ESLint, the Vitest unit tests with coverage, the Vite build |
+| System | Starts the stack in Docker Compose with a stub language model, then runs the system tests and the Playwright tests |
+| Docker build | The `app`, `ingestion`, `evaluation` and `frontend` images |
+
+Nothing is deployed from CI, and no job calls Gemini, W&B or Google Cloud.
 
 ---
 
