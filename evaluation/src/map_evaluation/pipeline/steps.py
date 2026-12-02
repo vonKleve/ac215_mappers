@@ -110,12 +110,18 @@ def ask(args: argparse.Namespace) -> None:
     questions = tier2.load_questions(args.questions, args.split)
     patients = sorted({question["patient_id"] for question in questions})
     token = gcp.id_token(args.app_url)
+    # The runner logs in as each patient with the demo patients' password, and its first search as
+    # the admin; both passwords are secrets
+    with gcp.client() as http:
+        admin_password = gcp.read_secret(http, args.project, args.admin_password_secret)
+        patient_password = gcp.read_secret(http, args.project, args.patient_password_secret)
     # Every question's patient must be loaded, or MAP can't answer for them
-    missing = set(patients) - served_patients(args.app_url, token)
+    missing = set(patients) - served_patients(args.app_url, token, admin_password)
     if missing:
         raise SystemExit(f"app doesn't serve {len(missing)} of the {len(patients)} patients in "
                          f"{args.questions.name}, e.g. {sorted(missing)[0]}")
-    os.environ["EVAL_ID_TOKEN"] = token
+    os.environ.update({"EVAL_ID_TOKEN": token, "MAP_ADMIN_PASSWORD": admin_password,
+                       "MAP_PATIENT_PASSWORD": patient_password})
     args.answers.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as fhir_dir, gcp.client() as http:
         for patient_id in patients:
@@ -196,12 +202,15 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.set_defaults(run=gate)
 
     p = steps.add_parser("ask", help="Tier 2: ask app the questions as each patient and score the answers in code")
+    p.add_argument("--project", required=True, help="where the password secrets are")
     p.add_argument("--app-url", required=True)
     p.add_argument("--data-bucket", required=True, help="the bundles bucket, for the citation check")
     p.add_argument("--questions", type=Path, required=True, help="the Tier 2 questions (EV-1)")
     p.add_argument("--answers", type=Path, required=True, help="where the answers and their scores go")
     p.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     p.add_argument("--runs", type=int, default=1, help="times each question is asked")
+    p.add_argument("--admin-password-secret", default="admin-password")
+    p.add_argument("--patient-password-secret", default="demo-patient-password")
     p.set_defaults(run=ask)
 
     # Starting bars, a margin under the MS3 EV-1 dev scores (0.986, 0.955, 1.0); revisit after the

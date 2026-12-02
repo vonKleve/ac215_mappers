@@ -155,20 +155,28 @@ def test_the_run_request_comes_from_the_stack_outputs() -> None:
     assert request["runtimeConfig"]["parameterValues"]["tier2_runs"] == 1
 
 
-# The ask step with Google Cloud and the Tier 2 runner faked: app serves `served`, the bucket holds a
-# bundle for every patient, and tier2.main records what it was called with and which bundles it found
+# The ask step with Google Cloud and the Tier 2 runner faked: app serves `served` (to the admin
+# password only), each secret holds "<name>-value", the bucket holds a bundle for every patient, and
+# tier2.main records what it was called with, which bundles it found and the login settings it got
 def fake_ask(monkeypatch: pytest.MonkeyPatch, served: set[str]) -> list[dict]:
     calls = []
+
+    def served_patients(app_url: str, token: str, admin_password: str) -> set[str]:
+        assert admin_password == "admin-password-value"
+        return served
 
     def tier2_main(argv: list[str]) -> None:
         fhir_dir = Path(argv[argv.index("--fhir-dir") + 1])
         calls.append({"argv": argv, "bundles": sorted(path.name for path in fhir_dir.iterdir()),
-                      "token": os.environ.get("EVAL_ID_TOKEN")})
+                      **{name: os.environ.get(name)
+                         for name in ("EVAL_ID_TOKEN", "MAP_ADMIN_PASSWORD", "MAP_PATIENT_PASSWORD")}})
 
-    monkeypatch.setenv("EVAL_ID_TOKEN", "before")   # restored after the test
+    for name in ("EVAL_ID_TOKEN", "MAP_ADMIN_PASSWORD", "MAP_PATIENT_PASSWORD"):
+        monkeypatch.setenv(name, "before")   # restored after the test
     monkeypatch.setattr(gcp, "id_token", lambda audience: "token-1")
-    monkeypatch.setattr(steps, "served_patients", lambda app_url, token: served)
+    monkeypatch.setattr(steps, "served_patients", served_patients)
     monkeypatch.setattr(gcp, "client", contextlib.nullcontext)
+    monkeypatch.setattr(gcp, "read_secret", lambda http, project, secret: f"{secret}-value")
     monkeypatch.setattr(gcp, "read_object", lambda http, bucket, name: f"{bucket}/{name}".encode())
     monkeypatch.setattr(steps.tier2, "main", tier2_main)
     return calls
@@ -178,8 +186,8 @@ def ask_args(tmp_path: Path) -> list[str]:
     questions = tmp_path / "ev-1.jsonl"
     questions.write_text("\n".join([question("a", SERVED, []), question("b", SERVED, ["obs-1"]),
                                     question("c", OTHER, [], split="test")]))
-    return ["ask", "--app-url", "https://app", "--data-bucket", "p-data", "--questions", str(questions),
-            "--answers", str(tmp_path / "out" / "answers.json")]
+    return ["ask", "--project", "p", "--app-url", "https://app", "--data-bucket", "p-data",
+            "--questions", str(questions), "--answers", str(tmp_path / "out" / "answers.json")]
 
 
 def test_ask_copies_the_patients_bundles_and_runs_tier2_against_app(tmp_path: Path,
@@ -190,7 +198,10 @@ def test_ask_copies_the_patients_bundles_and_runs_tier2_against_app(tmp_path: Pa
 
     # Dev questions only: one patient, so one bundle, read from where the ingestion job reads it
     assert calls[0]["bundles"] == [f"{SERVED}.json"]
-    assert calls[0]["token"] == "token-1"
+    # The runner calls app with the step's identity token and logs in with the two password secrets
+    assert calls[0]["EVAL_ID_TOKEN"] == "token-1"
+    assert calls[0]["MAP_ADMIN_PASSWORD"] == "admin-password-value"
+    assert calls[0]["MAP_PATIENT_PASSWORD"] == "demo-patient-password-value"
     argv = calls[0]["argv"]
     assert argv[argv.index("--base-url") + 1] == "https://app"
     assert argv[argv.index("--split") + 1] == "dev"

@@ -77,6 +77,11 @@ gcp.secretmanager.SecretIamMember(
     "pipeline-reads-admin-password", secret_id=admin_password_secret.id,
     role="roles/secretmanager.secretAccessor", member=pipeline_sa.member
 )
+# Tier 2's ask step logs in as each demo patient, as a patient would
+gcp.secretmanager.SecretIamMember(
+    "pipeline-reads-demo-patient-password", secret_id=demo_patient_password_secret.id,
+    role="roles/secretmanager.secretAccessor", member=pipeline_sa.member
+)
 # follows the ingestion job's execution until it ends (read-only)
 gcp.projects.IAMMember("pipeline-follows-run-jobs", project=project, role="roles/run.viewer", member=pipeline_sa.member)
 # signs its own identity token for app, in case Vertex AI's metadata server serves none

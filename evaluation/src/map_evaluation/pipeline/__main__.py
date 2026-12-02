@@ -58,10 +58,11 @@ def build_pipeline(image: str):
 
     # Tier 2: ask app the EV-1 questions as each patient, and score the answers in code
     @dsl.container_component
-    def ask_questions(app_url: str, data_bucket: str, split: str, runs: int, answers: dsl.Output[dsl.Artifact]):
+    def ask_questions(project: str, app_url: str, data_bucket: str, split: str, runs: int,
+                      answers: dsl.Output[dsl.Artifact]):
         return dsl.ContainerSpec(image=image, command=STEPS, args=[
-            "ask", "--app-url", app_url, "--data-bucket", data_bucket, "--questions", TIER2_QUESTIONS_IN_IMAGE,
-            "--split", split, "--runs", runs, "--answers", answers.path])
+            "ask", "--project", project, "--app-url", app_url, "--data-bucket", data_bucket,
+            "--questions", TIER2_QUESTIONS_IN_IMAGE, "--split", split, "--runs", runs, "--answers", answers.path])
 
     @dsl.pipeline(name="map-eval-tier1",
                   description="Load the demo data, score the record search with Tier 1, log it to W&B, gate it")
@@ -75,7 +76,7 @@ def build_pipeline(image: str):
                                  questions=selected.outputs["questions"]).set_display_name("3 evaluate search")
         checked = gate(threshold=threshold, results=scored.outputs["results"]).set_display_name("4 gate")
         # Tier 2 starts after ingest too, so it runs next to Tier 1
-        asked = ask_questions(app_url=app_url, data_bucket=data_bucket, split=split,
+        asked = ask_questions(project=project, app_url=app_url, data_bucket=data_bucket, split=split,
                               runs=tier2_runs).set_display_name("tier 2: ask").after(loaded)
         for task in (loaded, selected, scored, checked, asked):
             task.set_caching_options(False)
