@@ -1,7 +1,9 @@
 """The Vertex AI pipeline: question selection, the gate, waiting for the ingestion job, the
 compiled pipeline and the run request. Nothing reaches Google Cloud."""
 import argparse
+import contextlib
 import json
+import os
 from pathlib import Path
 
 import httpx
@@ -48,6 +50,36 @@ def test_the_gate_fails_the_step_under_the_threshold(tmp_path: Path) -> None:
     assert exit_.value.code == 1
 
 
+def judged_file(tmp_path: Path, **scores: float | None) -> Path:
+    summary = {"answers": 30, "errors": 0, "citation_validity": 0.95, "groundedness": 0.9, "behavior_ok": 0.8}
+    path = tmp_path / "judged.json"
+    path.write_text(json.dumps({"config": {}, "summary": {"all": summary | scores}, "results": []}))
+    return path
+
+
+def test_the_tier2_gate_passes_at_its_bars(tmp_path: Path, capsys: pytest.CaptureFixture) -> None:
+    steps.main(["tier2-gate", "--results", str(judged_file(tmp_path))])
+
+    assert capsys.readouterr().out.count("passes") == 3
+
+
+@pytest.mark.parametrize("scores", [{"citation_validity": 0.94}, {"groundedness": 0.89}, {"behavior_ok": 0.7},
+                                    {"groundedness": None}])
+def test_the_tier2_gate_fails_when_a_score_is_low_or_not_measured(tmp_path: Path, scores: dict) -> None:
+    with pytest.raises(SystemExit) as exit_:
+        steps.main(["tier2-gate", "--results", str(judged_file(tmp_path, **scores))])
+
+    assert exit_.value.code == 1
+
+
+def test_the_ms3_ev1_dev_run_passes_the_tier2_gate(capsys: pytest.CaptureFixture) -> None:
+    ms3_run = Path(__file__).resolve().parents[1] / "results/t2a-dev-judged.json"
+
+    steps.main(["tier2-gate", "--results", str(ms3_run)])
+
+    assert "fails" not in capsys.readouterr().out
+
+
 def run_api(polls: list[dict]) -> tuple[httpx.Client, list[httpx.Request]]:
     """A fake Cloud Run API: the run call answers the first operation, each poll the next one."""
     answers, seen = iter(polls), []
@@ -83,18 +115,25 @@ def test_run_job_fails_when_the_execution_fails(done: dict) -> None:
         gcp.run_job(http, "p", "r", "ingestion", sleep=lambda _: None)
 
 
-def test_the_pipeline_runs_four_uncached_steps_in_the_image() -> None:
+def test_the_pipeline_runs_its_steps_uncached_in_the_image() -> None:
     spec = pipeline.compile_spec("registry/evaluation@sha256:abc")
 
     tasks = spec["root"]["dag"]["tasks"]
     assert sorted(task["taskInfo"]["name"] for task in tasks.values()) == [
-        "1 ingest", "2 select questions", "3 evaluate search", "4 gate"]
+        "1 ingest", "2 select questions", "3 evaluate search", "4 gate",
+        "tier 2: ask", "tier 2: gate", "tier 2: judge"]
+    # Tier 2 waits only for ingest, so it runs next to Tier 1; then judge, then gate
+    assert tasks["ask-questions"]["dependentTasks"] == ["ingest"]
+    assert tasks["judge-answers"]["dependentTasks"] == ["ask-questions"]
+    assert tasks["tier2-gate"]["dependentTasks"] == ["judge-answers"]
     assert not any(task.get("cachingOptions", {}).get("enableCache") for task in tasks.values())
     images = {executor["container"]["image"] for executor in spec["deploymentSpec"]["executors"].values()}
     assert images == {"registry/evaluation@sha256:abc"}
     defaults = spec["root"]["inputDefinitions"]["parameters"]
     assert defaults["threshold"]["defaultValue"] == 0.7
     assert defaults["split"]["defaultValue"] == "dev"
+    assert defaults["judge_model"]["defaultValue"] == "google-cloud:gemini-3.8-flash"
+    assert defaults["tier2_min_behavior"]["defaultValue"] == 0.8
 
 
 def test_the_image_is_named_by_digest_alone() -> None:
@@ -109,7 +148,8 @@ def test_the_run_request_comes_from_the_stack_outputs() -> None:
     outputs = {"project": "p", "region": "us-east1", "app_url": "https://app", "evaluation_image": "img@sha256:1",
                "pipeline_service_account": "map-pipeline@p.iam.gserviceaccount.com", "pipeline_bucket": "p-pipe",
                "data_bundles_bucket": "p-data", "ingestion_job": "ingestion"}
-    args = argparse.Namespace(k=8, split="dev", threshold=0.7, wandb_entity="team", wandb_project="map-eval")
+    args = argparse.Namespace(k=8, split="dev", threshold=0.7, wandb_entity="team", wandb_project="map-eval",
+                              tier2_runs=1)
 
     request = pipeline.job_request(outputs, args, "map-eval-tier1-1")
 
@@ -117,6 +157,110 @@ def test_the_run_request_comes_from_the_stack_outputs() -> None:
     assert request["runtimeConfig"]["gcsOutputDirectory"] == "gs://p-pipe/pipeline-root"
     assert request["runtimeConfig"]["parameterValues"]["threshold"] == 0.7
     assert request["runtimeConfig"]["parameterValues"]["app_url"] == "https://app"
+    assert request["runtimeConfig"]["parameterValues"]["tier2_runs"] == 1
+
+
+# The ask step with Google Cloud and the Tier 2 runner faked: app serves `served` (to the admin
+# password only), each secret holds "<name>-value", the bucket holds a bundle for every patient, and
+# tier2.main records what it was called with, which bundles it found and the login settings it got
+def fake_ask(monkeypatch: pytest.MonkeyPatch, served: set[str]) -> list[dict]:
+    calls = []
+
+    def served_patients(app_url: str, token: str, admin_password: str) -> set[str]:
+        assert admin_password == "admin-password-value"
+        return served
+
+    def tier2_main(argv: list[str]) -> None:
+        fhir_dir = Path(argv[argv.index("--fhir-dir") + 1])
+        calls.append({"argv": argv, "bundles": sorted(path.name for path in fhir_dir.iterdir()),
+                      **{name: os.environ.get(name)
+                         for name in ("EVAL_ID_TOKEN", "MAP_ADMIN_PASSWORD", "MAP_PATIENT_PASSWORD")}})
+
+    for name in ("EVAL_ID_TOKEN", "MAP_ADMIN_PASSWORD", "MAP_PATIENT_PASSWORD"):
+        monkeypatch.setenv(name, "before")   # restored after the test
+    monkeypatch.setattr(gcp, "id_token", lambda audience: "token-1")
+    monkeypatch.setattr(steps, "served_patients", served_patients)
+    monkeypatch.setattr(gcp, "client", contextlib.nullcontext)
+    monkeypatch.setattr(gcp, "read_secret", lambda http, project, secret: f"{secret}-value")
+    monkeypatch.setattr(gcp, "read_object", lambda http, bucket, name: f"{bucket}/{name}".encode())
+    monkeypatch.setattr(steps.tier2, "main", tier2_main)
+    return calls
+
+
+def ask_args(tmp_path: Path) -> list[str]:
+    questions = tmp_path / "ev-1.jsonl"
+    questions.write_text("\n".join([question("a", SERVED, []), question("b", SERVED, ["obs-1"]),
+                                    question("c", OTHER, [], split="test")]))
+    return ["ask", "--project", "p", "--app-url", "https://app", "--data-bucket", "p-data",
+            "--questions", str(questions), "--answers", str(tmp_path / "out" / "answers.json")]
+
+
+def test_ask_copies_the_patients_bundles_and_runs_tier2_against_app(tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_ask(monkeypatch, served={SERVED})
+
+    steps.main(ask_args(tmp_path))
+
+    # Dev questions only: one patient, so one bundle, read from where the ingestion job reads it
+    assert calls[0]["bundles"] == [f"{SERVED}.json"]
+    # The runner calls app with the step's identity token and logs in with the two password secrets
+    assert calls[0]["EVAL_ID_TOKEN"] == "token-1"
+    assert calls[0]["MAP_ADMIN_PASSWORD"] == "admin-password-value"
+    assert calls[0]["MAP_PATIENT_PASSWORD"] == "demo-patient-password-value"
+    argv = calls[0]["argv"]
+    assert argv[argv.index("--base-url") + 1] == "https://app"
+    assert argv[argv.index("--split") + 1] == "dev"
+    assert argv[argv.index("--runs") + 1] == "1"
+    assert (tmp_path / "out").is_dir()
+
+
+def test_ask_stops_when_app_does_not_serve_a_patient(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_ask(monkeypatch, served={OTHER})
+
+    with pytest.raises(SystemExit, match="doesn't serve 1 of the 1 patients"):
+        steps.main(ask_args(tmp_path))
+
+    assert calls == []
+
+
+def test_judge_reads_chunks_from_app_judges_on_vertex_and_logs_to_wandb(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = []
+
+    def judge_main(argv: list[str]) -> None:
+        fhir_dir = Path(argv[argv.index("--fhir-dir") + 1])
+        calls.append({"argv": argv, "bundles": sorted(path.name for path in fhir_dir.iterdir()),
+                      **{name: os.environ.get(name) for name in
+                         ("EVAL_ID_TOKEN", "MAP_ADMIN_PASSWORD", "WANDB_API_KEY", "GOOGLE_CLOUD_PROJECT")}})
+
+    for name in ("EVAL_ID_TOKEN", "MAP_ADMIN_PASSWORD", "WANDB_API_KEY", "WANDB_DIR", "GOOGLE_CLOUD_PROJECT"):
+        monkeypatch.setenv(name, "before")   # restored after the test
+    monkeypatch.setattr(gcp, "id_token", lambda audience: "token-1")
+    monkeypatch.setattr(gcp, "client", contextlib.nullcontext)
+    monkeypatch.setattr(gcp, "read_secret", lambda http, project, secret: f"{secret}-value")
+    monkeypatch.setattr(gcp, "read_object", lambda http, bucket, name: f"{bucket}/{name}".encode())
+    monkeypatch.setattr(steps.judge, "main", judge_main)
+    questions = tmp_path / "ev-1.jsonl"
+    questions.write_text("\n".join([question("a", SERVED, []), question("c", OTHER, [], split="test")]))
+    answers = tmp_path / "answers.json"
+    answers.write_text(json.dumps({"config": {"split": "dev"}, "results": [{"qid": "a", "run": 1}]}))
+
+    steps.main(["judge", "--project", "p", "--app-url", "https://app", "--data-bucket", "p-data",
+                "--questions", str(questions), "--answers", str(answers), "--judged", str(tmp_path / "j" / "judged.json"),
+                "--wandb-entity", "team"])
+
+    # Only the answered questions' patients' bundles; the judge runs as the pipeline, on Vertex AI
+    assert calls[0]["bundles"] == [f"{SERVED}.json"]
+    assert calls[0]["EVAL_ID_TOKEN"] == "token-1"
+    assert calls[0]["MAP_ADMIN_PASSWORD"] == "admin-password-value"
+    assert calls[0]["WANDB_API_KEY"] == "wandb-api-key-value"
+    assert calls[0]["GOOGLE_CLOUD_PROJECT"] == "p"
+    argv = calls[0]["argv"]
+    assert argv[argv.index("--base-url") + 1] == "https://app"   # the cited chunks come from app
+    assert argv[argv.index("--judge-model") + 1] == "google-cloud:gemini-3.8-flash"
+    assert argv[argv.index("--wandb-group") + 1] == "vertex-pipeline"
+    assert argv[argv.index("--name") + 1] == "tier2-dev"
+    assert (tmp_path / "j").is_dir()
 
 
 def test_the_image_commit_names_the_code(monkeypatch: pytest.MonkeyPatch) -> None:

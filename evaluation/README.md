@@ -164,6 +164,8 @@ uv run --project evaluation python -m map_evaluation.labels agree \
   in the cloud they are the Secret Manager secrets `demo-patient-password` and `admin-password`.
 - The judge reads the cited records' chunks from Postgres and their FHIR fields from
   `data/raw/synthea-boston-v2/fhir`.
+- To judge with Gemini on Vertex AI instead of the API key, pass `--judge-model google-cloud:gemini-3.8-flash`.
+  It runs as your `gcloud auth application-default login`, in the project `gcloud config` sets.
 
 ## Compare embedding models
 

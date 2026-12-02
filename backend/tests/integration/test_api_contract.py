@@ -38,6 +38,7 @@ DOCUMENTED: dict[tuple[str, str], tuple[set[str] | None, set[str] | None]] = {
     ("POST", "/api/v1/rag/search"): ({"prompt", "patient_id", "top_k"},
                                      {"evidence", "delivered_chunk_ids", "context_char_budget", "query_metadata",
                                       "warnings"}),
+    ("POST", "/api/v1/rag/chunks"): ({"patient_id", "record_ids"}, {"dataset_id", "chunks"}),
 }
 # Callable without a session
 PUBLIC = {("GET", "/health"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/patients")}
@@ -49,6 +50,7 @@ BODIES = {
     "/api/v1/auth/switch": {"patient_id": "patient-b"},
     "/api/v1/rag/query": {"prompt": "Question", "patient_id": "patient-a"},
     "/api/v1/rag/search": {"prompt": "Question", "patient_id": "patient-a"},
+    "/api/v1/rag/chunks": {"patient_id": "patient-a", "record_ids": ["Observation/obs-a"]},
 }
 
 # The app's own endpoints, from its schema: FastAPI keeps included routers out of app.routes.

@@ -22,6 +22,8 @@ from map_evaluation.pipeline import gcp
 
 STEPS = ["python", "-m", "map_evaluation.pipeline.steps"]
 QUESTIONS_IN_IMAGE = "/app/datasets/tier1.v2.jsonl"
+# Tier 2's questions: EV-1, whose 5 patients are the 5 the cloud serves
+TIER2_QUESTIONS_IN_IMAGE = "/app/datasets/ev-1.jsonl"
 WANDB_ENTITY = "hkdubu-harvard-university"
 DONE = {"PIPELINE_STATE_SUCCEEDED", "PIPELINE_STATE_FAILED", "PIPELINE_STATE_CANCELLED"}
 
@@ -54,18 +56,54 @@ def build_pipeline(image: str):
         return dsl.ContainerSpec(image=image, command=STEPS,
                                  args=["gate", "--results", results.path, "--threshold", threshold])
 
+    # Tier 2: ask app the EV-1 questions as each patient, and score the answers in code
+    @dsl.container_component
+    def ask_questions(project: str, app_url: str, data_bucket: str, split: str, runs: int,
+                      answers: dsl.Output[dsl.Artifact]):
+        return dsl.ContainerSpec(image=image, command=STEPS, args=[
+            "ask", "--project", project, "--app-url", app_url, "--data-bucket", data_bucket,
+            "--questions", TIER2_QUESTIONS_IN_IMAGE, "--split", split, "--runs", runs, "--answers", answers.path])
+
+    # Tier 2: Gemini on Vertex AI judges the answers, and the run goes to W&B
+    @dsl.container_component
+    def judge_answers(project: str, app_url: str, data_bucket: str, judge_model: str, wandb_entity: str,
+                      wandb_project: str, answers: dsl.Input[dsl.Artifact], judged: dsl.Output[dsl.Artifact]):
+        return dsl.ContainerSpec(image=image, command=STEPS, args=[
+            "judge", "--project", project, "--app-url", app_url, "--data-bucket", data_bucket,
+            "--questions", TIER2_QUESTIONS_IN_IMAGE, "--answers", answers.path, "--judged", judged.path,
+            "--judge-model", judge_model, "--wandb-entity", wandb_entity, "--wandb-project", wandb_project])
+
+    # Tier 2: fails the run when a key score is under its bar
+    @dsl.container_component
+    def tier2_gate(min_citation_validity: float, min_groundedness: float, min_behavior: float,
+                   judged: dsl.Input[dsl.Artifact]):
+        return dsl.ContainerSpec(image=image, command=STEPS, args=[
+            "tier2-gate", "--results", judged.path, "--min-citation-validity", min_citation_validity,
+            "--min-groundedness", min_groundedness, "--min-behavior", min_behavior])
+
     @dsl.pipeline(name="map-eval-tier1",
                   description="Load the demo data, score the record search with Tier 1, log it to W&B, gate it")
     def pipeline(project: str, region: str, app_url: str, data_bucket: str, ingestion_job: str = "ingestion",
                  k: int = 8, split: str = "dev", threshold: float = 0.7, wandb_entity: str = WANDB_ENTITY,
-                 wandb_project: str = "map-eval"):
+                 wandb_project: str = "map-eval", tier2_runs: int = 1,
+                 judge_model: str = "google-cloud:gemini-3.8-flash", tier2_min_citation_validity: float = 0.95,
+                 tier2_min_groundedness: float = 0.9, tier2_min_behavior: float = 0.8):
         loaded = ingest(project=project, region=region, job=ingestion_job).set_display_name("1 ingest")
         selected = select_questions(project=project, app_url=app_url).set_display_name("2 select questions").after(loaded)
         scored = evaluate_search(project=project, app_url=app_url, data_bucket=data_bucket, k=k, split=split,
                                  wandb_entity=wandb_entity, wandb_project=wandb_project,
                                  questions=selected.outputs["questions"]).set_display_name("3 evaluate search")
         checked = gate(threshold=threshold, results=scored.outputs["results"]).set_display_name("4 gate")
-        for task in (loaded, selected, scored, checked):
+        # Tier 2 starts after ingest too, so it runs next to Tier 1
+        asked = ask_questions(project=project, app_url=app_url, data_bucket=data_bucket, split=split,
+                              runs=tier2_runs).set_display_name("tier 2: ask").after(loaded)
+        judged = judge_answers(project=project, app_url=app_url, data_bucket=data_bucket, judge_model=judge_model,
+                               wandb_entity=wandb_entity, wandb_project=wandb_project,
+                               answers=asked.outputs["answers"]).set_display_name("tier 2: judge")
+        tier2_checked = tier2_gate(min_citation_validity=tier2_min_citation_validity,
+                                   min_groundedness=tier2_min_groundedness, min_behavior=tier2_min_behavior,
+                                   judged=judged.outputs["judged"]).set_display_name("tier 2: gate")
+        for task in (loaded, selected, scored, checked, asked, judged, tier2_checked):
             task.set_caching_options(False)
 
     return pipeline
@@ -96,6 +134,7 @@ def job_request(outputs: dict, args: argparse.Namespace, job_id: str) -> dict:
                 "data_bucket": outputs["data_bundles_bucket"], "ingestion_job": outputs["ingestion_job"],
                 "k": args.k, "split": args.split, "threshold": args.threshold,
                 "wandb_entity": args.wandb_entity, "wandb_project": args.wandb_project,
+                "tier2_runs": args.tier2_runs,
             },
         },
     }
@@ -147,6 +186,7 @@ def main(argv: list[str] | None = None) -> None:
                    help="test is for a final run only: the gate must not be tuned on it")
     p.add_argument("--wandb-entity", default=WANDB_ENTITY)
     p.add_argument("--wandb-project", default="map-eval")
+    p.add_argument("--tier2-runs", type=int, default=1, help="times Tier 2 asks each EV-1 question")
     p.add_argument("--wait", action="store_true", help="wait for the run; exit 1 unless it succeeds")
     p.set_defaults(run=submit)
 

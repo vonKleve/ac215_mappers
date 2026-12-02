@@ -18,10 +18,15 @@
 #   DATABASE_URL=... uv run --env-file ../secrets/secrets.env python -m map_evaluation.judge \
 #       tier2-dev.json --out tier2-dev-judged.json [--questions <the run's question file>]
 #
+# A plain --judge-model calls the Gemini API with GEMINI_API_KEY. "google-cloud:<model>" (as in the
+# backend's LANGUAGE_MODEL) calls Gemini on Vertex AI instead, as the signed-in Google account: your
+# `gcloud auth application-default login` on a laptop, the service account in the pipeline. No key.
+#
 # --out is saved after every answer. If the judge stops (e.g. Gemini's limits), run the same command
 # with --resume: it continues --out and skips the answers already scored.
 import argparse
 import contextlib
+import functools
 import json
 import os
 import re
@@ -29,17 +34,26 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
+import google.auth
+import httpx
 import psycopg
+from google.auth.transport.requests import Request
 
 from map_evaluation.citations import BRACKETS, REFERENCE
+from map_evaluation.client import SearchClient, admin_password_from_env
 from map_evaluation.tier2 import COLUMNS, fhir_dir_for, load_questions, log_to_wandb, summarize
 
 DEFAULT_MODEL = "gemini-3.8-flash"
 # The dataset whose chunks are the evidence, when neither --dataset nor the run names one
 DEFAULT_DATASET = os.environ.get("RAG_DATASET_ID", "synthea-boston-v2-demo")
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+# Gemini on Vertex AI, at location global (where the app's model runs too)
+VERTEX = "google-cloud:"
+VERTEX_API = ("https://aiplatform.googleapis.com/v1/projects/{project}/locations/global"
+              "/publishers/google/models/{model}:generateContent")
 RELEVANCE_SCORE = {"yes": 1.0, "partly": 0.5, "no": 0.0}
 # FHIR fields not shown to the judge: bookkeeping, the HTML summary, and base64 note text
 # (the chunk already holds the decoded note)
@@ -133,19 +147,51 @@ def bundle_records(bundle_path: Path) -> dict[str, dict]:
     return {f"{r['resourceType']}/{r['id']}": r for r in (entry["resource"] for entry in bundle["entry"])}
 
 
-# The evidence for each cited record: its own chunk (or else a chunk that holds it, e.g. a lab
-# history), then its FHIR fields. Only valid citations are looked up; the others have no evidence.
-def evidence_for(conn: psycopg.Connection, patient_id: str, citations: dict,
-                 records: dict[str, dict], dataset: str = DEFAULT_DATASET) -> dict[str, str]:
+# Where the judge reads the chunk text of cited records: (patient ID, cited "Type/id"s) -> {ref: text},
+# for each record that has a chunk
+ChunkText = Callable[[str, list[str]], dict[str, str]]
+
+
+# From Postgres (DATABASE_URL), e.g. locally: each record's own chunk, or else a chunk that holds
+# it (e.g. a lab history), in the given dataset
+def database_chunks(conn: psycopg.Connection, dataset: str) -> ChunkText:
+    def chunk_text(patient_id: str, refs: list[str]) -> dict[str, str]:
+        texts = {}
+        for ref in refs:
+            record_id = ref.split("/", 1)[1]
+            row = conn.execute(
+                "SELECT text FROM chunks WHERE dataset = %s AND patient_id = %s AND (id = %s OR %s = ANY(source_ids))"
+                " ORDER BY (id = %s) DESC LIMIT 1",
+                (dataset, patient_id, record_id, record_id, record_id)).fetchone()
+            if row:
+                texts[ref] = row[0]
+        return texts
+    return chunk_text
+
+
+# From app's POST /api/v1/rag/chunks, as the admin: the same chunks, for where Postgres is out of
+# reach (the cloud pipeline). app must read the run's dataset, or the evidence would be another index's.
+def app_chunks(base_url: str, dataset: str, patient_id: str) -> ChunkText:
+    client = SearchClient(base_url, admin_password=admin_password_from_env(), id_token=os.environ.get("EVAL_ID_TOKEN"))
+    client.login(patient_id)   # an admin session names one patient; each request names its own
+
+    def chunk_text(patient_id: str, refs: list[str]) -> dict[str, str]:
+        served, texts = client.record_chunks(patient_id, refs)
+        if served != dataset:
+            raise SystemExit(f"app reads dataset {served}, but the run's answers came from {dataset}")
+        return texts
+    return chunk_text
+
+
+# The evidence for each cited record: its chunk text, then its FHIR fields. Only valid citations
+# are looked up; the others have no evidence.
+def evidence_for(chunk_text: ChunkText, patient_id: str, citations: dict,
+                 records: dict[str, dict]) -> dict[str, str]:
     valid = [ref for ref in citations["cited"] if ref not in citations["invalid"]]
+    texts = chunk_text(patient_id, valid) if valid else {}
     evidence = {}
     for ref in valid:
-        record_id = ref.split("/", 1)[1]
-        row = conn.execute(
-            "SELECT text FROM chunks WHERE dataset = %s AND patient_id = %s AND (id = %s OR %s = ANY(source_ids))"
-            " ORDER BY (id = %s) DESC LIMIT 1",
-            (dataset, patient_id, record_id, record_id, record_id)).fetchone()
-        parts = [row[0]] if row else []
+        parts = [texts[ref]] if ref in texts else []
         if ref in records:
             fields = {key: value for key, value in records[ref].items() if key not in LEFT_OUT}
             parts.append("FHIR record: " + json.dumps(fields))
@@ -174,6 +220,30 @@ def without_citations(text: str) -> str:
     return re.sub(r"[ \t]+([.,;:)])", r"\1", re.sub(r"[ \t]{2,}", " ", text)).strip()
 
 
+# The signed-in Google account and its project, read once (gcloud's login, or the pipeline's
+# service account)
+@functools.cache
+def _google_login() -> tuple[google.auth.credentials.Credentials, str]:
+    credentials, project = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    if not project:
+        raise SystemExit("no Google Cloud project: run `gcloud config set project <project>` "
+                         "or set GOOGLE_CLOUD_PROJECT")
+    return credentials, project
+
+
+# Where one Gemini call goes and how it signs in: Vertex AI with an access token for
+# "google-cloud:<model>", else the Gemini API with the key
+def _endpoint(model: str) -> tuple[str, dict[str, str]]:
+    if not model.startswith(VERTEX):
+        return API.format(model=model), {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}
+    credentials, project = _google_login()
+    url = VERTEX_API.format(project=project, model=model.removeprefix(VERTEX))
+    headers: dict[str, str] = {}
+    # Adds the access token (refreshed when it expires) and, for a person's login, the quota project
+    credentials.before_request(Request(), "POST", url, headers)
+    return url, headers
+
+
 # One Gemini call that must return JSON in `schema`; retried when Gemini is busy, rate-limits us,
 # or the connection drops
 def _generate(model: str, instructions: str, prompt: str, schema: dict) -> dict:
@@ -181,9 +251,11 @@ def _generate(model: str, instructions: str, prompt: str, schema: dict) -> dict:
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": 0, "responseMimeType": "application/json",
                                  "responseSchema": schema}}
-    headers = {"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]}
-    request = urllib.request.Request(API.format(model=model), json.dumps(body).encode(), headers)
     for attempt in range(4):
+        # Built on every try, so a retry after a long wait gets a fresh access token
+        url, headers = _endpoint(model)
+        request = urllib.request.Request(url, json.dumps(body).encode(),
+                                         {"Content-Type": "application/json"} | headers)
         try:
             with urllib.request.urlopen(request, timeout=180) as response:
                 reply = json.load(response)
@@ -233,11 +305,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("results", type=Path, help="a tier2 --out file")
     parser.add_argument("--questions", type=Path, default=Path(__file__).resolve().parents[2] / "datasets/ev-1.jsonl",
                         help="the question file the run asked (default: EV-1); a row's `response` is its answer key")
-    parser.add_argument("--judge-model", default=DEFAULT_MODEL)
+    parser.add_argument("--judge-model", default=DEFAULT_MODEL,
+                        help="a Gemini model; prefix it with google-cloud: to call it on Vertex AI")
     parser.add_argument("--dataset", help="the dataset whose chunks are the evidence (default: the one the "
                                           "run recorded, else $RAG_DATASET_ID, else synthea-boston-v2-demo)")
     parser.add_argument("--fhir-dir", type=Path, help="raw FHIR bundles, for the cited records "
                                                       "(default: from each question's dataset, as in tier2)")
+    parser.add_argument("--base-url", help="read the cited chunks from this app's POST /api/v1/rag/chunks "
+                                           "instead of Postgres (needs MAP_ADMIN_PASSWORD, and EVAL_ID_TOKEN for "
+                                           "Cloud Run); app must read the run's dataset")
     parser.add_argument("--correctness-only", action="store_true",
                         help="keep the saved groundedness, relevance and advice scores and only grade "
                              "against the answer key (needs no database)")
@@ -248,6 +324,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--wandb-project", default="map-eval")
     parser.add_argument("--wandb-entity", help="W&B team; your own account if not set")
     parser.add_argument("--name", help="run name shown in W&B")
+    parser.add_argument("--wandb-group", help="W&B group, e.g. vertex-pipeline")
     args = parser.parse_args(argv)
 
     if args.resume and not args.out.exists():
@@ -262,16 +339,20 @@ def main(argv: list[str] | None = None) -> None:
     dataset = args.dataset or saved["config"].get("dataset") or DEFAULT_DATASET
     config = saved["config"] | {"judge_model": args.judge_model}
     if not args.correctness_only:
-        config["judge_dataset"] = dataset
+        config |= {"judge_dataset": dataset, "judge_evidence": "app" if args.base_url else "postgres"}
 
     def save(summary: dict | None = None) -> None:
         args.out.write_text(json.dumps({"config": config, "summary": summary, "results": results}, indent=2),
                             encoding="utf-8")
 
     records = {}  # each patient's bundle, read once
-    # Grading against the answer key alone reads no evidence, so it needs no database
-    database = contextlib.nullcontext() if args.correctness_only else psycopg.connect(os.environ["DATABASE_URL"])
-    with database as conn:
+    with contextlib.ExitStack() as stack:
+        # Grading against the answer key alone reads no evidence, so it needs neither app nor Postgres
+        chunk_text = None
+        if args.base_url and not args.correctness_only:
+            chunk_text = app_chunks(args.base_url, dataset, questions[results[0]["qid"]]["patient_id"])
+        elif not args.correctness_only:
+            chunk_text = database_chunks(stack.enter_context(psycopg.connect(os.environ["DATABASE_URL"])), dataset)
         for number, result in enumerate(results, start=1):
             if "answer" not in result:
                 continue
@@ -286,14 +367,15 @@ def main(argv: list[str] | None = None) -> None:
                     patient_id = question["patient_id"]
                     if patient_id not in records:
                         records[patient_id] = bundle_records(fhir_dir_for(question, args.fhir_dir) / f"{patient_id}.json")
-                    evidence = evidence_for(conn, patient_id, result["citations"], records[patient_id], dataset)
+                    evidence = evidence_for(chunk_text, patient_id, result["citations"], records[patient_id])
                     verdict = ask_judge(args.judge_model, question["question"], result["answer"], evidence)
                     result["judge"] = score_verdict(verdict, evidence, args.judge_model)
                 if needs_grade:
                     verdict = ask_correctness(args.judge_model, question["question"], result["answer"],
                                               question["response"])
                     result["correctness"] = score_correctness(verdict, args.judge_model)
-            except (urllib.error.URLError, TimeoutError) as error:
+            # Gemini or app unreachable: keep what's judged, so --resume goes on from here
+            except (urllib.error.URLError, TimeoutError, httpx.HTTPError) as error:
                 save()
                 sys.exit(f"stopped at {result['qid']} run {result['run']} ({number}/{len(results)}): {error}\n"
                          f"what was judged so far is saved in {args.out}; "
@@ -308,7 +390,7 @@ def main(argv: list[str] | None = None) -> None:
     save(summary)
     print("wrote", args.out)
     if args.wandb:
-        log_to_wandb(config, summary, results, args.wandb_project, args.wandb_entity, args.name)
+        log_to_wandb(config, summary, results, args.wandb_project, args.wandb_entity, args.name, args.wandb_group)
 
 
 if __name__ == "__main__":

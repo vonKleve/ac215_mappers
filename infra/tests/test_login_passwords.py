@@ -17,11 +17,14 @@ def test_both_passwords_are_secrets(deploy) -> None:
         assert f"{name}-version" in resources
 
 
-def test_the_app_reads_both_passwords_and_the_pipeline_only_the_admin_one(deploy) -> None:
+# The pipeline reads both: Tier 1 logs in as the admin, Tier 2 as each demo patient. The demo
+# password adds no access, because the admin password already logs in as any patient.
+def test_the_app_and_the_pipeline_read_both_passwords(deploy) -> None:
     resources = deploy()
 
     assert readers(resources, "admin-password") == ["app-reads-admin-password", "pipeline-reads-admin-password"]
-    assert readers(resources, "demo-patient-password") == ["app-reads-demo-patient-password"]
+    assert readers(resources, "demo-patient-password") == ["app-reads-demo-patient-password",
+                                                           "pipeline-reads-demo-patient-password"]
 
 
 def test_the_apps_environment_refers_to_both_secrets(deploy) -> None:
