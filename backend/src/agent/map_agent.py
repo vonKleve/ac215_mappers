@@ -20,8 +20,10 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanKind, StatusCode
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import UsageLimits
 
+from agent import medlineplus
 from domains.observability import ClassifiedError, ErrorClass, log_event, record_failure
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.models import RetrievalResult
@@ -220,3 +222,48 @@ def failure_class(error: BaseException) -> ErrorClass:
     if isinstance(error, (ModelAPIError, UnexpectedModelBehavior)):
         return ErrorClass.MODEL_ERROR
     return ErrorClass.INTERNAL
+
+
+# ---------- MedlinePlus (agent/medlineplus.py) ----------
+
+def medlineplus_enabled() -> bool:
+    """MEDLINEPLUS_TOOL=off hides the tool and its instruction, e.g. to evaluate MAP with and
+    without it. On unless set to off."""
+    return os.getenv("MEDLINEPLUS_TOOL", "on").strip().lower() not in {"off", "false", "0", "no"}
+
+
+MEDLINEPLUS_INSTRUCTIONS = """\
+- To explain a condition, test or medicine in general terms (what it is, what a test measures,
+  what a medicine is for), call look_up_medlineplus with its code or its name from the record.
+  Say the explanation is from MedlinePlus.gov and cite the page with the Markdown link the tool
+  gives, e.g. [High Blood Pressure (MedlinePlus)](https://medlineplus.gov/highbloodpressure.html).
+  The page is general: facts about this patient still need their record citations."""
+
+
+@map_agent.instructions
+def medlineplus_instructions() -> str:
+    return MEDLINEPLUS_INSTRUCTIONS if medlineplus_enabled() else ""
+
+
+async def _medlineplus_when_enabled(ctx: RunContext[PatientContext],
+                                    tool_def: ToolDefinition) -> ToolDefinition | None:
+    return tool_def if medlineplus_enabled() else None
+
+
+@map_agent.tool_plain(prepare=_medlineplus_when_enabled)
+def look_up_medlineplus(term: str) -> str:
+    """General health information from MedlinePlus.gov (U.S. National Library of Medicine) about a
+    condition, lab test or medicine: what it is, what a test measures, what a medicine is for. Not
+    about this patient. Returns each page's text and the Markdown link to cite it with.
+
+    Args:
+        term: A code from the patient's record, e.g. '44054006' or 'http://loinc.org|4548-4'
+            (SNOMED CT, LOINC, RxNorm or ICD-10-CM); or the name as the record writes it, e.g.
+            'Essential hypertension (disorder)'; or plain words, e.g. 'high blood pressure'.
+    """
+    span = trace.get_current_span()   # the tool's span, which pydantic-ai opened
+    result = medlineplus.look_up(term)
+    # How and how many only: the term can be record content
+    span.set_attribute("map.medlineplus.found_by", result.found_by)
+    span.set_attribute("map.medlineplus.pages", result.pages)
+    return result.text
