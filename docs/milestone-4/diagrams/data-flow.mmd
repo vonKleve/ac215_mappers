@@ -1,0 +1,27 @@
+flowchart LR
+  raw[/"1 · FHIR bundles<br/>Synthea, versioned with DVC"/]
+  upload["A patient's upload<br/>POST /me/documents"]
+  ingest["2 · Preprocessing<br/>load into HAPI, one chunk<br/>per resource, embed"]
+
+  subgraph stores["Stores"]
+    direction TB
+    hapi[("HAPI FHIR<br/>full records")]
+    pg[("pgvector<br/>chunk index")]
+  end
+
+  agent["3 · Inference<br/>pydantic-ai agent,<br/>patient fixed by the session"]
+  llm["Gemini 3.1<br/>Flash-Lite"]
+  api["4 · API<br/>FastAPI /api/v1"]
+  fe["5 · Frontend<br/>React chat and Records"]
+
+  raw --> ingest
+  upload --> ingest
+  ingest --> hapi
+  ingest --> pg
+  fe -->|"question + chat"| api
+  api --> agent
+  agent <-->|"prompts, tool calls"| llm
+  agent -->|"nearest chunks"| pg
+  agent -->|"exact FHIR search"| hapi
+  agent -->|"answer, [Type/id] citations"| api
+  api -->|"answer; records by type"| fe
