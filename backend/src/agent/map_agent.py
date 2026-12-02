@@ -20,8 +20,10 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanKind, StatusCode
 from pydantic_ai import Agent, RunContext
 from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior, UsageLimitExceeded
+from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import UsageLimits
 
+from agent import condition_measurements
 from domains.observability import ClassifiedError, ErrorClass, log_event, record_failure
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.models import RetrievalResult
@@ -206,6 +208,57 @@ def paging_note(bundle_text: str) -> str:
     of_total = f" of {total}" if total is not None else ""
     return (f"\n(Note: this is only {shown}{of_total} matching records; more exist. Search again with "
             "_sort=-date for the most recent first before answering, and say if the answer covers only part.)")
+
+
+# ---------- condition measurements (agent/condition_measurements.py) ----------
+
+def condition_measurements_enabled() -> bool:
+    """CONDITION_MEASUREMENTS_TOOL=off hides the tool and its instruction, e.g. to evaluate MAP
+    with and without it. On unless set to off."""
+    return os.getenv("CONDITION_MEASUREMENTS_TOOL", "on").strip().lower() not in {"off", "false", "0", "no"}
+
+
+CONDITION_MEASUREMENTS_INSTRUCTIONS = """\
+- When a question names a condition rather than a test (e.g. "How is my diabetes doing?", "What
+  tests track my kidney disease?"), call find_condition_measurements. Describe its tests as ones
+  usually used to track the condition, never as tests the patient needs."""
+
+
+@map_agent.instructions
+def condition_measurements_instructions() -> str:
+    return CONDITION_MEASUREMENTS_INSTRUCTIONS if condition_measurements_enabled() else ""
+
+
+async def _when_enabled(ctx: RunContext[PatientContext], tool_def: ToolDefinition) -> ToolDefinition | None:
+    return tool_def if condition_measurements_enabled() else None
+
+
+@map_agent.tool(prepare=_when_enabled)
+async def find_condition_measurements(ctx: RunContext[PatientContext], condition: str) -> str:
+    """For one of this patient's conditions: the tests usually used to track it (labs, vital
+    signs, scores) and this patient's readings of them, newest first, with the records to cite.
+    For a short-term (acute) condition, only readings from that illness's own visits. Use it when
+    a question names a condition rather than a test. The list is general guidance, not the
+    patient's care plan.
+
+    Args:
+        condition: The condition as named in the patient's record, e.g. 'Diabetes mellitus type 2'
+            (a few of its words, like 'diabetes', also work), or its SNOMED code.
+    """
+    span = trace.get_current_span()   # the tool's span, which pydantic-ai opened
+    base_url = os.getenv("FHIR_SERVER_URL")
+    if not base_url:
+        return "Error: FHIR_SERVER_URL is not configured."
+    try:
+        result = await condition_measurements.find(condition, ctx.deps.patient_id, base_url)
+    except condition_measurements.HapiError as error:
+        record_failure(error.error_class, level="tool", component=f"{__name__}.find_condition_measurements",
+                       error=error, span=span)
+        return f"{error} Use query_patient_fhir instead."
+    # Counts only: the condition and the readings are record content
+    span.set_attribute("map.measurements.conditions", result.matched)
+    span.set_attribute("map.measurements.readings", result.readings)
+    return result.text
 
 
 def failure_class(error: BaseException) -> ErrorClass:
