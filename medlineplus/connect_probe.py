@@ -301,7 +301,7 @@ def page_kind(url: str) -> str:
             return "encyclopedia"
         if re.fullmatch(r"/[a-z0-9-]+\.html", path):
             return "health topic"
-    return f"other ({parts.netloc}{path.rsplit('/', 1)[0]}/)"
+    return "other site"
 
 
 def pct(part: float, whole: float) -> str:
