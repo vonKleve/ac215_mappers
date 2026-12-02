@@ -30,7 +30,7 @@ from opentelemetry import trace
 from opentelemetry.trace import SpanKind, StatusCode
 
 from domains.observability import ErrorClass
-from ingestion.chunker import cc_text, fmt_num, get_date, value_text
+from ingestion.chunker import cc_text, get_date, value_text
 
 LOOKUP_FILE = Path(__file__).with_name("condition_measurements.csv")
 LOINC = "http://loinc.org"
