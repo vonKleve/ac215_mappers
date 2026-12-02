@@ -13,6 +13,7 @@ import importlib
 import json
 from collections.abc import Iterator
 from datetime import date
+from typing import Self
 
 import httpx
 import psycopg
@@ -100,12 +101,12 @@ class FakeDatabase:
         self.closed = False
         self.written: list[tuple] = []   # rows of INSERT INTO chunks
 
-    def connect(self, url: str, **kwargs: object) -> "FakeDatabase":
+    def connect(self, url: str, **kwargs: object) -> FakeDatabase:
         if self.down:
             raise psycopg.OperationalError("connection refused")
         return self
 
-    def execute(self, query: str, params: tuple | list = ()) -> "Rows":
+    def execute(self, query: str, params: tuple | list = ()) -> Rows:
         self.queries.append((" ".join(query.split()), tuple(params)))
         if "to_regclass('chunk_datasets')" in query:
             return Rows([("chunk_datasets",)])
@@ -117,10 +118,10 @@ class FakeDatabase:
             return Rows(self.rows)
         raise AssertionError(f"unexpected query: {query}")
 
-    def cursor(self) -> "FakeDatabase":
+    def cursor(self) -> FakeDatabase:
         return self
 
-    def __enter__(self) -> "FakeDatabase":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:

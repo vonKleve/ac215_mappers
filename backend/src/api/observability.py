@@ -131,7 +131,7 @@ class RequestTelemetry:
 
         try:
             await self.app(scope, receive, send_with_trace_id)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             # Nothing handled it: an internal failure. The caller still gets a safe answer.
             record_failure(ErrorClass.INTERNAL, level="request", component="map.api", error=error)
             if not response["started"]:

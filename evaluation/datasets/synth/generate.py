@@ -16,7 +16,7 @@ from pathlib import Path
 
 PROMPT = Path(__file__).with_name("prompt.md")
 sys.path.insert(0, str(Path(__file__).parent))
-from build_seeds import reason_of  # noqa: E402
+from build_seeds import reason_of
 
 
 def reason(seed: dict) -> str:  # seeds built before reasons existed get the same reason by hash
@@ -152,7 +152,7 @@ def main() -> None:
         for n, future in enumerate(as_completed(futures), start=1):
             try:
                 row = future.result()
-            except Exception as e:  # after the SDK's own retries
+            except Exception as e:  # noqa: BLE001 (after the SDK's own retries)
                 row = {"seed_id": futures[future]["seed_id"], "error": f"{type(e).__name__}: {e}"}
             with lock:
                 out.write(json.dumps(row) + "\n"); out.flush()

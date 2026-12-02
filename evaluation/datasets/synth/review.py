@@ -18,7 +18,7 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from build_seeds import fhir_dir_of  # noqa: E402
+from build_seeds import fhir_dir_of
 
 TAG = re.compile(r"\[([A-Za-z]+)/([0-9a-f-]{36})\]")
 END_DATE = date(2026, 10, 1)  # Synthea end date, for ages

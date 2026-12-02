@@ -24,9 +24,9 @@ def test_app_refuses_to_start_when_a_variable_is_missing(monkeypatch: pytest.Mon
     monkeypatch.setenv("LANGUAGE_MODEL", LANGUAGE_MODEL)
     monkeypatch.delenv("DATABASE_URL")
 
-    with pytest.raises(ConfigurationError, match="DATABASE_URL"):
-        with TestClient(app):   # entering the client runs the start-up check
-            pass
+    # entering the client runs the start-up check
+    with pytest.raises(ConfigurationError, match="DATABASE_URL"), TestClient(app):
+        pass
 
 
 def test_app_refuses_to_start_with_a_short_session_secret(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -35,9 +35,8 @@ def test_app_refuses_to_start_with_a_short_session_secret(monkeypatch: pytest.Mo
     monkeypatch.setenv("SESSION_SECRET", "too-short")
     monkeypatch.setenv("LANGUAGE_MODEL", LANGUAGE_MODEL)
 
-    with pytest.raises(ConfigurationError, match="SESSION_SECRET"):
-        with TestClient(app):
-            pass
+    with pytest.raises(ConfigurationError, match="SESSION_SECRET"), TestClient(app):
+        pass
 
 
 def test_app_starts_when_every_variable_is_set(monkeypatch: pytest.MonkeyPatch) -> None:

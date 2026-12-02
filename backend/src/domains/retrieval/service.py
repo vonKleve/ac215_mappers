@@ -96,7 +96,7 @@ class RAGEngine:
         return found
 
     def _build_context(self, retrieved: list[EvidenceItem]) -> list[EvidenceItem]:
-        build_context = getattr(self._context_builder, "build")
+        build_context = self._context_builder.build
         with _tracer.start_as_current_span("build context") as span:
             evidence: list[EvidenceItem] = build_context(retrieved)
             # Results the character budget left out: the model never sees them
