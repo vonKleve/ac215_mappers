@@ -153,3 +153,13 @@ def test_patient_login_stops_when_the_demo_password_is_not_set(monkeypatch):
 
     with pytest.raises(SystemExit, match="MAP_PATIENT_PASSWORD"):
         tier2.MapClient("http://backend").login("p1")
+
+
+def test_a_medlineplus_link_is_scored_with_the_records(tmp_path):
+    write_bundle(tmp_path)
+    question = QUESTIONS[0]
+    answer = ("A1C shows your average blood sugar [Hemoglobin A1C (HbA1c) Test (MedlinePlus)]"
+              "(https://medlineplus.gov/lab-tests/hemoglobin-a1c-hba1c-test). Yours was 6.15% [Observation/obs-1].")
+    scores = tier2.score_answer(question, answer, frozenset({"Observation/obs-1"}))["citations"]
+    assert scores["pages_cited"] == ["https://medlineplus.gov/lab-tests/hemoglobin-a1c-hba1c-test"]
+    assert scores["pages_invalid"] == [] and scores["validity"] == 1.0

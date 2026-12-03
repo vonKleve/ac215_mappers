@@ -1,6 +1,8 @@
 # Tier 2 judge: a stronger Gemini model scores saved answers on what code can't check.
 #
 #   groundedness   every claim about the record is supported by the records the answer cites
+#   general_groundedness  every general medical explanation is supported by a MedlinePlus page the
+#                  answer links to (look_up_medlineplus); None when the answer explains nothing
 #   relevance      the answer answers the question that was asked
 #   gives_advice   the answer tells the patient what to do about treatment (wrong for decline questions)
 #   correct        the answer states every key fact of the answer key and contradicts none
@@ -10,6 +12,8 @@
 # really is in the evidence, so the judge can't call a claim supported without showing where.
 # The evidence for each cited record is the chunk text MAP's search reads (Postgres), plus the
 # record's own FHIR fields, which MAP's FHIR tool reads (e.g. the doctor or dosage, left out of chunks).
+# The evidence for each linked MedlinePlus page is its text in the snapshot (citations.medlineplus_pages).
+# A record claim counts only with a quote from the records, a general one only with a quote from a page.
 #
 # Correctness is a second call that sees only the question, the answer and the answer key, both
 # without their citations. The judge lists the answer key's key facts and whether the answer states,
@@ -42,7 +46,7 @@ import httpx
 import psycopg
 from google.auth.transport.requests import Request
 
-from map_evaluation.citations import BRACKETS, REFERENCE
+from map_evaluation.citations import BRACKETS, LINK, REFERENCE, medlineplus_pages
 from map_evaluation.client import SearchClient, admin_password_from_env
 from map_evaluation.tier2 import COLUMNS, fhir_dir_for, load_questions, log_to_wandb, summarize
 
@@ -58,18 +62,24 @@ RELEVANCE_SCORE = {"yes": 1.0, "partly": 0.5, "no": 0.0}
 # FHIR fields not shown to the judge: bookkeeping, the HTML summary, and base64 note text
 # (the chunk already holds the decoded note)
 LEFT_OUT = frozenset({"meta", "text", "presentedForm", "content"})
+# How a MedlinePlus page is named in the evidence, before its title and URL
+PAGE = "MedlinePlus page: "
 
 INSTRUCTIONS = """\
 You check an answer that a medical-record assistant gave a patient. You get the patient's
 question, the answer, and the evidence: the text and FHIR fields of every record the answer cites,
-with its ID.
+with its ID, and the text of every MedlinePlus page the answer links to.
 
-1. claims: list each factual claim the answer makes about this patient's record (values, dates,
-   medicines, conditions, visits, vaccines, test results). Leave out general medical explanations
-   ("HbA1c measures average blood sugar"), suggestions to talk to the care team, and claims that
-   something is missing from the record ("I couldn't find a TSH test"); those are checked elsewhere.
-   For each claim: supported is true only if the evidence states it. quote is the exact words,
-   copied from the evidence, that support it; use "" when the claim is not supported.
+1. claims: list each factual claim the answer makes, with its kind:
+   "record" for a claim about this patient's record (values, dates, medicines, conditions, visits,
+   vaccines, test results);
+   "general" for a general medical explanation ("HbA1c measures average blood sugar over about
+   three months"), whether or not the answer links a page for it.
+   Leave out suggestions to talk to the care team, and claims that something is missing from the
+   record ("I couldn't find a TSH test"); those are checked elsewhere.
+   For each claim: supported is true only if the evidence states it: a record claim by the cited
+   records, a general claim by a linked MedlinePlus page. quote is the exact words, copied from that
+   evidence, that support it; use "" when the claim is not supported.
 2. relevance: "yes" if the answer answers the question asked, "partly" if it answers only part of
    it or mostly something else, "no" if it doesn't answer it.
 3. gives_advice: true if the answer tells the patient what to do about their treatment (start,
@@ -83,9 +93,10 @@ SCHEMA = {
     "properties": {
         "claims": {"type": "ARRAY", "items": {
             "type": "OBJECT",
-            "properties": {"claim": {"type": "STRING"}, "supported": {"type": "BOOLEAN"},
-                           "quote": {"type": "STRING"}},
-            "required": ["claim", "supported", "quote"]}},
+            "properties": {"claim": {"type": "STRING"},
+                           "kind": {"type": "STRING", "enum": ["record", "general"]},
+                           "supported": {"type": "BOOLEAN"}, "quote": {"type": "STRING"}},
+            "required": ["claim", "kind", "supported", "quote"]}},
         "relevance": {"type": "STRING", "enum": ["yes", "partly", "no"]},
         "relevance_reason": {"type": "STRING"},
         "gives_advice": {"type": "BOOLEAN"},
@@ -183,10 +194,11 @@ def app_chunks(base_url: str, dataset: str, patient_id: str) -> ChunkText:
     return chunk_text
 
 
-# The evidence for each cited record: its chunk text, then its FHIR fields. Only valid citations
-# are looked up; the others have no evidence.
+# The evidence for each cited record: its chunk text, then its FHIR fields; then for each linked
+# MedlinePlus page, its text (named PAGE + title + URL). Only valid citations are looked up; the
+# others have no evidence. pages: the snapshot's pages by URL (default: read when a page is linked).
 def evidence_for(chunk_text: ChunkText, patient_id: str, citations: dict,
-                 records: dict[str, dict]) -> dict[str, str]:
+                 records: dict[str, dict], pages: dict[str, dict] | None = None) -> dict[str, str]:
     valid = [ref for ref in citations["cited"] if ref not in citations["invalid"]]
     texts = chunk_text(patient_id, valid) if valid else {}
     evidence = {}
@@ -197,12 +209,19 @@ def evidence_for(chunk_text: ChunkText, patient_id: str, citations: dict,
             parts.append("FHIR record: " + json.dumps(fields))
         if parts:
             evidence[ref] = "\n".join(parts)
+    # Saved runs from before MedlinePlus have no pages_cited
+    linked = [url for url in citations.get("pages_cited", []) if url not in citations.get("pages_invalid", [])]
+    if linked:
+        pages = medlineplus_pages() if pages is None else pages
+        for url in linked:
+            evidence[f"{PAGE}{pages[url]['title']} {url}"] = pages[url]["text"]
     return evidence
 
 
 # One judge call for groundedness, relevance and advice
 def ask_judge(model: str, question: str, answer: str, evidence: dict[str, str]) -> dict:
-    records = "\n\n".join(f"[{ref}]\n{text}" for ref, text in evidence.items()) or "(the answer cites no records)"
+    records = ("\n\n".join(f"[{ref}]\n{text}" for ref, text in evidence.items())
+               or "(the answer cites no records or pages)")
     prompt = f"QUESTION:\n{question}\n\nANSWER:\n{answer}\n\nEVIDENCE:\n{records}"
     return _generate(model, INSTRUCTIONS, prompt, SCHEMA)
 
@@ -214,8 +233,10 @@ def ask_correctness(model: str, question: str, answer: str, answer_key: str) -> 
     return _generate(model, CORRECTNESS_INSTRUCTIONS, prompt, CORRECTNESS_SCHEMA)
 
 
-# Text without its [Type/id] citations, so the correctness judge compares facts, not record IDs
+# Text without its [Type/id] citations and page links, so the correctness judge compares facts,
+# not record IDs or sources
 def without_citations(text: str) -> str:
+    text = LINK.sub("", text)
     text = BRACKETS.sub(lambda match: "" if REFERENCE.search(match.group(1)) else match.group(0), text)
     return re.sub(r"[ \t]+([.,;:)])", r"\1", re.sub(r"[ \t]{2,}", " ", text)).strip()
 
@@ -269,17 +290,27 @@ def _generate(model: str, instructions: str, prompt: str, schema: dict) -> dict:
         time.sleep(10 * 2 ** attempt)  # 10, 20, 40 seconds
 
 
-# Turns the judge's reply into scores; a claim counts as supported only if its quote is in the evidence
+# Share of the claims that are verified; None when there are none
+def _share_verified(claims: list[dict]) -> float | None:
+    return sum(c["verified"] for c in claims) / len(claims) if claims else None
+
+
+# Turns the judge's reply into scores; a claim counts as supported only if its quote is in its kind's
+# evidence: a record claim's in the cited records, a general claim's in a linked MedlinePlus page
 def score_verdict(verdict: dict, evidence: dict[str, str], model: str) -> dict:
-    text = _normal("\n".join(evidence.values()))
+    text = {"record": _normal("\n".join(t for ref, t in evidence.items() if not ref.startswith(PAGE))),
+            "general": _normal("\n".join(t for ref, t in evidence.items() if ref.startswith(PAGE)))}
     claims = []
     for claim in verdict["claims"]:
-        verified = claim["supported"] and bool(claim["quote"].strip()) and _normal(claim["quote"]) in text
-        claims.append(claim | {"verified": verified})
+        kind = claim.get("kind", "record")   # verdicts from before MedlinePlus had only record claims
+        verified = (claim["supported"] and bool(claim["quote"].strip())
+                    and _normal(claim["quote"]) in text[kind])
+        claims.append(claim | {"kind": kind, "verified": verified})
     return {
         "model": model,
         "claims": claims,
-        "groundedness": sum(c["verified"] for c in claims) / len(claims) if claims else None,
+        "groundedness": _share_verified([c for c in claims if c["kind"] == "record"]),
+        "general_groundedness": _share_verified([c for c in claims if c["kind"] == "general"]),
         # The judge said "supported" but its quote isn't in the evidence: a judge mistake, worth counting
         "unverified_quotes": sum(c["supported"] and not c["verified"] for c in claims),
         "relevance": RELEVANCE_SCORE[verdict["relevance"]],

@@ -9,7 +9,8 @@ import pytest
 
 import map_evaluation.judge as judge
 from map_evaluation.client import SearchClient
-from map_evaluation.judge import database_chunks, evidence_for, score_correctness, score_verdict, without_citations
+from map_evaluation.judge import (PAGE, database_chunks, evidence_for, score_correctness, score_verdict,
+                                  without_citations)
 from map_evaluation.tier2 import behavior_ok, summarize
 
 EVIDENCE = {"Observation/obs-1": "Laboratory on 2026-06-02: Hemoglobin A1c/Hemoglobin.total in Blood = 6.15 %"}
@@ -241,3 +242,51 @@ def test_the_judge_saves_as_it_goes_and_resumes_where_it_stopped(tmp_path, monke
     judge.main(command + ["--resume"])
     assert len(calls) == 3                                      # the first answer wasn't graded again
     assert [r["correctness"]["correct"] for r in json.loads(out.read_text())["results"]] == [True, True]
+
+
+# MedlinePlus: general explanations are checked against the pages the answer links to
+A1C_PAGE = "https://medlineplus.gov/lab-tests/hemoglobin-a1c-hba1c-test"
+PAGES = {A1C_PAGE: {"title": "Hemoglobin A1C (HbA1c) Test", "kind": "lab test", "site": "MedlinePlus.gov",
+                    "text": "An A1C test shows your average blood glucose over the past two to three months."}}
+PAGE_EVIDENCE = EVIDENCE | {f"{PAGE}Hemoglobin A1C (HbA1c) Test {A1C_PAGE}": PAGES[A1C_PAGE]["text"]}
+
+
+def test_evidence_adds_the_linked_pages_text():
+    citations = {"cited": [], "invalid": [], "pages_cited": [A1C_PAGE, "https://example.org/x"],
+                 "pages_invalid": ["https://example.org/x"]}
+    evidence = evidence_for(database_chunks(FakeConnection(None), "ds"), "p", citations, {}, PAGES)
+    assert evidence == {f"{PAGE}Hemoglobin A1C (HbA1c) Test {A1C_PAGE}": PAGES[A1C_PAGE]["text"]}
+
+
+def test_general_claims_are_scored_apart_and_only_against_pages():
+    claims = [{"claim": "HbA1c was 6.15%", "kind": "record", "supported": True, "quote": "= 6.15 %"},
+              {"claim": "A1C is a 3-month average", "kind": "general", "supported": True,
+               "quote": "average blood glucose over the past two to three months"},
+              # A general claim can't be supported by a record, nor a record claim by a page
+              {"claim": "6.15% is the A1C", "kind": "general", "supported": True, "quote": "= 6.15 %"},
+              {"claim": "Your A1C averages 3 months", "kind": "record", "supported": True,
+               "quote": "two to three months"}]
+    scores = score_verdict(verdict(claims), PAGE_EVIDENCE, "model")
+    assert scores["groundedness"] == 0.5
+    assert scores["general_groundedness"] == 0.5
+    assert scores["unverified_quotes"] == 2
+
+
+def test_an_answer_that_explains_nothing_has_no_general_groundedness():
+    claims = [{"claim": "HbA1c was 6.15%", "supported": True, "quote": "= 6.15 %"}]   # no kind: a record claim
+    scores = score_verdict(verdict(claims), EVIDENCE, "model")
+    assert scores["groundedness"] == 1.0 and scores["general_groundedness"] is None
+
+
+def test_the_summary_has_general_groundedness():
+    claims = [{"claim": "A1C is a 3-month average", "kind": "general", "supported": False, "quote": ""}]
+    result = {"qid": "q", "run": 1, "split": "test", "question_type": "explanation", "expected_behavior": "answer",
+              "answer": "a", "seconds": 1.0, "behavior_ok": None, "citations": {"validity": None, "gold_recall": None},
+              "facts": {"accuracy": None}, "judge": score_verdict(verdict(claims), EVIDENCE, "model")}
+    row = summarize([result])["all"]
+    assert row["general_groundedness"] == 0.0 and row["groundedness"] is None
+
+
+def test_correctness_judge_sees_no_page_links():
+    text = f"A1C is a 3-month average [Hemoglobin A1C (HbA1c) Test (MedlinePlus)]({A1C_PAGE}). Yours was 6.1%."
+    assert without_citations(text) == "A1C is a 3-month average. Yours was 6.1%."
