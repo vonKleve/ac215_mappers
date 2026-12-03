@@ -9,9 +9,8 @@ sequenceDiagram
   participant H as HAPI VM
 
   Note over C,H: Log in, once
-  C->>FE: POST /api/v1/auth/login {patient_id, password} (identity token)
+  C->>FE: POST /api/v1/auth/login (identity token)
   FE->>APP: invoker role OK
-  APP->>SQL: the patient's password hash, if any
   APP->>H: GET Patient by ID
   H-->>APP: Patient, or 404
   APP-->>C: session JWT, valid 8 h

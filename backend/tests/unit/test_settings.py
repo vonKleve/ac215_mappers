@@ -61,6 +61,11 @@ def test_api_check_reports_the_gemini_key() -> None:
         check_api_env(API_VALUES)
 
 
+def test_a_missing_gemini_key_says_where_to_put_it() -> None:
+    with pytest.raises(ConfigurationError, match=r"\.\./secrets/secrets\.env.*compose\.ci\.yaml"):
+        check_api_env(API_VALUES)
+
+
 @pytest.mark.parametrize("key_name", ["GEMINI_API_KEY", "GOOGLE_API_KEY"])
 def test_api_check_accepts_either_gemini_key_name(key_name: str) -> None:
     env = API_VALUES | {key_name: "key"}
@@ -170,3 +175,17 @@ def test_api_check_accepts_a_zero_limit_and_the_flag_file_locations() -> None:
 def test_api_check_refuses_a_flag_file_without_bucket_or_object(location: str) -> None:
     with pytest.raises(ConfigurationError, match="FEATURE_FLAGS must be gs://<bucket>/<object>"):
         check_api_env(VERTEX_VALUES | {"FEATURE_FLAGS": location})
+
+
+def test_api_check_accepts_the_test_stub_without_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+    check_api_env(API_VALUES | {"LANGUAGE_MODEL": "test"})
+
+
+def test_api_check_names_the_missing_gemini_key_for_the_default_model() -> None:
+    values = {name: value for name, value in API_VALUES.items() if name not in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
+
+    with pytest.raises(ConfigurationError, match="Missing environment variables: GEMINI_API_KEY"):
+        check_api_env(values)

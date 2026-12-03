@@ -25,7 +25,7 @@ import statistics
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 import httpx
@@ -313,7 +313,7 @@ def main(argv: list[str] | None = None) -> None:
         # Keep the earlier run's config (where and when it was asked); score with today's checks
         saved = json.loads(args.rescore.read_text(encoding="utf-8"))
         config = ({"system": "T2-A: MAP agent via /me/ask"} | saved["config"]
-                  | {"rescored_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+                  | {"rescored_at": datetime.now(UTC).isoformat(timespec="seconds")})
         results = rescore(saved["results"], questions, args.fhir_dir)
     else:
         id_token = os.environ.get("EVAL_ID_TOKEN")
@@ -327,7 +327,7 @@ def main(argv: list[str] | None = None) -> None:
         except EmptyIndex as error:
             parser.error(str(error))
         print(f"backend answers from dataset {backend['dataset']} with {backend['embedder']}")
-        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        now = datetime.now(UTC).isoformat(timespec="seconds")
         done = {}
         if args.resume:
             if not (args.out and args.out.exists()):

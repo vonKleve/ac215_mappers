@@ -1,0 +1,26 @@
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant N as frontend<br/>(nginx, public)
+  participant M as Metadata server
+  participant R as Cloud Run<br/>front end of app
+  participant A as app<br/>(private)
+  participant D as Cloud SQL,<br/>HAPI
+  participant G as Gemini on<br/>Vertex AI
+
+  B->>N: GET / (the React app)
+  N-->>B: index.html and assets, from the image
+  B->>N: POST /api/v1/auth/login {patient_id, password}
+  Note over N: allowed route? body ≤ 64 KB?<br/>under the client IP's rate limit?
+  N->>M: identity token for app's URL<br/>(only when the cached one is older than 50 min)
+  M-->>N: token of map-frontend, valid 1 h
+  N->>R: the same request + Authorization: Bearer token
+  Note over R: token signed by Google, audience = app's URL,<br/>map-frontend has roles/run.invoker
+  R->>A: forwards the request
+  A->>D: password hash, Patient
+  A-->>B: session JWT, valid 8 h (back through Cloud Run and nginx)
+  B->>N: POST /api/v1/me/ask, X-MAP-Session, the conversation
+  N->>R: + the cached token
+  R->>A: forwards the request
+  A->>G: question and tool results
+  A-->>B: answer with record citations

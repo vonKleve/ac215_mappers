@@ -69,7 +69,7 @@ frontend_image = docker_build.Image(
 def git_commit() -> str:
     """The working tree's commit, "+dirty" with uncommitted changes, so W&B runs name the code they ran."""
     def git(*args: str) -> str:
-        return subprocess.run(["git", *args], capture_output=True, text=True, timeout=5).stdout.strip()
+        return subprocess.run(["git", *args], capture_output=True, text=True, timeout=5, check=False).stdout.strip()
     commit = git("rev-parse", "--short", "HEAD")
     return f"{commit}+dirty" if commit and git("status", "--porcelain", "--untracked-files=no") else commit
 

@@ -5,7 +5,7 @@ import urllib.error
 import httpx
 import pytest
 
-import map_evaluation.tier2 as tier2
+from map_evaluation import tier2
 from map_evaluation.client import SearchClient
 from map_evaluation.tier2 import (FHIR_DIR, ROOT, EmptyIndex, backend_index, evaluate, fhir_dir_for, rescore,
                                   summarize)

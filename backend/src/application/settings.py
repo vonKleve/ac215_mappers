@@ -81,6 +81,8 @@ def check_language_model(values: Mapping[str, str]) -> None:
     from pydantic_ai.exceptions import UserError
     from pydantic_ai.providers import infer_provider, infer_provider_class
 
+    if values["LANGUAGE_MODEL"] == "test":
+        return   # the stub of agent/stub_model.py: no provider, no key, for system tests only
     provider, _, model_name = values["LANGUAGE_MODEL"].partition(":")
     if not model_name.strip():
         raise ConfigurationError("LANGUAGE_MODEL must be <provider>:<model>, as pydantic-ai names "
@@ -123,7 +125,17 @@ def check_api_env(env: Mapping[str, str] | None = None) -> None:
     values = os.environ if env is None else env
     names = [*RAG_ENV, "FHIR_SERVER_URL", "SESSION_SECRET", "LANGUAGE_MODEL", "DAILY_QUESTION_LIMIT",
              "ADMIN_PASSWORD", "DEMO_PATIENT_PASSWORD", *language_model_env(values)]
-    require_env(names, values)
+    try:
+        require_env(names, values)
+    except ConfigurationError as error:
+        if "GEMINI_API_KEY" not in str(error):
+            raise
+        # The one setting a new checkout lacks: say where it goes
+        raise ConfigurationError(
+            f"{error}. Locally, put GEMINI_API_KEY=<your key> in ../secrets/secrets.env, next to the repo "
+            "(docs/runbooks/local.md), or run the stub model without a key: "
+            "docker compose -f compose.yaml -f compose.ci.yaml up -d"
+        ) from None
     check_feature_flags_env(values)
     check_language_model(values)
     check_telemetry_env(values)

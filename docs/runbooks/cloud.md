@@ -106,7 +106,7 @@ gcloud secrets versions access latest --secret=admin-password
 gcloud secrets versions access latest --secret=demo-patient-password
 ```
 
-`frontend` is public, but `app` is not. The frontend's nginx forwards only the API routes the UI uses, and adds its own Google identity token to each call, so nobody can reach the rest of `app` through it. Creating a patient on the login page works only while the `signup` feature flag is on ([feature-flags.md](feature-flags.md)).
+`frontend` is public, but `app` is not. The frontend's nginx forwards only the API routes the UI uses, and adds its own Google identity token to each call, so nobody can reach the rest of `app` through it. [Cloud infrastructure, milestone 4](../milestone-4/cloud-infrastructure.md#how-the-public-frontend-reaches-the-private-app) explains how it works. Creating a patient on the login page works only while the `signup` feature flag is on ([feature-flags.md](feature-flags.md)).
 
 ### Frontend development against the cloud
 
@@ -203,7 +203,7 @@ To remove everything, Pulumi's state included, delete the project instead: `gclo
 ## Where to look
 
 - **Logs:** Logs Explorer, with `resource.type="cloud_run_revision" resource.labels.service_name="app"` for `app`, or `resource.type="cloud_run_job"` for `ingestion`.
-- **Traces:** Trace Explorer, filtered by the `X-Trace-ID` header of a response. [observability-cloud.md](../milestone-3/observability-cloud.md#how-to-access-logs-and-traces) has the queries and console links.
+- **Traces:** Trace Explorer, filtered by the `X-Trace-ID` header of a response. [observability-cloud.md](../milestone-4/observability-cloud.md#how-to-access-logs-and-traces) has the queries and console links.
 
 ## If something fails
 

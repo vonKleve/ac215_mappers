@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from build_seeds import fhir_dir_of  # noqa: E402
+from build_seeds import fhir_dir_of
 
 TAG = re.compile(r"\[([A-Za-z]+)/([0-9a-f-]{36})\]")
 
@@ -68,8 +68,8 @@ def main() -> None:
                 for c, cited in newest.items():
                     stats["tests checked for the newest reading"] += 1
                     if cited < max(readings[c]):
-                        issues.append((q["qid"], f"{qtype}: newest reading cited is {cited}, the record has "
-                                                 f"{max(readings[c])} -- \"{q['question']}\""))
+                        issues.append((q["qid"], (f"{qtype}: newest reading cited is {cited}, the record has "
+                                                  f"{max(readings[c])} -- \"{q['question']}\"")))
             if qtype == "last_visit":
                 stats["last-visit answers checked"] += 1
                 cited = {res[i]["period"]["start"][:10] for t, i in tags if t == "Encounter" and i in res}

@@ -2,7 +2,9 @@
 
 This document shows how MAP works today. It describes the code on `master` at commit
 `7b0cfb9`, not the target design. The data itself is described in [`DATA.md`](DATA.md), and the
-Google Cloud deployment in [`milestone-3/cloud-infrastructure.md`](milestone-3/cloud-infrastructure.md).
+Google Cloud deployment in [`milestone-4/cloud-infrastructure.md`](milestone-4/cloud-infrastructure.md). The
+[application design](milestone-4/application-design.md) puts these diagrams together with the user interface, the
+technical stack and the API contract.
 
 There are three diagrams:
 

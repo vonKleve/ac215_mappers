@@ -24,7 +24,7 @@ class RetrievalGold(BaseModel):
     gold_chunks: dict[str, frozenset[str]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def chunks_hold_gold_ids_only(self) -> "RetrievalGold":
+    def chunks_hold_gold_ids_only(self) -> RetrievalGold:
         for chunk_id, held in self.gold_chunks.items():
             if not held or not held <= self.gold_ids:
                 raise ValueError(f"gold chunk {chunk_id!r} must hold a non-empty subset of the gold IDs")

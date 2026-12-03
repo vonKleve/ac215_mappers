@@ -1,0 +1,297 @@
+# CI: on pull requests and on master, build, lint and test MAP. Nothing is deployed (CD is
+# milestone 5) and nothing calls Gemini, W&B or Google Cloud: the tests mock them, and Tier 1 and
+# Tier 2 run in the Vertex AI pipeline. The four jobs run in parallel; each step's command is the
+# one to run locally (see the README's "Continuous integration" section).
+#
+# To keep the bill down, the job `changes` decides what runs: nothing but itself for a change to
+# Markdown or docs/ only, and the Docker builds on a pull request only when an image's inputs changed.
+name: CI
+
+on:
+  # A branch is tested through its pull request, and master after each merge, so no push runs twice
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:   # a "Run workflow" button on the Actions tab; it runs every job
+
+# A newer push to the same branch or pull request cancels the run still going (master's always finish)
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.1"   # the same uv as the Dockerfiles
+  PYTHON_VERSION: "3.14"
+
+jobs:
+  changes:
+    # Which jobs to run. A skipped job counts as passed, so a required check never waits on one
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read   # on a pull request, paths-filter lists its files through the API
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+      images: ${{ steps.decide.outputs.images }}
+    steps:
+      # On master, paths-filter compares with the commit before the push, which it may fetch, so
+      # this checkout keeps its read-only token. No other step runs here
+      - uses: actions/checkout@v7
+      - name: Code changed (anything but Markdown and docs/)
+        id: code
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d   # v4.0.3
+        with:
+          predicate-quantifier: every   # a file counts when it matches all three patterns
+          filters: |
+            code:
+              - '**'
+              - '!**/*.md'
+              - '!docs/**'
+      - name: Image inputs changed (what the four Dockerfiles copy in)
+        id: images
+        if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d   # v4.0.3
+        with:
+          filters: |
+            images:
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'backend/pyproject.toml'
+              - 'backend/Dockerfile'
+              - 'backend/src/**'
+              - 'evaluation/pyproject.toml'
+              - 'evaluation/Dockerfile'
+              - 'evaluation/src/**'
+              - 'evaluation/datasets/*.jsonl'
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+      - name: Decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          CODE: ${{ steps.code.outputs.code }}
+          IMAGES: ${{ steps.images.outputs.images }}
+        # A manual run runs everything. On master the images build after any code change; on a
+        # pull request only when their inputs changed, and never for a Markdown-only change
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            CODE=true IMAGES=true
+          elif [ "$EVENT" = push ]; then
+            IMAGES=$CODE
+          elif [ "$CODE" != true ]; then
+            IMAGES=false
+          fi
+          echo "code=${CODE:-false}" >> "$GITHUB_OUTPUT"
+          echo "images=${IMAGES:-false}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE:-false}, images=${IMAGES:-false}"
+
+  python:
+    name: Python (ruff, import layers, tests)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install backend + evaluation (fails if uv.lock is out of date)
+        run: uv sync --locked --all-packages
+      - name: Lint (ruff)
+        run: uv run ruff check --output-format=github .
+      - name: Import layers (import-linter)
+        working-directory: backend
+        run: uv run lint-imports
+      - name: Tests with coverage (fails under 70%)
+        run: >-
+          uv run pytest backend/tests evaluation/tests
+          --cov=backend/src --cov=evaluation/src
+          --cov-report=term:skip-covered
+          --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
+          --cov-fail-under=70
+
+  infra:
+    name: Infra (Pulumi program tests, mocked)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: infra/uv.lock
+      - name: Install (fails if infra/uv.lock is out of date)
+        run: uv sync --locked
+      - name: Tests
+        run: uv run pytest
+
+  frontend:
+    name: Frontend (type check, ESLint, unit tests, build)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install (from package-lock.json)
+        run: npm ci
+      - name: Type check (tsc)
+        run: npm run typecheck
+      - name: Lint (ESLint)
+        run: npm run lint
+      - name: Unit tests with coverage (Vitest)
+        run: npm run test:coverage
+      - name: Build (Vite)
+        run: npm run build
+
+  docker:
+    # The images Pulumi deploys, built but not pushed (HAPI's is Docker Hub's image, unchanged)
+    name: Docker build (${{ matrix.image }})
+    needs: changes
+    if: needs.changes.outputs.images == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: app
+            context: .
+            file: backend/Dockerfile
+            target: app
+          - image: ingestion
+            context: .
+            file: backend/Dockerfile
+            target: ingestion
+          - image: evaluation
+            context: .
+            file: evaluation/Dockerfile
+          - image: frontend
+            context: frontend
+            file: frontend/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      # Layers are cached in GitHub's cache, one scope per image, so the ~300 MB embedding-model
+      # stage downloads again only when uv.lock or a pyproject.toml changes
+      - name: Build
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,scope=${{ matrix.image }},mode=max,ignore-error=true
+
+  system:
+    # End-to-end: the whole stack (Postgres, HAPI, app, frontend) in Docker Compose, with the stub
+    # language model (LANGUAGE_MODEL=test, compose.ci.yaml), so no Gemini key and no network. Runs the
+    # two pytest files that need a running stack, then the Playwright tests (e2e/README.md)
+    name: System tests (Compose stack, Playwright)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    # Pinned: Playwright 1.55 (e2e/package.json) supports Ubuntu up to 24.04, and ubuntu-latest is
+    # now 26.04, where `playwright install` fails. Move both together when upgrading Playwright
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      COMPOSE_FILES: -f compose.yaml -f compose.ci.yaml
+      MAP_TEST_API_URL: http://localhost:8000/api/v1
+      MAP_TEST_HAPI_URL: http://localhost:8080/fhir
+      MAP_TEST_BUNDLE: e2e/fixtures/bundle.json
+      MAP_E2E_BASE_URL: http://localhost:8501
+      MAP_E2E_API_URL: http://localhost:8000/api/v1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      # The same layer caches as the docker job (scopes app and frontend); this job only reads
+      # them, because the docker job runs on the same inputs and writes them
+      - name: Build app and frontend
+        uses: docker/bake-action@v7
+        with:
+          files: |
+            compose.yaml
+            compose.ci.yaml
+          targets: app,frontend
+          load: true
+          set: |
+            app.cache-from=type=gha,scope=app
+            frontend.cache-from=type=gha,scope=frontend
+      - name: Start the stack and wait until it is healthy
+        # --wait returns when every service's health check passes (HAPI takes a minute or two)
+        run: docker compose $COMPOSE_FILES up -d --wait --wait-timeout 600
+      - name: Create the vector store's tables with the fixture patient
+        # The search needs them, and ingestion creates them in a normal stack
+        run: docker compose $COMPOSE_FILES exec -T app sh -c 'python -m cli.ingest all --fhir-dir /seed --dataset "$RAG_DATASET_ID"'
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install backend (fails if uv.lock is out of date)
+        run: uv sync --locked --all-packages
+      - name: API tests against the stack (upload, sign-up in HAPI)
+        run: uv run pytest -q backend/tests/integration/test_upload_compose.py backend/tests/integration/test_create_patient_hapi.py
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Install Playwright and its browser
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Browser tests
+        working-directory: e2e
+        run: npx playwright test
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Stack logs
+        if: failure()
+        run: docker compose $COMPOSE_FILES logs --no-color --tail=300

@@ -12,7 +12,7 @@ region `us-east1`. `pulumi up` creates or updates everything:
 
 The stack is `dev`. Its state is in `gs://ac215-map-pulumi`, and its secrets are encrypted with
 the KMS key `pulumi/state`.
-[`../docs/milestone-3/cloud-infrastructure.md`](../docs/milestone-3/cloud-infrastructure.md) describes
+[`../docs/milestone-3/cloud-infrastructure.md`](../docs/milestone-4/cloud-infrastructure.md) describes
 the deployed architecture, the request flow and the security model.
 
 ## Layout

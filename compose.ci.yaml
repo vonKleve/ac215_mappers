@@ -1,0 +1,28 @@
+# CI override for the system tests (.github/workflows/ci.yml, job `system`; e2e/README.md):
+#   docker compose -f compose.yaml -f compose.ci.yaml up -d --build --wait
+# app answers with the deterministic stub model, so the stack needs no Gemini key and no network
+# after the images are built. The stub is for tests only: it is not the default anywhere.
+# Container names are reset so this stack can run as its own project (-p map-e2e) next to the
+# containers of the usual one; its volumes then belong to that project too.
+services:
+  postgres:
+    container_name: !reset null
+  hapi:
+    container_name: !reset null
+  # Named images, so the CI job can build them with docker buildx bake (using the docker job's
+  # layer cache) and `up` then uses them without building
+  app:
+    container_name: !reset null
+    image: map-ci-app
+    environment:
+      LANGUAGE_MODEL: test
+      # Logged as JSON on stdout; plain `docker compose logs app` shows why a test failed
+      PYTHONUNBUFFERED: "1"
+    # No host folder is written to: uploads stay inside the container. The fixture patient is
+    # mounted for the seed step (`python -m cli.ingest`, see ci.yml), which creates the vector
+    # store's tables that the record search needs; ingestion does it in a normal stack
+    volumes: !override
+      - ./e2e/fixtures/bundle.json:/seed/0f1e2d3c-0000-4000-8000-000000000001.json:ro
+  frontend:
+    container_name: !reset null
+    image: map-ci-frontend

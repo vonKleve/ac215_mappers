@@ -57,9 +57,9 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "TimeoutError") {
-      throw new Error(`The server did not answer within ${timeoutMs / 1000} s.`);
+      throw new Error(`The server did not answer within ${timeoutMs / 1000} s.`, { cause: error });
     }
-    throw new Error("Could not reach the server.");
+    throw new Error("Could not reach the server.", { cause: error });
   }
 
   const isJson = response.headers.get("content-type")?.includes("application/json");

@@ -5,22 +5,17 @@ The app also publishes its schema at `/docs` (Swagger) and `/openapi.json`.
 
 ## Endpoints
 
-**On patient identification**: Client logs in with a patient ID and password (or, as the admin, the admin password), gets a session token, and sends it with every later call.
+**On patient identification**: Client logs in with a patient ID, gets a session token, and sends it with every later call.
 The token, not the request, decides which patient a call is about. 
 
 | Method and path | Session (admin/patient) | Body → response |
 |---|---|---|
 | `GET /health` | none | → `{"status": "ok"}`, for probes; no trace and no log line |
-| `GET /api/v1/auth/patients` | admin | → `[{patient_id, label}]`: every patient on HAPI, sorted by label; 401 without a token, 403 for a patient |
-| `POST /api/v1/auth/login` | none | `{role, patient_id, password}` → `{token, expires_at, role, patient_id, label}`. A patient needs `patient_id` and its own password; 401 `login_failed` for a wrong ID or password. The admin sends `ADMIN_PASSWORD`, and `patient_id` is optional (the first patient by label when omitted); 401 for a wrong password, 404 `patient_not_found` for an unknown ID |
-| `POST /api/v1/auth/switch` | admin | `{patient_id}` → the same response for that patient. The new token keeps the current session's expiry; 404 `patient_not_found` for an unknown ID |
-| `POST /api/v1/patients` | none | Sign-up: `{given, family, birth_date, gender, password}` (password 15 to 128 characters) → 201 `{patient_id, label}`: a new patient with an empty record, under a random UUID; 503 `feature_paused` if sign-up is switched off |
+| `GET /api/v1/auth/patients` | none | → `[{patient_id, label}]`: every patient on HAPI, sorted by label |
+| `POST /api/v1/auth/login` | none | `{role, patient_id}` → `{token, expires_at, role, patient_id, label}` |
 | `GET /api/v1/me/records` | any | → `{types}`: the record types one can browse |
 | `GET /api/v1/me/records/{type}?offset=0` | any | → `{resource_type, offset, records: [{id, date, text}], next_offset}` |
-| `POST /api/v1/me/ask` | any | `{messages: [{role, content}]}` → `{response}`; 503 `feature_paused` if chat is switched off, 429 `daily_limit` when the day's question limit is reached |
-| `POST /api/v1/me/documents?file_name=` | any | the FHIR JSON file itself (a Bundle or one resource, `application/fhir+json` or `application/json`, at most 10 MB) → 201 `{upload_id, file_name, status, loaded, skipped}`; 413 too large, 415 not JSON, 422 not FHIR or another patient's data |
-| `GET /api/v1/me/documents` | any | → `[{upload_id, file_name, created_at, status, resources}]`, newest first |
-| `DELETE /api/v1/me/documents/{upload_id}` | any | → 204: the upload's records leave HAPI and the index; 404 if it isn't this patient's upload |
+| `POST /api/v1/me/ask` | any | `{messages: [{role, content}]}` → `{response}` |
 | `POST /api/v1/rag/query` | admin | Top K related documents: `{prompt, patient_id, top_k}` → `{status, answer, evidence, warnings, query_metadata}` |
 | `POST /api/v1/rag/search` | admin | the same body → `{evidence, delivered_chunk_ids, context_char_budget, query_metadata, warnings}` |
 
@@ -38,18 +33,13 @@ The token, not the request, decides which patient a call is about.
   a local port.
 - **Session token:** a JWT that the app signs with HS256, valid for 8 hours. Its claims are `sub`
   (the patient ID), `role` (`patient` or `admin`), `iat` and `exp`. Both roles are bound to one
-  patient; an admin changes patient with `POST /api/v1/auth/switch`. Only `admin` may call `/rag/*`
-  and `GET /auth/patients`.
-- **Passwords:** the admin's is `ADMIN_PASSWORD`. A patient created by sign-up has its own, stored as
-  an Argon2id hash in `patient_passwords`. Every other patient uses `DEMO_PATIENT_PASSWORD`. Passwords
-  never appear in logs, traces, error details or responses, and a 422 body leaves out the rejected input.
+  patient. Only `admin` may call `/rag/*`.
 
 ```mermaid
 sequenceDiagram
     participant C as Client
     participant A as app
-    C->>A: POST /api/v1/auth/login {role, patient_id, password}
-    Note over A: wrong password or unknown patient: 401
+    C->>A: POST /api/v1/auth/login {role, patient_id}
     A-->>C: 200 {token, expires_at, role, patient_id, label}
     C->>A: POST /api/v1/me/ask, header X-MAP-Session
     Note over A: the patient is the token's sub
@@ -94,7 +84,7 @@ FastAPI's `{detail}` body:
 
 | Status | When |
 |---|---|
-| 401 | `X-MAP-Session` is missing, invalid or expired. At login: a wrong password, or for a patient an unknown ID (`login_failed`) |
-| 403 | a `patient` session calls `/rag/*`, `/auth/patients` or `/auth/switch` |
-| 404 | an unknown record type. An unknown patient at admin login or at `/auth/switch` is `patient_not_found`, also 404 |
-| 422 | the body or a query parameter fails validation. The body lists `type`, `loc` and `msg` of each error, never the rejected input |
+| 401 | `X-MAP-Session` is missing, invalid or expired |
+| 403 | a `patient` session calls `/rag/*` |
+| 404 | an unknown record type. An unknown patient at login is `patient_not_found`, also 404 |
+| 422 | the body or a query parameter fails validation |

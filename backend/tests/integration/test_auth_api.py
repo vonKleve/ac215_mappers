@@ -226,7 +226,7 @@ def test_the_admin_asking_for_an_unknown_patient_gets_404(client: TestClient) ->
 
 
 def test_the_admin_gets_404_when_there_are_no_patients(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(records, "list_patients", lambda: [])
+    monkeypatch.setattr(records, "list_patients", list)
 
     response = login(client, role="admin", password=ADMIN_PASSWORD)
 

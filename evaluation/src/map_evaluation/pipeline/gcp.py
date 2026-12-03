@@ -27,7 +27,7 @@ class GoogleAuth(httpx.Auth):
     def __init__(self, credentials: google.auth.credentials.Credentials) -> None:
         self._credentials = credentials
 
-    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response, None]:
+    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response]:
         headers: dict[str, str] = {}
         self._credentials.before_request(Request(), request.method, str(request.url), headers)
         request.headers.update(headers)
