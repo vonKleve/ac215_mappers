@@ -25,6 +25,7 @@ The token, not the request, decides which patient a call is about.
 | `DELETE /api/v1/me/documents/{upload_id}` | any | → 204: the upload's records leave HAPI and the index; 404 if it isn't this patient's upload |
 | `POST /api/v1/rag/query` | admin | Top K related documents: `{prompt, patient_id, top_k}` → `{status, answer, evidence, warnings, query_metadata}` |
 | `POST /api/v1/rag/search` | admin | the same body → `{evidence, delivered_chunk_ids, context_char_budget, query_metadata, warnings}` |
+| `POST /api/v1/rag/chunks` | admin | `{patient_id, record_ids}` (1 to 200, as MAP cites them: `Type/id`) → `{dataset_id, chunks: [{record_id, chunk_id, text}]}`: each record's own chunk, or else a chunk that holds it, from the patient's chunks in the dataset the search reads. A record without a chunk is left out |
 
 ## Base URL and tokens
 
@@ -68,7 +69,9 @@ On Cloud Run, every request also carries the identity token.
   last page.
 - **RAG routes:** they search the record index of the `patient_id` in the body. `/rag/query`
   lists the matching chunks as a draft answer, without a language model. `/rag/search` returns
-  the ranked top K (1 to 20) before the context size limit, for `evaluation/`.
+  the ranked top K (1 to 20) before the context size limit, for `evaluation/`. `/rag/chunks` gives
+  the Tier 2 judge the text of the records an answer cited, so the judge in the cloud needs no
+  access to Cloud SQL.
 
 ## Asking a question
 
