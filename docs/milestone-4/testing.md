@@ -22,9 +22,9 @@ MAP is tested at four levels: unit tests of one module, integration tests of the
 
 | Kind | Where | Tests | What is real | What is replaced |
 |---|---|---|---|---|
-| Unit, backend and evaluation | `backend/tests/unit`, `evaluation/tests` | 258 + 160 | one module | what it calls |
+| Unit, backend and evaluation | `backend/tests/unit`, `evaluation/tests` | 294 + 171 | one module | what it calls |
 | Integration, API | `backend/tests/integration` | 209 | the whole FastAPI app through `TestClient`: routes, sessions, passwords, the agent and its tools, the RAG engine, the adapters | Postgres, HAPI, Gemini, the embedding model |
-| Unit, frontend | `frontend/src/**/*.test.ts(x)` | 31 | the components and the API client in jsdom | the backend (`fetch` or the API module) |
+| Unit, frontend | `frontend/src/**/*.test.ts(x)` | 32 | the components and the API client in jsdom | the backend (`fetch` or the API module) |
 | System | `backend/tests/integration/test_upload_compose.py`, `test_create_patient_hapi.py` | 2 | the running stack: Postgres, HAPI, `app` | the language model (stub) |
 | End-to-end | `e2e/tests/flows.spec.ts` | 3 | the whole stack through the real frontend in Chromium | the language model (stub) |
 | Infra | `infra/tests` | 24 | the whole Pulumi program | every Google Cloud call |
@@ -47,7 +47,7 @@ The system and end-to-end tests set `LANGUAGE_MODEL=test` (`compose.ci.yaml`), s
 
 | Code | Coverage | Gate |
 |---|---|---|
-| `backend/src` and `evaluation/src` | 78% (backend alone: 80%) | CI fails under 70% |
+| `backend/src` and `evaluation/src` | 79% (backend alone: 81%) | CI fails under 70% |
 | `frontend/src` | 65% of statements | reported, no gate |
 
 CI writes the Python coverage table into each run's summary on GitHub, and prints the frontend's in the job log.

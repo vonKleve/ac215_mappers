@@ -69,10 +69,14 @@ original record. The demo seed job ingests 5 of the 20 patients, as dataset
 3. The API takes the patient ID from the token and fixes it for the whole run. The model cannot
    change it.
 4. The agent loop asks Gemini what to do next. It stops after at most 50 model requests.
-5. The agent uses two tools:
-   - `search_patient_records`: a vector search in pgvector. It returns the 8 nearest chunks for
+5. The agent uses three tools:
+   - `search_patient_records`: a vector search in pgvector. It returns the 20 nearest chunks for
      this patient. If the index is missing or the database is unreachable, it tells the model to
      use `query_patient_fhir` instead.
    - `query_patient_fhir`: an exact FHIR search in HAPI. The code forces the search to this
      patient.
-6. The agent returns an answer with citations in the form `[ResourceType/id]`.
+   - `look_up_medlineplus`: general health information from a saved MedlinePlus snapshot
+     (`backend/src/agent/medlineplus_snapshot.json`), found by a code from the record or by words.
+     It sees no patient data.
+6. The agent returns an answer with citations in the form `[ResourceType/id]`, and MedlinePlus pages
+   as links, e.g. `[High Blood Pressure (MedlinePlus)](https://medlineplus.gov/highbloodpressure.html)`.

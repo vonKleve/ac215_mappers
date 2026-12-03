@@ -22,8 +22,8 @@ real frontend in a browser. Each row links its evidence:
 | Containerized and run locally with one command: `docker compose up -d --build` starts Postgres, HAPI, the API at http://localhost:8000 and the frontend at http://localhost:8501 | [Local runbook](docs/runbooks/local.md), [Run MAP](#run-map) |
 | API: every endpoint, with its request, response and errors; Swagger at http://localhost:8000/docs | [api.md](docs/milestone-4/api.md), [error-handling.md](docs/milestone-4/error-handling.md) |
 | Continuous integration on GitHub Actions: Ruff, import layers, `tsc` and ESLint; unit, integration, system and end-to-end tests; the Docker builds | [Continuous integration](#continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
-| Automated tests: 629 Python tests (unit and integration), 31 frontend unit tests, 2 system tests against the running stack, 3 Playwright end-to-end tests, 24 infra tests | [testing.md](docs/milestone-4/testing.md) |
-| Coverage in CI: 78% of the backend and evaluation code (80% for the backend alone), with CI failing under 70% | [testing.md, Coverage](docs/milestone-4/testing.md#coverage) |
+| Automated tests: 676 Python tests (unit and integration), 32 frontend unit tests, 2 system tests against the running stack, 3 Playwright end-to-end tests, 24 infra tests | [testing.md](docs/milestone-4/testing.md) |
+| Coverage in CI: 79% of the backend and evaluation code (81% for the backend alone), with CI failing under 70% | [testing.md, Coverage](docs/milestone-4/testing.md#coverage) |
 | Test documentation: the tools, what each kind of test covers, how to run them locally | [testing.md](docs/milestone-4/testing.md), [Run the tests](#run-the-tests) |
 | Also new since Milestone 3: passwords, feature flags, and the frontend deployed to Cloud Run in front of the private API | [Cloud infrastructure, milestone 4](docs/milestone-4/cloud-infrastructure.md), [feature flags](docs/runbooks/feature-flags.md) |
 
@@ -237,8 +237,11 @@ Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
 ([cloud architecture](docs/milestone-4/cloud-infrastructure.md)).
 
 * **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
-* **Agent:** `pydantic-ai`, with two tools. `search_patient_records` searches the record index,
+* **Agent:** `pydantic-ai`, with three tools. `search_patient_records` searches the record index,
   and `query_patient_fhir` queries HAPI. Both are limited to the patient of the session.
+  `look_up_medlineplus` gives general health information (what a condition is, what a test
+  measures, what a medicine is for) from a saved MedlinePlus snapshot, and MAP cites the page with
+  a link. `MEDLINEPLUS_TOOL=off` turns it off.
 * **Frontend:** React 19 and TypeScript, built with Vite and served by nginx. nginx also forwards
   `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. In the cloud it
   runs as the public Cloud Run service `frontend`, and nginx adds a Google identity token to each call, because `app` is private.
@@ -275,12 +278,13 @@ ac215_mappers/
 ├── infra/                 # Pulumi program for Google Cloud, the HAPI image, the Cloud Run environment
 ├── synthea/               # Generates the synthetic patients: Dockerfile.generator, generate.sh
 ├── data-versioning/       # The DVC container and how we version the data
+├── medlineplus/           # Builds the MedlinePlus snapshot that the agent's tool reads (README.md: how)
 ├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
 ├── docs/                  # Architecture, data guide, diagrams, screenshots, run logs
 │   ├── milestone-3/       # Cloud, API, errors, observability, testing, evaluation, synthetic data
 │   ├── milestone-4/       # What changed since Milestone 3: frontend in the cloud, API, errors
 │   └── runbooks/          # How to run MAP locally and on Google Cloud
-├── data/                  # Generated data (not in git); raw.dvc and synth-qa.dvc are the DVC pointers
+├── data/                  # Generated data (not in git); raw.dvc, synth-qa.dvc and medlineplus.dvc are the DVC pointers
 ├── compose.yaml           # Every container, the seed jobs, and the DVC tool
 ├── compose.observability.yaml  # The local trace viewer (Grafana)
 ├── compose.bge.yaml       # Run app and ingestion on bge-base, in its own database
@@ -333,7 +337,7 @@ By hand: `cd backend && uv run lint-imports`.
 ## Data versioning
 
 The raw data in `data/raw` is versioned with [DVC](https://dvc.org).
-Git holds only the pointer files `data/raw.dvc` and `data/synth-qa.dvc`.
+Git holds only the pointer files `data/raw.dvc`, `data/synth-qa.dvc` and `data/medlineplus.dvc`.
 The files are in the Google Cloud Storage bucket `gs://map-ac215-dvc/dvc_store`.
 Each version is a Git tag.
 
@@ -345,6 +349,7 @@ Each version is a Git tag.
 | `dataset_v4` | v3 + `synthea-boston-1k`: 1,000 living and 123 deceased Boston patients | 1,777 | 10.56 GB |
 | `dataset_v5` | v4 + `synthea-boston-1k-mini` (60 patients), and `data/synth-qa`: 1,943 synthetic question-answer pairs | 1,840 + 10 | 10.62 GB + 14 MB |
 | `dataset_v6` | v5 split by patient into test (100) and dev (900); the mini set cut to 50 dev patients | 1,830 + 10 | 10.61 GB + 14 MB |
+| `dataset_v7` | v6 + `data/medlineplus`: the MedlinePlus health topic file (2026-12-01) and one MedlinePlus Connect answer per code in our datasets (2026-12-02), for the agent's MedlinePlus tool | 1,830 + 10 + 5 | 10.61 GB + 14 MB + 39 MB |
 
 [data-versioning/README.md](data-versioning/README.md) describes each version and how to pull one.
 The synthetic question-answer pairs are for evaluation: [how they were made](docs/milestone-3/synthetic-questions.md), and [how to run the generator](evaluation/datasets/synth/REFERENCE.md).
@@ -355,8 +360,8 @@ Which data each container uses:
 |---|---|
 | `synthea-generator` | Writes `data/raw/synthea-boston-v2`, byte-identical to the copy in `dataset_v3` |
 | `ingestion` | Reads `data/raw/synthea-boston-v2` and loads 5 patients as `synthea-boston-v2-demo` |
-| `app` | Serves `synthea-boston-v2-demo` (`RAG_DATASET_ID` in `backend/.env.local-docker`, and in `infra/env/app.yaml` for the cloud) |
-| `dvc` | Pushes and pulls `data/raw` |
+| `app` | Serves `synthea-boston-v2-demo` (`RAG_DATASET_ID` in `backend/.env.local-docker`, and in `infra/env/app.yaml` for the cloud). Its MedlinePlus tool reads `backend/src/agent/medlineplus_snapshot.json`, built from `data/medlineplus` and kept in git, so the image has it |
+| `dvc` | Pushes and pulls `data/raw`, `data/synth-qa` and `data/medlineplus` |
 
 You do not need DVC to run the demo: the seed job generates the same files.
 
@@ -407,6 +412,9 @@ The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.ya
 * Two datasets with the same FHIR IDs overwrite each other in `chunks`.
 * Answers that list a whole record, such as all active conditions or medicines, often stop short: about
   a third are incomplete, even with 20 search results ([Tier 2 test results](docs/milestone-4/evaluation-tier2-test.md)).
+* MedlinePlus answers come from a snapshot (health topics of 2026-12-01), not the live site. Only the
+  codes in our datasets are linked to pages; for any other code, such as one in an uploaded record, the
+  tool finds pages by words.
 
 ---
 
@@ -509,7 +517,7 @@ the embedding model. The frontend's unit tests run in jsdom. The system and end-
 the stack: [e2e/README.md](e2e/README.md) has their commands.
 
 ```bash
-uv run pytest -q                       # backend and evaluation: 629 tests
+uv run pytest -q                       # backend and evaluation: 676 tests
 uv run ruff check . && (cd backend && uv run lint-imports)
 (cd infra && uv run pytest -q)         # the Pulumi program, with every Google Cloud call mocked
 (cd frontend && npm ci && npm run typecheck && npm run lint && npm test)
