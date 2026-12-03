@@ -7,10 +7,10 @@ side, and logs both to W&B:
 
 - **Tier 1, the record search:** scores the search with the Tier 1 questions, and fails when Recall@8
   on the dev questions is under 0.7. The first full run, on 2026-11-14, scored Recall@8 0.751 on 44
-  dev questions in about 5 minutes; with bge-base, the run of 2026-12-03 scored 0.901.
+  dev questions in about 5 minutes; with bge-base, the run of 2026-12-03 UTC scored 0.901.
 - **Tier 2, the answers (new in milestone 4):** asks `app` the EV-1 dev questions as each patient,
   judges the answers with Gemini on Vertex AI, and fails when citation validity, groundedness or
-  behavior is under its bar. Its first cloud run, on 2026-12-03, passed:
+  behavior is under its bar. Its first cloud run, on 2026-12-03 UTC, passed:
   [the first run with Tier 2](#the-first-run-with-tier-2).
 
 ## How a run works
@@ -63,7 +63,7 @@ Pipeline settings, each with a default: `tier2_runs` (1, how often each question
 
 ## The first run with Tier 2
 
-Run `map-eval-tier1-20261203-032012`, on 2026-12-03, took 11.5 minutes: 3 for ingest, then Tier 1
+Run `map-eval-tier1-20261203-032012`, started 2026-12-03 03:20 UTC (Dec 2, 10:20 PM ET), took 11.5 minutes: 3 for ingest, then Tier 1
 (4.5) and Tier 2 (8: 4 to ask, 4 to judge) side by side. Both gates passed:
 
 | Tier | Score | Bar |
@@ -76,6 +76,13 @@ Run `map-eval-tier1-20261203-032012`, on 2026-12-03, took 11.5 minutes: 3 for in
 Not gated: fact accuracy 0.774, gold recall 0.741, relevance 0.983. The median answer took 2.05 s.
 W&B: [tier2-dev](https://forge.coreweave.com/wandb/hkdubu-harvard-university/map-eval/runs/3zisnyyc),
 [tier1-dev-k8](https://forge.coreweave.com/wandb/hkdubu-harvard-university/map-eval/runs/u2x9tpp1).
+
+![Tier 2 scores of the first cloud run in W&B](images/wandb-tier2-pipeline-summary.png)
+
+The W&B run's [overview](images/wandb-tier2-pipeline-overview.png) shows it ran on a Vertex AI
+worker as the pipeline's `judge` step, in group `vertex-pipeline`; its
+[config](images/wandb-tier2-pipeline-config.png) shows the cloud `app`, bge-base, the judge on
+Vertex AI (`google-cloud:gemini-3.8-flash`) with its evidence from `app`, and the commit.
 
 Groundedness passed by 0.001. The judge found unsupported claims in 4 of the 30 answers, three of
 them from how MAP cites: a record ID cut short (`DiagnosticReport/8b66a36e...`), a clinical note cited
