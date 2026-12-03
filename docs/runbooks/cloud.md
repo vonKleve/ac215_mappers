@@ -146,11 +146,14 @@ The evaluation pipeline reads `admin-password` at each run.
 
 ## Run the evaluation pipeline
 
-The pipeline runs on Vertex AI Pipelines in 4 steps:
+The pipeline runs on Vertex AI Pipelines. After step 1, Tier 1 and Tier 2 run side by side:
 1. Run the `ingestion` job, which only adds missing data to the live Cloud SQL and HAPI.
 2. Keep the Tier 1 questions of the patients `app` serves.
 3. Score the record search through `app`, and log the run to W&B.
 4. Fail the run when Recall@8 on the dev questions is under 0.7.
+- Tier 2: ask `app` the EV-1 dev questions as each patient, judge the answers with Gemini on Vertex
+  AI and log the run to W&B, then fail the run when citation validity is under 0.95, groundedness
+  under 0.9 or behavior under 0.8.
 
 The stack must not be paused.
 
@@ -168,7 +171,7 @@ pulumi stack output --json | uv run --project ../evaluation \
   python -m map_evaluation.pipeline submit --stack-outputs - --wait
 ```
 
-The W&B run is in project `map-eval` of the team `hkdubu-harvard-university`, group `vertex-pipeline`. The step `3 evaluate search` logs its link. A run costs $0.03, plus a few minutes of a small machine for each step, and calls no LLM. Each step's machine stops when the step ends.
+The W&B runs are in project `map-eval` of the team `hkdubu-harvard-university`, group `vertex-pipeline`: Tier 1's and `tier2-dev`. The steps `3 evaluate search` and `tier 2: judge` log their links. Tier 1 costs $0.03 and calls no LLM. Tier 2 calls Gemini for about 30 answers and 30 judge calls; `--tier2-runs 3` asks each question 3 times. Each step runs a few minutes on a small machine, which stops when the step ends.
 
 ## Redeploy
 
