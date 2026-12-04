@@ -1,0 +1,80 @@
+# Eval set v2 (PLAN.md): two copies of the app on one local stack, the same image, index and model,
+# with the MedlinePlus and condition measurements tools on (app, port 8000: arm "both") and off
+# (app-base, port 8001: arm "baseline"). Only for these runs: nothing else uses this file.
+#
+#   F="-f compose.yaml -f compose.observability.yaml -f <this file>"
+#   docker compose $F build app
+#   docker compose $F up -d --wait app app-base
+#
+# Its own database (ehr_db_eval2) and dataset (synthea-boston-eval2) hold just the set's 50 patients,
+# so the other local indexes stay as they are (chunks are keyed by record ID alone: indexing these
+# patients again under another dataset in ehr_db_bge would relabel the 1K test split's chunks).
+# Create the database once:
+#   docker compose exec -T postgres psql -U postgres -c "CREATE DATABASE ehr_db_eval2;"
+# The ingestion service indexes into it with the same embedder (PLAN.md, "How to run").
+#
+# The observability file adds the Grafana/Tempo viewer; eval2_run.py reads each answer's trace from
+# Tempo's API (port 3200) for its tool calls and tokens. Tempo keeps traces only inside its container:
+# read them (eval2_run.py traces) before `docker compose down`.
+#
+# Paths are relative to the first file (compose.yaml), so this file can live anywhere.
+x-eval2-index: &eval2-index
+  DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db_eval2
+  EMBEDDING_MODEL: BAAI/bge-base-en-v1.5
+  RAG_EMBEDDING_DIMENSION: "768"
+  RAG_DATASET_ID: synthea-boston-eval2
+
+x-eval2-app: &eval2-app
+  <<: *eval2-index
+  # ~300 answers plus the pilot in a day, and reruns: well above the local default of 1,000 per day
+  DAILY_QUESTION_LIMIT: "5000"
+  OTEL_TRACES_EXPORTER: otlp
+  OTEL_LOGS_EXPORTER: otlp
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
+  OPENSSL_armcap: "0"
+
+services:
+  app:
+    image: map-app:eval2   # the build is tagged, so app-base runs the very same image
+    environment:
+      <<: *eval2-app
+      MEDLINEPLUS_TOOL: "on"
+      CONDITION_MEASUREMENTS_TOOL: "on"
+
+  # compose.yaml's app, written out (not `extends`, so nothing else of app's changes it silently)
+  app-base:
+    image: map-app:eval2
+    pull_policy: never
+    container_name: app-eval2-base
+    ports:
+      - "8001:8000"
+    env_file:
+      - path: ../secrets/secrets.env
+        required: false
+      - ./backend/.env.local-docker
+    environment:
+      <<: *eval2-app
+      MEDLINEPLUS_TOOL: "off"
+      CONDITION_MEASUREMENTS_TOOL: "off"
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      postgres:
+        condition: service_healthy
+      hapi:
+        condition: service_healthy
+      otel-lgtm:
+        condition: service_started
+
+  ingestion:
+    environment:
+      <<: *eval2-index
+
+  otel-lgtm:
+    ports:
+      - "3200:3200"   # Tempo's HTTP API, for eval2_run.py
