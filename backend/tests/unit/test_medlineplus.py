@@ -1,16 +1,28 @@
 """The MedlinePlus tool: general health information from a saved MedlinePlus snapshot, found by a
-code from the record or by words, cited with a Markdown link. A small snapshot written here checks
-the lookup rules; the real one (agent/medlineplus_snapshot.json) is checked for what its docs say."""
+code from the record or by words, cited with a Markdown link; and the MedlinePlus lines the record
+tools add after records that have a page. A small snapshot written here checks the lookup rules; the
+real one (agent/medlineplus_snapshot.json) is checked for what its docs say."""
+import asyncio
+import importlib
 import json
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from pydantic_ai.messages import ToolReturnPart
 from pydantic_ai.models.test import TestModel
 
+from agent import condition_measurements as cm
 from agent import medlineplus as mp
-from agent.map_agent import PatientContext, look_up_medlineplus, map_agent
+from agent.map_agent import (
+    PatientContext, find_condition_measurements, look_up_medlineplus, map_agent, query_patient_fhir,
+    record_name, search_patient_records,
+)
+from domains.retrieval.models import EvidenceItem, QueryMetadata, RetrievalResult
+
+# agent/__init__.py exports the Agent object under the module's own name, so get the module itself
+map_agent_module = importlib.import_module("agent.map_agent")
 
 HBP = "https://medlineplus.gov/highbloodpressure.html"
 HBP_GENETICS = "https://medlineplus.gov/genetics/condition/hypertension"
@@ -240,3 +252,168 @@ def test_the_setting_turns_the_tool_and_its_instruction_on_and_off(
     assert {"search_patient_records", "query_patient_fhir"} <= set(tools)
     instructions = result.all_messages()[0].instructions or ""
     assert ("look_up_medlineplus" in instructions) is offered
+
+
+# ---------- the lines the record tools add (approach A) ----------
+
+def test_a_summary_is_the_first_sentences_of_the_first_paragraph(snap: mp.Snapshot) -> None:
+    assert mp.summary(snap.pages[HBP]) == "The force of your blood."   # the heading is skipped
+    long = mp.summary(snap.pages[LONG], limit=200)
+    assert long.startswith("Paragraph 0.") and len(long) <= 200
+    lead_in = mp.Page("u", "Teeth", "health topic", "MedlinePlus.gov",
+                      "Teeth are hard. There are four parts:\n\n- Enamel")
+    assert mp.summary(lead_in) == "Teeth are hard."   # a sentence that only leads into a list is dropped
+
+
+def test_pages_are_found_by_a_records_codes_or_its_exact_name(snap: mp.Snapshot) -> None:
+    assert mp.pages_for_codes([("http://snomed.info/sct", "59621000")], snap) == [HBP, HBP_GENETICS]
+    assert mp.pages_for_codes([("LOINC", "4548-4")], snap) == [A1C_TEST, A1C_NIDDK]
+    assert mp.pages_for_codes([("http://example.org/local", "59621000"), ("http://loinc.org", "0-0")], snap) == []
+    assert mp.pages_for_name("Essential hypertension (disorder)", snap) == [HBP, HBP_GENETICS]
+    assert mp.pages_for_name("hypertension", snap) == []   # not the record's name: a record tool doesn't guess
+
+
+def test_record_pages_name_each_page_once_and_stop_at_the_cap(snap: mp.Snapshot) -> None:
+    pages = mp.RecordPages(snap)
+    assert pages.add("Essential hypertension (disorder)", [HBP, HBP_GENETICS]) == HBP
+    assert pages.add("lisinopril 10 MG Oral Tablet", [LISINOPRIL, HBP]) == LISINOPRIL
+    assert pages.add("Hypertensive disorder (disorder)", [HBP]) is None   # already named
+    assert pages.add("no page", []) is None
+    assert "[High Blood Pressure (MedlinePlus)](https://medlineplus.gov/highbloodpressure.html): " \
+           "The force of your blood." in pages.line(HBP)
+    block = pages.block()
+    assert block.startswith("MedlinePlus pages for these records (general information")
+    assert "- Essential hypertension (disorder); Hypertensive disorder (disorder): [High Blood Pressure" in block
+    for i in range(mp.RECORD_PAGES):
+        pages.add(f"record {i}", [f"https://medlineplus.gov/{i}.html"])
+    assert len(pages.records) == mp.RECORD_PAGES
+
+
+@pytest.mark.parametrize(("resource_type", "text", "name"), [
+    ("Condition", "Condition: Essential hypertension (disorder), status active, onset 2015-01-01",
+     "Essential hypertension (disorder)"),
+    ("MedicationRequest", "Medication prescribed on 2020-01-01: lisinopril 10 MG Oral Tablet, status active",
+     "lisinopril 10 MG Oral Tablet"),
+    ("Observation", "Laboratory on 2024-01-02: Hemoglobin A1c/Hemoglobin.total in Blood = 6.2 %",
+     "Hemoglobin A1c/Hemoglobin.total in Blood"),
+    ("Observation", "Vital signs on 2024-01-02: Blood pressure panel. Systolic: 120 mm[Hg]", "Blood pressure panel"),
+    ("ObservationSeries", "History of Hemoglobin A1c/Hemoglobin.total in Blood (%) for this patient: 3 readings",
+     "Hemoglobin A1c/Hemoglobin.total in Blood"),
+    ("Encounter", "Encounter on 2024-01-02: General examination of patient (procedure) (AMB)", None),
+])
+def test_a_search_results_record_name_is_read_from_its_text(resource_type: str, text: str, name: str | None) -> None:
+    assert record_name(resource_type, text) == name
+
+
+def chunk(resource_type: str, rid: str, text: str) -> EvidenceItem:
+    return EvidenceItem(evidence_id=f"ds:unrecorded:{rid}", patient_id="patient-a", resource_type=resource_type,
+                        resource_id=rid, chunk_id=rid, text=text, source_reference=f"{resource_type}/{rid}",
+                        similarity_score=0.8, dataset_id="ds", index_version="unrecorded", metadata={})
+
+
+def searching(*items: EvidenceItem):
+    metadata = QueryMetadata(patient_id="patient-a", retrieval_count=len(items), dataset_id="ds",
+                             index_version="unrecorded", embedding_model_id="m", embedding_revision="r")
+    return lambda question, top_k: RetrievalResult(evidence=list(items), query_metadata=metadata)
+
+
+@pytest.mark.parametrize("setting", ["on", "off"])
+def test_search_results_name_a_records_page_right_after_it_once(
+        snap: mp.Snapshot, monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+    monkeypatch.setattr(mp, "snapshot", lambda: snap)
+    monkeypatch.setenv("MEDLINEPLUS_TOOL", setting)
+    search = searching(
+        chunk("Condition", "c1", "Condition: Essential hypertension (disorder), status active, onset 2015-01-01"),
+        chunk("MedicationRequest", "m1", "Medication prescribed on 2020-01-01: lisinopril 10 MG Oral Tablet, "
+                                         "status active"),
+        chunk("Condition", "c2", "Condition: Essential hypertension (disorder), status active, onset 2019-01-01"),
+        chunk("Condition", "c3", "Condition: Full-time employment (finding), status active, onset 2019-01-01"))
+    ctx = SimpleNamespace(deps=PatientContext("patient-a", search_records=search))
+    text = search_patient_records(ctx, "my blood pressure")
+    if setting == "off":
+        assert "MedlinePlus" not in text   # the baseline arm sees the records only
+        return
+    blocks = text.split("\n\n")
+    assert blocks[0].endswith("[High Blood Pressure (MedlinePlus)](https://medlineplus.gov/highbloodpressure.html): "
+                              "The force of your blood.")
+    assert "[Lisinopril (MedlinePlus)]" in blocks[1]
+    assert "MedlinePlus" not in blocks[2] and "MedlinePlus" not in blocks[3]   # named already; no page
+    assert "not about this patient" in blocks[0] and "not about this patient" not in blocks[1]   # said once
+
+
+class FhirReturning:
+    """httpx.AsyncClient stand-in that answers every FHIR search with one bundle."""
+    def __init__(self, bundle: dict) -> None:
+        self.text = json.dumps(bundle)
+
+    def __call__(self, *args, **kwargs):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return False
+
+    async def get(self, url, **kwargs):
+        return SimpleNamespace(status_code=200, text=self.text)
+
+
+def fhir_condition(cid: str, code: str, name: str, status: str) -> dict:
+    return {"resource": {"resourceType": "Condition", "id": cid, "clinicalStatus": {"coding": [{"code": status}]},
+                         "code": {"coding": [{"system": "http://snomed.info/sct", "code": code, "display": name}]}}}
+
+
+@pytest.mark.parametrize("setting", ["on", "off"])
+def test_fhir_results_end_with_their_records_pages_current_ones_first(
+        snap: mp.Snapshot, monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+    monkeypatch.setattr(mp, "snapshot", lambda: snap)
+    monkeypatch.setenv("MEDLINEPLUS_TOOL", setting)
+    monkeypatch.setenv("FHIR_SERVER_URL", "http://hapi:8080/fhir")
+    bundle = {"resourceType": "Bundle", "entry": [
+        fhir_condition("c0", "111", "Some disorder (disorder)", "resolved"),
+        fhir_condition("c1", "59621000", "Essential hypertension (disorder)", "active"),
+        {"resource": {"resourceType": "MedicationRequest", "id": "m1", "status": "active",
+                      "medicationCodeableConcept": {"coding": [{"system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                                                                "code": "314076"}], "text": "lisinopril 10 MG"}}}]}
+    monkeypatch.setattr(map_agent_module.httpx, "AsyncClient", FhirReturning(bundle))
+    ctx = SimpleNamespace(deps=PatientContext("patient-a", search_records=None))
+    text = asyncio.run(query_patient_fhir(ctx, "Condition", ""))
+    assert text.startswith(json.dumps(bundle))
+    if setting == "off":
+        assert text == json.dumps(bundle)
+        return
+    block = text.split("\n\nMedlinePlus pages for these records", 1)[1]
+    # the active condition comes first; the resolved one shares its page, so it is listed with it
+    assert block.index("Essential hypertension (disorder); Some disorder (disorder): [High Blood Pressure") \
+        < block.index("lisinopril 10 MG: [Lisinopril (MedlinePlus)]")
+
+
+@pytest.mark.parametrize("setting", ["on", "off"])
+def test_condition_results_end_with_the_pages_of_the_condition_and_its_tests(
+        snap: mp.Snapshot, monkeypatch: pytest.MonkeyPatch, setting: str) -> None:
+    monkeypatch.setattr(mp, "snapshot", lambda: snap)
+    monkeypatch.setenv("MEDLINEPLUS_TOOL", setting)
+    monkeypatch.setenv("FHIR_SERVER_URL", "http://hapi:8080/fhir")
+
+    async def found(condition: str, patient_id: str, base_url: str) -> cm.LookupResult:
+        return cm.LookupResult("Diabetes ... readings", 1, 2, (
+            ("http://snomed.info/sct|59621000", "Essential hypertension (disorder)"),
+            ("http://loinc.org|4548-4", "Hemoglobin A1c/Hemoglobin.total in Blood")))
+
+    monkeypatch.setattr(cm, "find", found)
+    ctx = SimpleNamespace(deps=PatientContext("patient-a", search_records=None))
+    text = asyncio.run(find_condition_measurements(ctx, "blood pressure"))
+    if setting == "off":
+        assert text == "Diabetes ... readings"
+        return
+    assert "- Essential hypertension (disorder): [High Blood Pressure (MedlinePlus)]" in text
+    assert "- Hemoglobin A1c/Hemoglobin.total in Blood: [Hemoglobin A1C (HbA1c) Test (MedlinePlus)]" in text
+
+
+def test_the_real_snapshot_has_pages_for_common_record_names() -> None:
+    snap = mp.snapshot()
+    for name, title in [("Essential hypertension (disorder)", "High Blood Pressure"),
+                        ("Diabetes mellitus type 2 (disorder)", "Diabetes Type 2"),
+                        ("lisinopril 10 MG Oral Tablet", "Lisinopril")]:
+        assert snap.pages[mp.pages_for_name(name, snap)[0]].title == title

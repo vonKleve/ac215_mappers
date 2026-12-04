@@ -16,10 +16,16 @@ page(s) in that order:
 and returns each page's title, text and a Markdown link to cite, e.g.
 [High Blood Pressure (MedlinePlus)](https://medlineplus.gov/highbloodpressure.html).
 Nothing here is about the patient: no patient data goes in or comes out.
+
+The record tools also use it (RecordPages, "approach A"): after a condition, lab or medicine that
+has a page, their result names the page with its link and first sentence or two, so the model sees
+the source next to the record it may explain. Found as the tool finds them: by the record's codes
+(FHIR results), or by its name exactly as our data writes it (search results carry no codes).
 """
 import json
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
@@ -29,6 +35,8 @@ MAIN_PAGE_CHARS = 4_000    # text of the best page
 OTHER_PAGE_CHARS = 1_500   # text of each further page linked to the same code
 PAGES_WITH_TEXT = 3        # pages whose text one answer carries
 OTHER_TITLES = 4           # further candidates listed by title only
+RECORD_PAGES = 8           # most pages one record tool result names
+SUMMARY_CHARS = 240        # a page's first sentence or two, in a record tool result
 # Lab test page sections about the test visit, not about what the test means
 SKIPPED_LAB_SECTIONS = ("what happens during", "will i need to do anything to prepare", "are there any risks")
 # Which page comes first when several fit equally well
@@ -262,3 +270,81 @@ def look_up(term: str, snap: Snapshot | None = None) -> MedlinePlusResult:
         lines += ["", "Other pages that may fit (call again with the title to read one): "
                   + "; ".join(snap.pages[u].title for u in more) + "."]
     return MedlinePlusResult("\n".join(lines), len(shown), found.found_by)
+
+
+# ---------- the pages of the records a record tool returns ----------
+
+RECORD_NOTE = ("general information from MedlinePlus.gov, not about this patient; if you explain this record, "
+               "say so and cite the link; look_up_medlineplus has the whole page")
+
+
+def summary(page: Page, limit: int = SUMMARY_CHARS) -> str:
+    """The page's first sentence or two: whole sentences of its first paragraph that isn't a heading."""
+    paragraph = next((" ".join(p.split()) for p in page.text.split("\n\n")
+                      if p.strip() and not p.lstrip().startswith("#")), "")
+    sentences = re.split(r"(?<=[.!?:])\s+", paragraph)
+    while len(sentences) > 1 and sentences[-1].endswith(":"):   # "There are four parts:" leads into a list
+        sentences.pop()
+    kept = ""
+    for sentence in sentences:
+        if len(kept) + len(sentence) + 1 > limit:
+            break
+        kept = f"{kept} {sentence}".strip()
+    return kept or paragraph[:limit].rsplit(" ", 1)[0] + "..."
+
+
+def pages_for_codes(codings: Iterable[tuple[str, str]], snap: Snapshot) -> list[str]:
+    """The pages linked to a record's codes, given as (system, code) with the system as FHIR writes it
+    ("http://snomed.info/sct") or as the snapshot does ("SNOMED CT"); most specific first."""
+    urls = []
+    for system, code in codings:
+        name = SYSTEMS.get((system or "").strip().lower()) or (system if system in SYSTEM_ORDER else None)
+        urls += snap.codes.get(f"{name}|{(code or '').strip()}", ()) if name else ()
+    return _ordered(urls)
+
+
+def pages_for_name(name: str, snap: Snapshot) -> list[str]:
+    """The pages linked to the code whose name in our data has exactly these words, e.g.
+    "Essential hypertension (disorder)". Nothing for other names: a record tool doesn't guess."""
+    return _ordered(u for k in snap.by_record_name.get(words(name), ()) for u in snap.codes[k])
+
+
+@dataclass
+class RecordPages:
+    """The pages named in one record tool result: each page once (the record's most specific page),
+    at most RECORD_PAGES, in the order the records came."""
+    snap: Snapshot = field(default_factory=lambda: snapshot())
+    records: dict[str, list[str]] = field(default_factory=dict)   # page URL -> the record names it is for
+    noted: bool = False   # whether a line has said what these lines are (once per result)
+
+    def add(self, name: str, urls: list[str]) -> str | None:
+        """Notes a record's page; returns its URL the first time the page comes up, else None."""
+        if not urls:
+            return None
+        url = urls[0]
+        if url in self.records:
+            if name not in self.records[url]:
+                self.records[url].append(name)
+            return None
+        if len(self.records) >= RECORD_PAGES:
+            return None
+        self.records[url] = [name]
+        return url
+
+    def line(self, url: str) -> str:
+        """One page, for the line after its record (search results); the first says what it is."""
+        page = self.snap.pages[url]
+        note = "" if self.noted else f" ({RECORD_NOTE})"
+        self.noted = True
+        return f"MedlinePlus{note}: {citation(page)}: {summary(page)}"
+
+    def block(self) -> str:
+        """Every page noted, each with the records it is for (FHIR and condition results); "" if none."""
+        if not self.records:
+            return ""
+        lines = [f"MedlinePlus pages for these records ({RECORD_NOTE}):"]
+        for url, names in self.records.items():
+            page = self.snap.pages[url]
+            lines.append(f"- {'; '.join(names[:3])}{'; ...' if len(names) > 3 else ''}: "
+                         f"{citation(page)}: {summary(page)}")
+        return "\n".join(lines)

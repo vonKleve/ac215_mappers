@@ -34,6 +34,7 @@ from ingestion.chunker import cc_text, get_date, value_text
 
 LOOKUP_FILE = Path(__file__).with_name("condition_measurements.csv")
 LOINC = "http://loinc.org"
+SNOMED = "http://snomed.info/sct"
 
 CONDITIONS_PAGE = 200     # the patient's Conditions read in one search (HAPI's usual page limit)
 MAX_MATCHES = 3           # more matching conditions than this: ask the model to pick one
@@ -175,6 +176,12 @@ def _code(resource: dict) -> str:
     return next((c for c in codes if c in lookup()), codes[0] if codes else "")
 
 
+def _system(resource: dict, code: str) -> str:
+    """The code system of a Condition's code (SNOMED CT for Synthea's conditions)."""
+    codings = (resource.get("code") or {}).get("coding", [])
+    return next((c.get("system", "") for c in codings if c.get("code") == code), SNOMED)
+
+
 def _reference_id(reference: str) -> str:
     return reference.rsplit("/", 1)[-1]
 
@@ -278,6 +285,9 @@ class LookupResult:
     text: str          # what the model reads
     matched: int       # conditions matched (0 when none, or too many to pick)
     readings: int      # readings shown
+    # The codes of the conditions shown and of the tests with readings, as (system|code, name), for
+    # the MedlinePlus pages the tool adds (agent/medlineplus.py RecordPages)
+    codes: tuple[tuple[str, str], ...] = ()
 
 
 async def find(condition: str, patient_id: str, base_url: str) -> LookupResult:
@@ -305,14 +315,17 @@ async def find(condition: str, patient_id: str, base_url: str) -> LookupResult:
                                 + "; ".join(sorted(names[c] for c in found))
                                 + ". Call again with the one the question is about.", 0, 0)
 
-        async def gather_one(code: str) -> tuple[str, int]:
+        async def gather_one(code: str) -> tuple[str, int, list[tuple[str, str]]]:
             entry = lookup().get(code)
             if entry is None or not entry.measurements:
-                return _section(names[code], by_code[code], entry, [], None)
+                return (*_section(names[code], by_code[code], entry, [], None), [])
             visits = await _visits(hapi, code, by_code[code]) if entry.course == "acute" else []
             readings = await _readings(hapi, entry, visits)
-            return _section(names[code], by_code[code], entry, readings, len(visits))
+            tests = [(f"{LOINC}|{r.measurement.loinc}", r.measurement.name) for r in readings if r.observations]
+            return (*_section(names[code], by_code[code], entry, readings, len(visits)), tests)
 
         sections = await asyncio.gather(*(gather_one(code) for code in found))
-    text = "\n\n".join([HEADER + checked, *(s for s, _ in sections)])
-    return LookupResult(text, len(found), sum(n for _, n in sections))
+    text = "\n\n".join([HEADER + checked, *(s for s, _, _ in sections)])
+    codes = [(f"{_system(by_code[code][0], code)}|{code}", names[code]) for code in found]
+    codes += [t for _, _, tests in sections for t in tests]
+    return LookupResult(text, len(found), sum(n for _, n, _ in sections), tuple(codes))
