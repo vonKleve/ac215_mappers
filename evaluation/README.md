@@ -10,7 +10,7 @@ don't carry evaluation-only dependencies. Both tiers are tracked in Weights & Bi
   groundedness, relevance and advice with an LLM judge. On the 194 test questions, bge-base with
   20 search results answers 85.8% correctly after review:
   [test results](../docs/milestone-4/evaluation-tier2-test.md), [EV-1 results](../docs/milestone-3/evaluation-tier2.md) (dev).
-- **On Vertex AI Pipelines,** Tier 1 runs against the cloud stack: [evaluation pipeline](../docs/milestone-4/evaluation-pipeline.md).
+- **On Vertex AI Pipelines,** Tier 1 and Tier 2 run against the cloud stack: [evaluation pipeline](../docs/milestone-4/evaluation-pipeline.md).
 
 The question sets: `tier1.v2.jsonl` (266 questions, from templates), EV-1 (50, hand-made), and the
 synthetic set (1,943 LLM-written questions with cited answers; [how it was made](../docs/milestone-3/synthetic-questions.md)).
@@ -159,6 +159,8 @@ uv run --project evaluation python -m map_evaluation.labels agree \
 - `--split test` is for the final run only. `--rescore tier2.json` scores saved answers again
   after a check changes, without asking MAP.
 - For Cloud Run, add `--base-url <service URL>` and `EVAL_ID_TOKEN=$(gcloud auth print-identity-token)`.
+  The judge takes `--base-url` too: it then reads the cited chunks from `app`'s `POST /api/v1/rag/chunks`
+  instead of Postgres, so it needs no `DATABASE_URL`.
 - Tier 2 logs in as each question's patient with `MAP_PATIENT_PASSWORD` (the backend's `DEMO_PATIENT_PASSWORD`),
   and its retrieval check logs in as admin with `MAP_ADMIN_PASSWORD`. Both are in `backend/.env.local-docker` locally;
   in the cloud they are the Secret Manager secrets `demo-patient-password` and `admin-password`.
