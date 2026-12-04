@@ -1,0 +1,14 @@
+# Mini run (Dec 3, short on time): both arms answer from the bge index of the 1K test split that is
+# already in ehr_db_bge (dataset synthea-boston-1k-test), so nothing has to be embedded. Add it after
+# compose.eval2.yaml:
+#   docker compose -f compose.yaml -f compose.observability.yaml -f evaluation/eval2/compose.eval2.yaml \
+#     -f evaluation/eval2/compose.eval2-mini.yaml up -d --wait app app-base
+x-mini: &mini
+  DATABASE_URL: postgresql://postgres:mysecretpassword@postgres:5432/ehr_db_bge
+  RAG_DATASET_ID: synthea-boston-1k-test
+
+services:
+  app:
+    environment: *mini
+  app-base:
+    environment: *mini
