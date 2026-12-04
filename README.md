@@ -22,10 +22,11 @@ real frontend in a browser. Each row links its evidence:
 | Containerized and run locally with one command: `docker compose up -d --build` starts Postgres, HAPI, the API at http://localhost:8000 and the frontend at http://localhost:8501 | [Local runbook](docs/runbooks/local.md), [Run MAP](#run-map) |
 | API: every endpoint, with its request, response and errors; Swagger at http://localhost:8000/docs | [api.md](docs/milestone-4/api.md), [error-handling.md](docs/milestone-4/error-handling.md) |
 | Continuous integration on GitHub Actions: Ruff, import layers, `tsc` and ESLint; unit, integration, system and end-to-end tests; the Docker builds | [Continuous integration](#continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
-| Automated tests: 629 Python tests (unit and integration), 31 frontend unit tests, 2 system tests against the running stack, 3 Playwright end-to-end tests, 24 infra tests | [testing.md](docs/milestone-4/testing.md) |
+| Automated tests: 652 Python tests (unit and integration), 31 frontend unit tests, 2 system tests against the running stack, 3 Playwright end-to-end tests, 24 infra tests | [testing.md](docs/milestone-4/testing.md) |
 | Coverage in CI: 78% of the backend and evaluation code (80% for the backend alone), with CI failing under 70% | [testing.md, Coverage](docs/milestone-4/testing.md#coverage) |
 | Test documentation: the tools, what each kind of test covers, how to run them locally | [testing.md](docs/milestone-4/testing.md), [Run the tests](#run-the-tests) |
 | Answer quality in the cloud: Tier 2 joins the Vertex AI evaluation pipeline next to Tier 1. It asks the deployed `app` the EV-1 questions as each patient, judges the answers with Gemini on Vertex AI, logs the run to W&B, and fails when citation validity, groundedness or behavior is under its bar. The first run, on 2026-12-03 UTC, passed both tiers: Recall@8 0.901; citation validity 0.962, groundedness 0.901, behavior 1.0 | [Evaluation pipeline](docs/milestone-4/evaluation-pipeline.md), [Run the evaluation pipeline](docs/runbooks/cloud.md#run-the-evaluation-pipeline); W&B: [scores](docs/milestone-4/images/wandb-tier2-pipeline-summary.png), [the run on Vertex AI](docs/milestone-4/images/wandb-tier2-pipeline-overview.png), [config](docs/milestone-4/images/wandb-tier2-pipeline-config.png) |
+| A new agent tool, chosen by evaluation: `find_condition_measurements` gives the tests usually used to track a condition the question names ("How is my diabetes doing?"), with the patient's readings. We also built a MedlinePlus tool for general explanations, and compared MAP with both tools off and on in a 24-question mini run of eval set v2 (147 questions in DVC, `dataset_v8`): on condition questions the answers stated more of the key facts (0.61 to 0.89) and their record claims were better supported (0.75 to 0.98); input tokens per answer halved. MedlinePlus sourced the general explanations (claims backed by a cited page: 0 to 0.83) but those answers left out the patient's own facts (explanation questions correct: 0.58 to 0.25), so it stays on its branch until that is fixed | [Eval set v2 and the mini run](https://github.com/vonKleve/ac215_mappers/blob/eval/eval2/evaluation/eval2/README.md), [chart](docs/milestone-4/images/eval2-mini-results.png); W&B: [the runs](docs/milestone-4/images/wandb-eval2-runs.png), [tools on: config and scores](docs/milestone-4/images/wandb-eval2-config.png), [baseline: config](docs/milestone-4/images/wandb-eval2-config-baseline.png) |
 | Also new since Milestone 3: passwords, feature flags, and the frontend deployed to Cloud Run in front of the private API | [Cloud infrastructure, milestone 4](docs/milestone-4/cloud-infrastructure.md), [feature flags](docs/runbooks/feature-flags.md) |
 
 ---
@@ -238,8 +239,11 @@ Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
 ([cloud architecture](docs/milestone-4/cloud-infrastructure.md)).
 
 * **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
-* **Agent:** `pydantic-ai`, with two tools. `search_patient_records` searches the record index,
-  and `query_patient_fhir` queries HAPI. Both are limited to the patient of the session.
+* **Agent:** `pydantic-ai`, with three tools. `search_patient_records` searches the record index,
+  and `query_patient_fhir` queries HAPI. `find_condition_measurements` takes a condition the question
+  names ("How is my diabetes doing?") and returns the tests usually used to track it, with the
+  patient's readings. All three are limited to the patient of the session.
+  `CONDITION_MEASUREMENTS_TOOL=off` turns the third one off.
 * **Frontend:** React 19 and TypeScript, built with Vite and served by nginx. nginx also forwards
   `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. In the cloud it
   runs as the public Cloud Run service `frontend`, and nginx adds a Google identity token to each call, because `app` is private.
@@ -510,7 +514,7 @@ the embedding model. The frontend's unit tests run in jsdom. The system and end-
 the stack: [e2e/README.md](e2e/README.md) has their commands.
 
 ```bash
-uv run pytest -q                       # backend and evaluation: 629 tests
+uv run pytest -q                       # backend and evaluation: 652 tests
 uv run ruff check . && (cd backend && uv run lint-imports)
 (cd infra && uv run pytest -q)         # the Pulumi program, with every Google Cloud call mocked
 (cd frontend && npm ci && npm run typecheck && npm run lint && npm test)
