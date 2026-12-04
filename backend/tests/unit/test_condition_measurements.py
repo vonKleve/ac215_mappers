@@ -150,6 +150,13 @@ def test_a_chronic_condition_gets_its_newest_readings_from_the_whole_record(hapi
     assert hapi.searches("Encounter") == []   # a chronic condition doesn't look for its visits
 
 
+def test_the_result_names_the_codes_of_the_condition_and_its_tests_with_readings(hapi: FakeHapi) -> None:
+    result = asyncio.run(cm.find("diabetes", PATIENT, HAPI_URL))
+    # for the MedlinePlus pages the tool adds: the condition, and only the tests with readings
+    assert result.codes == ((f"http://snomed.info/sct|{DIABETES}", "Diabetes mellitus type 2 (disorder)"),
+                            (f"http://loinc.org|{A1C}", "Hemoglobin A1c/Hemoglobin.total in Blood"))
+
+
 def test_an_acute_condition_gets_only_readings_from_its_own_visits(hapi: FakeHapi) -> None:
     answer = ask("pharyngitis")
 

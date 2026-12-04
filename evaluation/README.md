@@ -27,9 +27,9 @@ evaluation/
 │   ├── cli.py        # run a question file against a running backend
 │   ├── tracking.py   # log a run to Weights & Biases
 │   ├── tier2.py      # Tier 2: ask /me/ask, score citations, facts and behavior, log to W&B
-│   ├── citations.py  # Tier 2: citation validity and gold recall
+│   ├── citations.py  # Tier 2: citation validity (records and MedlinePlus links) and gold recall
 │   ├── facts.py      # Tier 2: expected values, dates and list items in the answer
-│   ├── judge.py      # Tier 2: LLM judge for groundedness, relevance and advice
+│   ├── judge.py      # Tier 2: LLM judge for groundedness (record and general), relevance and advice
 │   ├── labels.py     # Tier 2: hand-label sheet, and agreement with the judge
 │   ├── offline.py    # the backend's search, in memory, for any embedding model
 │   ├── compare_embedders.py  # run Tier 1 for several embedding models
@@ -168,6 +168,12 @@ uv run --project evaluation python -m map_evaluation.labels agree \
   `data/raw/synthea-boston-v2/fhir`.
 - To judge with Gemini on Vertex AI instead of the API key, pass `--judge-model google-cloud:gemini-3.8-flash`.
   It runs as your `gcloud auth application-default login`, in the project `gcloud config` sets.
+- MedlinePlus: citation validity counts MedlinePlus links too; a link is valid when its page is in the
+  snapshot (`backend/src/agent/medlineplus_snapshot.json`, or `MEDLINEPLUS_SNAPSHOT`, as in the
+  evaluation image). The judge sorts the claims into record claims, checked against the cited records
+  (groundedness, gated at 0.9 in the pipeline), and general explanations, checked against the linked
+  MedlinePlus pages (`general_groundedness`: logged, not gated). An explanation that links no page
+  counts as unsupported, so a run with the tool off scores near 0.
 
 ## Compare embedding models
 

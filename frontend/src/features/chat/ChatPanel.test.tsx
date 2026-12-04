@@ -100,6 +100,23 @@ describe("ChatPanel", () => {
     await user.click(screen.getByRole("link", { name: "Observation/123" }));
     expect(screen.getByText("Records at /app/records?type=Observation")).toBeInTheDocument();
   });
+
+  it("opens a MedlinePlus link (the look_up_medlineplus tool's citation) in a new tab", () => {
+    const page = "https://medlineplus.gov/highbloodpressure.html";
+    const slashed = "https://medlineplus.gov/hivaids.html";
+    renderChat([
+      { role: "user", content: "What is high blood pressure?" },
+      { role: "assistant", content: `It is blood pushing too hard on your arteries [High Blood Pressure (MedlinePlus)](${page}). ` +
+          `Yours was 150/95 [Observation/123]. See also [HIV / AIDS (MedlinePlus)](${slashed}).` },
+    ]);
+
+    const link = screen.getByRole("link", { name: "High Blood Pressure (MedlinePlus)" });
+    expect(link).toHaveAttribute("href", page);
+    expect(link).toHaveAttribute("target", "_blank");
+    // A title with a spaced slash stays a page link, not a Records link
+    expect(screen.getByRole("link", { name: "HIV / AIDS (MedlinePlus)" })).toHaveAttribute("href", slashed);
+    expect(screen.getByRole("link", { name: "Observation/123" })).toHaveAttribute("href", "/app/records?type=Observation");
+  });
 });
 
 describe("ChatPanel typed-out answers", () => {

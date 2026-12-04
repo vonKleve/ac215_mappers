@@ -77,8 +77,8 @@ The design rests on a few patterns:
 
 - **Layered backend, checked in CI.** `backend/src` follows hexagonal architecture: entrypoints, application, adapters, ingestion, domains. import-linter fails the build when a layer imports one it shouldn't ([code organization](#7-code-organization)).
 - **One composition root.** Only `application/wiring.py` builds adapters (databases, HAPI client, embedder), so the rest of the code depends on interfaces.
-- **An agent with two tools, bound to one patient.** The agent searches the chunk index (`search_patient_records`) and HAPI (`query_patient_fhir`). The API takes the patient from the session and fixes it for the whole run, so no prompt can switch patients.
-- **Verifiable citations.** Each chunk carries the ID of the FHIR resource it came from, so every `[ResourceType/id]` in an answer points to a real record.
+- **An agent with three tools, two of them bound to one patient.** The agent searches the chunk index (`search_patient_records`) and HAPI (`query_patient_fhir`). The API takes the patient from the session and fixes it for the whole run, so no prompt can switch patients. The third tool, `look_up_medlineplus`, reads general health information from a saved MedlinePlus snapshot and sees no patient data.
+- **Verifiable citations.** Each chunk carries the ID of the FHIR resource it came from, so every `[ResourceType/id]` in an answer points to a real record. A general explanation cites the MedlinePlus page it comes from with a link, e.g. `[High Blood Pressure (MedlinePlus)](https://medlineplus.gov/highbloodpressure.html)`; Tier 2 checks the link against the snapshot.
 - **Same-origin frontend.** nginx forwards only the routes the UI uses, so there is no CORS, and in the cloud the backend stays private.
 - **Fail at start-up, switch at runtime.** Settings have no defaults: a missing or invalid setting stops the app at start-up. Feature flags (chat, sign-up, daily question limit) change behaviour without a deploy.
 
@@ -90,7 +90,7 @@ The design rests on a few patterns:
 2. **Preprocessing.** The ingestion job loads each bundle into HAPI, turns each FHIR resource into one text chunk, embeds the chunks, and writes them to pgvector. A patient's own upload (`POST /api/v1/me/documents`) goes through the same steps.
 3. **Inference.** For each question, the agent asks Gemini what to do. Gemini calls the tools, which return the nearest chunks or exact FHIR results for this patient only. Gemini then writes the answer with citations.
 4. **API.** FastAPI checks the session, runs the agent, and returns the answer. It also serves the patient's records by type, straight from HAPI.
-5. **Frontend.** The chat shows the answer and turns citations into links to the Records tab.
+5. **Frontend.** The chat shows the answer, turns record citations into links to the Records tab, and opens MedlinePlus links in a new tab.
 
 ## 5. Sequence diagram: a patient logs in and asks a question
 

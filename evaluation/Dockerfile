@@ -33,6 +33,10 @@ ENV PYTHONUNBUFFERED=1
 COPY --from=build /app/.venv /app/.venv
 COPY evaluation/datasets/tier1.v2.jsonl datasets/tier1.v2.jsonl
 COPY evaluation/datasets/ev-1.jsonl datasets/ev-1.jsonl
+# The MedlinePlus pages MAP's look_up_medlineplus tool reads: Tier 2 checks page links against them,
+# and the judge reads the linked pages' text (map_evaluation.citations.medlineplus_pages)
+COPY backend/src/agent/medlineplus_snapshot.json medlineplus_snapshot.json
+ENV MEDLINEPLUS_SNAPSHOT=/app/medlineplus_snapshot.json
 
 # The commit the image was built from, for the W&B runs (map_evaluation.tracking.git_commit). Last,
 # because it changes with every commit

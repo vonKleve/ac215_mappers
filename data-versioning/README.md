@@ -14,6 +14,7 @@ Each dataset version is a Git tag, so any commit says exactly which data it was 
 | `dataset_v4` | v3 + `synthea-boston-1k/`: 1,000 living + 123 deceased Boston patients (`generate.sh --dataset synthea-boston-1k --population 1000 --seed 215`) | 1,777 | 10.56 GB |
 | `dataset_v5` | v4 + `synthea-boston-1k-mini/` (60 patients); new pointer `data/synth-qa.dvc`: 1,943 synthetic Q&A pairs + a 120-pair mini set | 1,840 + 10 | 10.62 GB + 14 MB |
 | `dataset_v6` | v5 re-split by patient: test 100 / dev 900; mini set cut to 50 dev patients (100 pairs) | 1,830 + 10 | 10.61 GB + 14 MB |
+| `dataset_v7` | v6 + new pointer `data/medlineplus.dvc`: the MedlinePlus health topic file (2026-12-01) and one MedlinePlus Connect answer per code in our datasets (2026-12-02); see [medlineplus/README.md](../medlineplus/README.md) | 1,830 + 10 + 5 | 10.61 GB + 14 MB + 39 MB |
 
 Going from v1 to v2 uploaded only the 112 new files, and v2 to v3 only 3 (see
 [The demo and DVC](#the-demo-and-dvc)): unchanged or identical files are never stored twice.
@@ -38,6 +39,9 @@ docker compose run --rm -T dvc dvc pull
 
 # Only part of it, e.g. just the Synthea patients (323 MB)
 docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-v1
+
+# Only the MedlinePlus snapshot (39 MB). The app doesn't need it (its file is in git): only to rebuild that file
+docker compose run --rm -T dvc dvc pull data/medlineplus
 
 # Is my data/raw exactly what the pointer says?
 docker compose run --rm -T dvc dvc status

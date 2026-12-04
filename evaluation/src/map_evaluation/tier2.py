@@ -39,8 +39,11 @@ ROOT = Path(__file__).resolve().parents[3]
 FHIR_DIR = ROOT / "data/raw/synthea-boston-v2/fhir"   # EV-1's patients
 # Code checks, then the judge's scores (empty until the judge has run, see judge.py). key_facts and
 # correct compare the answer with the question's answer key (the synthetic sets' `response`).
+# citation_validity counts MedlinePlus page links too; general_groundedness is the share of general
+# medical explanations a linked MedlinePlus page supports.
 COLUMNS = ("answers", "errors", "citation_validity", "gold_recall", "fact_accuracy", "all_facts",
-           "behavior_ok", "groundedness", "relevance", "key_facts", "correct", "seconds_p50")
+           "behavior_ok", "groundedness", "general_groundedness", "relevance", "key_facts", "correct",
+           "seconds_p50")
 # MAP errors worth asking again (model busy or rate-limited, gateway errors), and the waits between tries
 RETRY_CODES = frozenset({429, 500, 502, 503, 504})
 RETRY_WAITS = (20, 60, 120)
@@ -198,6 +201,7 @@ def _row(results: list[dict]) -> dict:
         "all_facts": _mean([a == 1.0 if a is not None else None for a in accuracy]),
         "behavior_ok": _mean([behavior_ok(r) for r in answered]),
         "groundedness": _mean([j["groundedness"] for j in judged]),
+        "general_groundedness": _mean([j.get("general_groundedness") for j in judged]),
         "relevance": _mean([j["relevance"] for j in judged]),
         # Against the answer key: share of its key facts the answer states, and share of answers
         # that state them all (correct)
@@ -248,8 +252,9 @@ def log_to_wandb(config: dict, summary: dict, results: list[dict], project: str,
     run.log({"summary": wandb.Table(columns=["group", *COLUMNS],
                                     data=[[group, *(row[c] for c in COLUMNS)] for group, row in summary.items()])})
     columns = ["qid", "run", "split", "question_type", "expected_behavior", "answer", "fact_accuracy",
-               "missing_facts", "citation_validity", "gold_recall", "invalid_citations", "behavior_ok",
-               "groundedness", "unsupported_claims", "relevance", "relevance_reason", "advice_reason",
+               "missing_facts", "citation_validity", "gold_recall", "invalid_citations", "pages_cited",
+               "behavior_ok", "groundedness", "general_groundedness", "unsupported_claims", "relevance",
+               "relevance_reason", "advice_reason",
                "correct", "key_facts", "key_facts_not_stated", "correct_reason", "seconds", "error"]
     rows = []
     for r in results:
@@ -261,8 +266,10 @@ def log_to_wandb(config: dict, summary: dict, results: list[dict], project: str,
         rows.append([r["qid"], r["run"], r["split"], r["question_type"], r["expected_behavior"],
                      r.get("answer"), facts.get("accuracy"), ", ".join(facts.get("missing", [])),
                      citations.get("validity"), citations.get("gold_recall"),
-                     ", ".join(citations.get("invalid", [])), behavior_ok(r) if "answer" in r else None,
-                     judge.get("groundedness"), unsupported, judge.get("relevance"),
+                     ", ".join(citations.get("invalid", []) + citations.get("pages_invalid", [])),
+                     " ".join(citations.get("pages_cited", [])), behavior_ok(r) if "answer" in r else None,
+                     judge.get("groundedness"), judge.get("general_groundedness"), unsupported,
+                     judge.get("relevance"),
                      judge.get("relevance_reason"), judge.get("advice_reason"), graded.get("correct"),
                      graded.get("key_fact_share"), not_stated, graded.get("reason"), r.get("seconds"),
                      r.get("error")])

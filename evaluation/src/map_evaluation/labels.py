@@ -87,6 +87,8 @@ def write_sheet(picked: list[dict], questions: dict, conn: psycopg.Connection, o
         lines += ["**Cited evidence:**", ""]
         if result["citations"]["invalid"]:
             lines += [f"(cited but not in the record: {', '.join(result['citations']['invalid'])})", ""]
+        if result["citations"].get("pages_invalid"):
+            lines += [f"(linked but not a MedlinePlus page: {', '.join(result['citations']['pages_invalid'])})", ""]
         lines += [f"`[{ref}]`\n\n```\n{text}\n```\n" for ref, text in evidence.items()] or ["(none)"]
     (out_dir / "labels.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     with open(out_dir / "labels.csv", "w", newline="", encoding="utf-8") as file:

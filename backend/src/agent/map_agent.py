@@ -23,7 +23,7 @@ from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedMode
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import UsageLimits
 
-from agent import condition_measurements
+from agent import condition_measurements, medlineplus
 from agent.stub_model import STUB_LANGUAGE_MODEL, stub_model
 from domains.observability import ClassifiedError, ErrorClass, log_event, record_failure
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
@@ -102,11 +102,64 @@ def search_patient_records(ctx: RunContext[PatientContext], question: str) -> st
         # The index can miss records that HAPI has, so an empty result doesn't prove absence
         return ("The record search found nothing for this question. Check with query_patient_fhir "
                 "before saying the patient has no such record.")
+    pages = medlineplus.RecordPages() if medlineplus_enabled() else None
     lines = []
     for item in result.evidence:
         references = item.metadata.get("source_references") or [item.source_reference]
-        lines.append(f"[{', '.join(references)}]\n{item.text}")
+        text = f"[{', '.join(references)}]\n{item.text}"
+        name = record_name(item.resource_type, item.text) if pages else None
+        if name and (url := pages.add(name, medlineplus.pages_for_name(name, pages.snap))):
+            text += "\n" + pages.line(url)
+        lines.append(text)
+    if pages:
+        span.set_attribute("map.medlineplus.record_pages", len(pages.records))
     return "\n\n".join(lines)
+
+
+# The record's name in a search result's text, as ingestion/chunker.py writes it, for the records
+# a MedlinePlus page can be about: conditions, medicines, lab and vital-sign results and histories
+_RECORD_NAME = {
+    "Condition": re.compile(r"^Condition: (.+?), status "),
+    "MedicationRequest": re.compile(r"^Medication prescribed on [^:]*: (.+?), status "),
+    "Observation": re.compile(r"^[^\n:]+ on [^:]*: (.+?)(?: = |\. )"),
+    "ObservationSeries": re.compile(r"^History of (.+) \([^()\n]*\) for this patient:"),
+}
+
+
+def record_name(resource_type: str, text: str) -> str | None:
+    pattern = _RECORD_NAME.get(resource_type)
+    found = pattern.match(text) if pattern else None
+    return found.group(1) if found else None
+
+
+# FHIR resources whose code a MedlinePlus page can be about, and the field that holds it
+_CODED = {"Condition": "code", "Observation": "code", "MedicationRequest": "medicationCodeableConcept"}
+
+
+def _current(resource: dict) -> bool:
+    """Not a resolved condition or a stopped medicine (their pages come after, if room is left)."""
+    coding = (resource.get("clinicalStatus") or {}).get("coding") or [{}]
+    status = coding[0].get("code") or resource.get("status")
+    return status in (None, "active", "recurrence", "relapse", "final", "amended", "corrected", "preliminary")
+
+
+def fhir_record_pages(bundle_text: str) -> medlineplus.RecordPages:
+    """The MedlinePlus pages of a FHIR search result's conditions, observations and medicines,
+    current records first."""
+    pages = medlineplus.RecordPages()
+    try:
+        bundle = json.loads(bundle_text)
+    except ValueError:
+        return pages
+    entries = bundle.get("entry", []) if isinstance(bundle, dict) else []
+    resources = [e.get("resource") for e in entries if isinstance(e, dict) and isinstance(e.get("resource"), dict)]
+    for resource in sorted(resources, key=lambda r: not _current(r)):   # stable: keeps HAPI's order
+        concept = resource.get(_CODED.get(resource.get("resourceType"), "")) or {}
+        codings = [(c.get("system", ""), c.get("code", "")) for c in concept.get("coding", []) if c.get("code")]
+        name = concept.get("text") or next((c["display"] for c in concept.get("coding", []) if c.get("display")), "")
+        if codings:
+            pages.add(name or codings[0][1], medlineplus.pages_for_codes(codings, pages.snap))
+    return pages
 
 
 _PATIENT_FILTERS = {"patient", "subject", "_id", "_has"}
@@ -192,6 +245,11 @@ async def query_patient_fhir(ctx: RunContext[PatientContext], resource_type: str
     note = paging_note(response.text)
     span.set_attribute("map.fhir.truncated", truncated)
     span.set_attribute("map.fhir.partial", bool(note))   # one page of a longer list
+    if medlineplus_enabled():
+        pages = fhir_record_pages(response.text)
+        span.set_attribute("map.medlineplus.record_pages", len(pages.records))
+        if block := pages.block():
+            note += "\n\n" + block
     return text + note
 
 
@@ -260,6 +318,14 @@ async def find_condition_measurements(ctx: RunContext[PatientContext], condition
     # Counts only: the condition and the readings are record content
     span.set_attribute("map.measurements.conditions", result.matched)
     span.set_attribute("map.measurements.readings", result.readings)
+    if medlineplus_enabled() and result.codes:
+        pages = medlineplus.RecordPages()
+        for key, name in result.codes:
+            system, _, code = key.rpartition("|")
+            pages.add(name, medlineplus.pages_for_codes([(system, code)], pages.snap))
+        span.set_attribute("map.medlineplus.record_pages", len(pages.records))
+        if block := pages.block():
+            return result.text + "\n\n" + block
     return result.text
 
 
@@ -275,3 +341,48 @@ def failure_class(error: BaseException) -> ErrorClass:
     if isinstance(error, (ModelAPIError, UnexpectedModelBehavior)):
         return ErrorClass.MODEL_ERROR
     return ErrorClass.INTERNAL
+
+
+# ---------- MedlinePlus (agent/medlineplus.py) ----------
+
+def medlineplus_enabled() -> bool:
+    """MEDLINEPLUS_TOOL=off hides the tool and its instruction, e.g. to evaluate MAP with and
+    without it. On unless set to off."""
+    return os.getenv("MEDLINEPLUS_TOOL", "on").strip().lower() not in {"off", "false", "0", "no"}
+
+
+MEDLINEPLUS_INSTRUCTIONS = """\
+- To explain a condition, test or medicine in general terms (what it is, what a test measures,
+  what a medicine is for), call look_up_medlineplus with its code or its name from the record.
+  Say the explanation is from MedlinePlus.gov and cite the page with the Markdown link the tool
+  gives, e.g. [High Blood Pressure (MedlinePlus)](https://medlineplus.gov/highbloodpressure.html).
+  The page is general: facts about this patient still need their record citations."""
+
+
+@map_agent.instructions
+def medlineplus_instructions() -> str:
+    return MEDLINEPLUS_INSTRUCTIONS if medlineplus_enabled() else ""
+
+
+async def _medlineplus_when_enabled(ctx: RunContext[PatientContext],
+                                    tool_def: ToolDefinition) -> ToolDefinition | None:
+    return tool_def if medlineplus_enabled() else None
+
+
+@map_agent.tool_plain(prepare=_medlineplus_when_enabled)
+def look_up_medlineplus(term: str) -> str:
+    """General health information from MedlinePlus.gov (U.S. National Library of Medicine) about a
+    condition, lab test or medicine: what it is, what a test measures, what a medicine is for. Not
+    about this patient. Returns each page's text and the Markdown link to cite it with.
+
+    Args:
+        term: A code from the patient's record, e.g. '44054006' or 'http://loinc.org|4548-4'
+            (SNOMED CT, LOINC, RxNorm or ICD-10-CM); or the name as the record writes it, e.g.
+            'Essential hypertension (disorder)'; or plain words, e.g. 'high blood pressure'.
+    """
+    span = trace.get_current_span()   # the tool's span, which pydantic-ai opened
+    result = medlineplus.look_up(term)
+    # How and how many only: the term can be record content
+    span.set_attribute("map.medlineplus.found_by", result.found_by)
+    span.set_attribute("map.medlineplus.pages", result.pages)
+    return result.text

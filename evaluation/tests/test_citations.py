@@ -1,7 +1,7 @@
 # Tier 2 citation checks on small answers written by hand.
 import json
 
-from map_evaluation.citations import citations, record_ids, score_citations
+from map_evaluation.citations import citations, medlineplus_pages, page_links, record_ids, score_citations
 
 # One patient's record: two LDL readings and a condition
 RECORD = frozenset({"Observation/ldl-1", "Observation/ldl-2", "Condition/htn"})
@@ -64,3 +64,43 @@ def test_record_ids_leave_out_types_map_does_not_load(tmp_path):
     path = tmp_path / "patient.json"
     path.write_text(json.dumps(bundle), encoding="utf-8")
     assert record_ids(path) == frozenset({"Observation/ldl-1"})
+
+
+# MedlinePlus pages (look_up_medlineplus) are cited with a Markdown link
+HBP = "https://medlineplus.gov/highbloodpressure.html"
+CFS = "https://medlineplus.gov/chronicfatiguesyndrome.html"
+PAGES = frozenset({HBP, CFS})
+
+
+def test_a_link_to_a_snapshot_page_is_a_valid_citation():
+    answer = (f"High blood pressure means ... [High Blood Pressure (MedlinePlus)]({HBP}). "
+              "Your last reading [Observation/ldl-1].")
+    scores = score_citations(answer, RECORD, GOLD, PAGES)
+    assert scores.cited == ["Observation/ldl-1"] and scores.pages_cited == [HBP]
+    assert scores.pages_invalid == [] and scores.validity == 1.0
+
+
+def test_an_invented_link_lowers_validity_like_a_wrong_record():
+    answer = (f"See [High Blood Pressure (MedlinePlus)]({HBP}) and "
+              "[Blood pressure (MedlinePlus)](https://medlineplus.gov/bloodpressure-made-up.html).")
+    scores = score_citations(answer, RECORD, GOLD, PAGES)
+    assert scores.pages_invalid == ["https://medlineplus.gov/bloodpressure-made-up.html"]
+    assert scores.validity == 0.5
+
+
+def test_tracking_parameters_and_a_trailing_slash_dont_matter():
+    answer = f"[High Blood Pressure (MedlinePlus)]({HBP}?utm_source=mplusconnect) and [again]({HBP}/)"
+    assert page_links(answer) == [HBP]
+
+
+def test_a_title_with_a_slash_is_not_read_as_a_record():
+    answer = f"[Myalgic Encephalomyelitis/Chronic Fatigue Syndrome (MedlinePlus)]({CFS})"
+    assert citations(answer) == []
+    assert score_citations(answer, RECORD, GOLD, PAGES).pages_cited == [CFS]
+
+
+def test_links_are_checked_against_the_tools_snapshot_by_default():
+    # backend/src/agent/medlineplus_snapshot.json, the file MAP's tool reads
+    assert HBP in medlineplus_pages()
+    scores = score_citations(f"[High Blood Pressure (MedlinePlus)]({HBP})", RECORD, GOLD)
+    assert scores.validity == 1.0
