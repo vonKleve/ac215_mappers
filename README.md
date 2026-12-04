@@ -22,10 +22,11 @@ real frontend in a browser. Each row links its evidence:
 | Containerized and run locally with one command: `docker compose up -d --build` starts Postgres, HAPI, the API at http://localhost:8000 and the frontend at http://localhost:8501 | [Local runbook](docs/runbooks/local.md), [Run MAP](#run-map) |
 | API: every endpoint, with its request, response and errors; Swagger at http://localhost:8000/docs | [api.md](docs/milestone-4/api.md), [error-handling.md](docs/milestone-4/error-handling.md) |
 | Continuous integration on GitHub Actions: Ruff, import layers, `tsc` and ESLint; unit, integration, system and end-to-end tests; the Docker builds | [Continuous integration](#continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
-| Automated tests: 676 Python tests (unit and integration), 32 frontend unit tests, 2 system tests against the running stack, 3 Playwright end-to-end tests, 24 infra tests | [testing.md](docs/milestone-4/testing.md) |
+| Automated tests: 716 Python tests (unit and integration), 32 frontend unit tests, 2 system tests against the running stack, 3 Playwright end-to-end tests, 24 infra tests | [testing.md](docs/milestone-4/testing.md) |
 | Coverage in CI: 79% of the backend and evaluation code (81% for the backend alone), with CI failing under 70% | [testing.md, Coverage](docs/milestone-4/testing.md#coverage) |
 | Test documentation: the tools, what each kind of test covers, how to run them locally | [testing.md](docs/milestone-4/testing.md), [Run the tests](#run-the-tests) |
 | Answer quality in the cloud: Tier 2 joins the Vertex AI evaluation pipeline next to Tier 1. It asks the deployed `app` the EV-1 questions as each patient, judges the answers with Gemini on Vertex AI, logs the run to W&B, and fails when citation validity, groundedness or behavior is under its bar. The first run, on 2026-12-03 UTC, passed both tiers: Recall@8 0.901; citation validity 0.962, groundedness 0.901, behavior 1.0 | [Evaluation pipeline](docs/milestone-4/evaluation-pipeline.md), [Run the evaluation pipeline](docs/runbooks/cloud.md#run-the-evaluation-pipeline); W&B: [scores](docs/milestone-4/images/wandb-tier2-pipeline-summary.png), [the run on Vertex AI](docs/milestone-4/images/wandb-tier2-pipeline-overview.png), [config](docs/milestone-4/images/wandb-tier2-pipeline-config.png) |
+| Two new agent tools, compared with and without: `find_condition_measurements` (the tests that track a condition the question names, with the patient's readings) and MedlinePlus (`look_up_medlineplus`, and the record tools naming each record's MedlinePlus page). Eval set v2 (147 questions, in DVC) and a 24-question mini run, tools off vs on: general claims backed by a cited MedlinePlus page 0.00 to 0.83, condition questions' key facts 0.61 to 0.89, input tokens per answer halved; explanation answers lost the patient's own facts (0.58 to 0.25 correct), the next fix | [evaluation/eval2](evaluation/eval2/README.md); W&B: [runs](docs/milestone-4/images/wandb-eval2-runs.png), [comparison](docs/milestone-4/images/wandb-eval2-comparison.png), [config](docs/milestone-4/images/wandb-eval2-config.png); [chart](docs/milestone-4/images/eval2-mini-results.png) |
 | Also new since Milestone 3: passwords, feature flags, and the frontend deployed to Cloud Run in front of the private API | [Cloud infrastructure, milestone 4](docs/milestone-4/cloud-infrastructure.md), [feature flags](docs/runbooks/feature-flags.md) |
 
 ---
@@ -238,11 +239,15 @@ Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
 ([cloud architecture](docs/milestone-4/cloud-infrastructure.md)).
 
 * **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
-* **Agent:** `pydantic-ai`, with three tools. `search_patient_records` searches the record index,
+* **Agent:** `pydantic-ai`, with four tools. `search_patient_records` searches the record index,
   and `query_patient_fhir` queries HAPI. Both are limited to the patient of the session.
+  `find_condition_measurements` takes a condition the question names ("How is my diabetes
+  doing?") and returns the tests usually used to track it, with the patient's readings.
   `look_up_medlineplus` gives general health information (what a condition is, what a test
   measures, what a medicine is for) from a saved MedlinePlus snapshot, and MAP cites the page with
-  a link. `MEDLINEPLUS_TOOL=off` turns it off.
+  a link. The record tools also name a record's MedlinePlus page, with its link and first sentence,
+  next to each condition, result or medicine that has one, so the source is at hand when MAP
+  explains it. `CONDITION_MEASUREMENTS_TOOL=off` and `MEDLINEPLUS_TOOL=off` turn them off.
 * **Frontend:** React 19 and TypeScript, built with Vite and served by nginx. nginx also forwards
   `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. In the cloud it
   runs as the public Cloud Run service `frontend`, and nginx adds a Google identity token to each call, because `app` is private.
@@ -351,6 +356,9 @@ Each version is a Git tag.
 | `dataset_v5` | v4 + `synthea-boston-1k-mini` (60 patients), and `data/synth-qa`: 1,943 synthetic question-answer pairs | 1,840 + 10 | 10.62 GB + 14 MB |
 | `dataset_v6` | v5 split by patient into test (100) and dev (900); the mini set cut to 50 dev patients | 1,830 + 10 | 10.61 GB + 14 MB |
 | `dataset_v7` | v6 + `data/medlineplus`: the MedlinePlus health topic file (2026-12-01) and one MedlinePlus Connect answer per code in our datasets (2026-12-02), for the agent's MedlinePlus tool | 1,830 + 10 + 5 | 10.61 GB + 14 MB + 39 MB |
+| `dataset_v8` | v7 + `data/synth-qa/eval2`: eval set v2, 50 patients and 147 questions with their answer-key tables ([evaluation/eval2](evaluation/eval2/README.md)) | 1,830 + 15 + 5 | 10.61 GB + 14 MB + 39 MB |
+| `dataset_v9` | v8 + the 24-question mini set | 1,830 + 16 + 5 | 10.61 GB + 14 MB + 39 MB |
+| `dataset_v10` | v9 + the mini run of 2026-12-03: both arms' answers and judged scores | 1,830 + 21 + 5 | 10.61 GB + 15 MB + 39 MB |
 
 [data-versioning/README.md](data-versioning/README.md) describes each version and how to pull one.
 The synthetic question-answer pairs are for evaluation: [how they were made](docs/milestone-3/synthetic-questions.md), and [how to run the generator](evaluation/datasets/synth/REFERENCE.md).
@@ -518,7 +526,7 @@ the embedding model. The frontend's unit tests run in jsdom. The system and end-
 the stack: [e2e/README.md](e2e/README.md) has their commands.
 
 ```bash
-uv run pytest -q                       # backend and evaluation: 676 tests
+uv run pytest -q                       # backend and evaluation: 716 tests
 uv run ruff check . && (cd backend && uv run lint-imports)
 (cd infra && uv run pytest -q)         # the Pulumi program, with every Google Cloud call mocked
 (cd frontend && npm ci && npm run typecheck && npm run lint && npm test)

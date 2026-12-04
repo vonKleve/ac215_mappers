@@ -270,7 +270,8 @@ def tool_names(definitions) -> list[str]:
         try:
             definitions = json.loads(definitions)
         except json.JSONDecodeError:
-            return []
+            # A long list can arrive cut off (attribute length limits): the names that made it
+            return re.findall(r'"name":\s*"([^"]+)"', definitions)
     names = []
     for d in definitions or []:
         if isinstance(d, dict):

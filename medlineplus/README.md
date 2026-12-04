@@ -6,6 +6,18 @@ is for. It reads `backend/src/agent/medlineplus_snapshot.json`, which this folde
 from a dated snapshot versioned with DVC (`data/medlineplus.dvc`, tag `dataset_v7`). Nothing calls
 MedlinePlus while MAP runs, so answers are reproducible and there are no rate limits.
 
+## Pages next to records
+
+The record tools (`search_patient_records`, `query_patient_fhir`, `find_condition_measurements`) also
+use the snapshot: after a condition, lab or vital-sign result, or medicine that has a page, they name
+it with its Markdown link and its first sentence or two, so the model has the source next to the
+record it may explain, and cites it only if it does. Pages are found by the record's codes (FHIR and
+condition results), or by its name exactly as our data writes it (search results carry no codes);
+nothing is guessed, so a record without a linked page (e.g. stroke) gets no line. Each page appears
+once per result, at most 8, current records first. `RecordPages` in
+`backend/src/agent/medlineplus.py`; the span attribute `map.medlineplus.record_pages` counts the
+pages a result named. `MEDLINEPLUS_TOOL=off` turns these lines off with the tool.
+
 ## What's in the snapshot
 
 | In `data/medlineplus/` | What | Date |

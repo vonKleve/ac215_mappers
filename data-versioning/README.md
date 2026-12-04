@@ -15,6 +15,9 @@ Each dataset version is a Git tag, so any commit says exactly which data it was 
 | `dataset_v5` | v4 + `synthea-boston-1k-mini/` (60 patients); new pointer `data/synth-qa.dvc`: 1,943 synthetic Q&A pairs + a 120-pair mini set | 1,840 + 10 | 10.62 GB + 14 MB |
 | `dataset_v6` | v5 re-split by patient: test 100 / dev 900; mini set cut to 50 dev patients (100 pairs) | 1,830 + 10 | 10.61 GB + 14 MB |
 | `dataset_v7` | v6 + new pointer `data/medlineplus.dvc`: the MedlinePlus health topic file (2026-12-01) and one MedlinePlus Connect answer per code in our datasets (2026-12-02); see [medlineplus/README.md](../medlineplus/README.md) | 1,830 + 10 + 5 | 10.61 GB + 14 MB + 39 MB |
+| `dataset_v8` | v7 + `data/synth-qa/eval2/`: eval set v2 (50 synthea-boston-1k patients, 147 questions, the two answer-key tables, `manifest.json`); see [evaluation/eval2/README.md](../evaluation/eval2/README.md) | 1,830 + 15 + 5 | 10.61 GB + 14 MB + 39 MB |
+| `dataset_v9` | v8 + `questions-mini.jsonl`: the 24-question mini set | 1,830 + 16 + 5 | 10.61 GB + 14 MB + 39 MB |
+| `dataset_v10` | v9 + `runs/2026-12-03-mini/`: the mini run's answers (both arms) and judged scores, and `compare.md` | 1,830 + 21 + 5 | 10.61 GB + 15 MB + 39 MB |
 
 Going from v1 to v2 uploaded only the 112 new files, and v2 to v3 only 3 (see
 [The demo and DVC](#the-demo-and-dvc)): unchanged or identical files are never stored twice.

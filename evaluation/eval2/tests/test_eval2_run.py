@@ -52,6 +52,12 @@ def test_trace_summary_counts_tools_calls_and_tokens():
     assert eval2_run.summarize_trace(eval2_run.spans_of(v2)) == got
 
 
+def test_a_cut_off_tool_list_still_gives_the_names_it_holds():
+    cut = json.dumps([{"type": "function", "name": "search_patient_records", "description": "x"},
+                      {"type": "function", "name": "look_up_medlineplus", "description": "y" * 50}])[:-30]
+    assert eval2_run.tool_names(cut) == ["search_patient_records", "look_up_medlineplus"]
+
+
 def test_cost_uses_the_model_price_by_prefix():
     r = {"trace": {"models": ["gemini-3.1-flash-lite-001"], "input_tokens": 1_000_000, "output_tokens": 100_000}}
     assert eval2_run.cost(r, eval2_run.PRICES) == pytest.approx(0.25 + 0.15)
