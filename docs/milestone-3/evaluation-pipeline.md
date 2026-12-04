@@ -41,7 +41,7 @@ for a final run.
 
 ## Where data is ingested
 
-Into the live stack: there is one environment, so step 1 writes to the same Cloud SQL (`ehr_db_bge`) and
+Into the live stack: there is one environment, so step 1 writes to the same Cloud SQL (`ehr_db`) and
 HAPI that `app` serves. The job runs as Pulumi defines it, without `--force` or `--reset`: it skips
 patients and chunks already loaded, and deletes nothing. With an unchanged bucket it writes nothing.
 The same rule means it can't replace changed data; that needs a versioned index (MS5).

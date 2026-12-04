@@ -1,0 +1,18 @@
+# How an allowed /api/ route is forwarded to app; included by each such location in
+# default.conf.template. The nginx image fills in ${API_UPSTREAM} at start.
+
+# The identity token for app (token.js): an internal subrequest before each forward. Its value
+# replaces any Authorization header the browser sent; locally it is empty, so none is sent.
+auth_request      /_id_token;
+auth_request_set  $id_token $sent_http_x_id_token;
+proxy_set_header  Authorization $app_authorization;
+
+proxy_pass            ${API_UPSTREAM};
+proxy_http_version    1.1;
+proxy_ssl_server_name on;   # app's HTTPS URL on Cloud Run is served by name (SNI)
+proxy_set_header      Host              $proxy_host;
+proxy_set_header      X-Forwarded-For   $proxy_add_x_forwarded_for;
+proxy_set_header      X-Forwarded-Proto $scheme;
+proxy_connect_timeout 10s;
+proxy_read_timeout    130s;   # chat waits up to 120 s
+proxy_send_timeout    130s;

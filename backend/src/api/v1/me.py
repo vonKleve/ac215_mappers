@@ -10,12 +10,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart, UserPromptPart
+from starlette.concurrency import run_in_threadpool
 
 from agent.map_agent import USAGE_LIMITS, PatientContext, failure_class
-from api.dependencies import get_conversational_agent, get_record_retriever, get_session
+from api.dependencies import get_conversational_agent, get_record_retriever, get_session, require_chat_enabled
 from api.observability import RequestFailure
-from application import patients, records, telemetry
+from application import daily_limit, patients, records, telemetry
 from application.sessions import Session
+from domains.observability import ErrorClass
+from domains.retrieval.errors import DatabaseUnavailableError
 from domains.retrieval.models import RetrievalResult
 
 router = APIRouter(prefix="/me", tags=["Me"])
@@ -85,7 +88,7 @@ def record_page(
     )
 
 
-@router.post("/ask", response_model=AskResponse)
+@router.post("/ask", response_model=AskResponse, dependencies=[Depends(require_chat_enabled)])
 async def ask(
     payload: AskRequest,
     session: Session = Depends(get_session),
@@ -101,6 +104,13 @@ async def ask(
         # A new sign-up patient: a fixed answer, without a model call
         trace.get_current_span().set_attribute("map.no_records", True)
         return AskResponse(response=NO_RECORDS_YET)
+    # Count the question before the model is called, because the call is what costs money
+    try:
+        allowed = await run_in_threadpool(daily_limit.take_question)
+    except DatabaseUnavailableError as error:
+        raise RequestFailure(error.error_class) from error
+    if not allowed:
+        raise RequestFailure(ErrorClass.DAILY_LIMIT)
     deps = PatientContext(
         patient_id=patient_id,
         search_records=lambda question, top_k: retrieve(question, patient_id, top_k),

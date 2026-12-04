@@ -18,29 +18,29 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from build_seeds import TYPE_SHARE, chunks_of, reason_of  # noqa: E402
+from build_seeds import TYPE_SHARE, chunks_of, reason_of
 
 TAG = re.compile(r"\[([A-Za-z]+)/([0-9a-f-]{36})\]")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 SPLIT = {"train": "dev", "val": "test"}  # seeds built before the names matched map_evaluation's
 ANY_TAG = re.compile(r"\[([A-Z][A-Za-z]+)/([^\]\n]*)\]")  # anything shaped like a tag, valid or not
-MONTHS = "January February March April May June July August September October November December".split()
+MONTHS = "January February March April May June July August September October November December".split()  # noqa: SIM905
 LONG_DATE = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{1,2}),\s*(\d{4})\b")
 MONTH_YEAR = re.compile(r"\b(" + "|".join(MONTHS) + r")\s+(\d{4})\b")
 ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w])")
 UNIT = re.compile(r"\d\s*(?:Cel\b|\{[^}]*\}|[^\s\[\]]*\[[A-Za-z_]+\])")  # coded units: Cel, {score}, mm[Hg], /[HPF]
-META = re.compile(r"\b(records? (shown|provided|given)|provided (records?|data)|seed|chunk)\b", re.I)
+META = re.compile(r"\b(records? (shown|provided|given)|provided (records?|data)|seed|chunk)\b", re.IGNORECASE)
 WORD = re.compile(r"[a-z0-9]+")
-STOP = set("the a an and or of to in on for my me i is was were be been am are what when how did do does have has had "
+STOP = set("the a an and or of to in on for my me i is was were be been am are what when how did do does have has had "  # noqa: SIM905
            "it its this that with at by from about any still last most recent ever which who why can get got there "
            "their they them our your you after before since over long many much".split())
 COMPLETE = {"all_medicines": "MedicationRequest", "all_conditions": "Condition", "visit_count": "Encounter",
             "last_visit": "Encounter"}  # whole-record topics: every record of this type in the seed must be cited
-VOICE_PARENT = re.compile(r"\b(?:(?:my|our) (?:son|daughter|kid|child|baby|boy|girl|toddler)|(?:son|daughter|kid|child|toddler)'?s)\b", re.I)
-VOICE_CHILD = re.compile(r"\b(?:(?:my|our) (?:son|daughter|kid|child|boy|girl|toddler)|(?:son|daughter|kid|child|toddler)'?s)\b", re.I)
+VOICE_PARENT = re.compile(r"\b(?:(?:my|our) (?:son|daughter|kid|child|baby|boy|girl|toddler)|(?:son|daughter|kid|child|toddler)'?s)\b", re.IGNORECASE)
+VOICE_CHILD = re.compile(r"\b(?:(?:my|our) (?:son|daughter|kid|child|boy|girl|toddler)|(?:son|daughter|kid|child|toddler)'?s)\b", re.IGNORECASE)
 COUNT = re.compile(r"\s+(?:active\s+|current\s+|different\s+)?(?:medicines|medications|meds|prescriptions|conditions|"
-                   r"visits|times|readings|episodes|records|pregnancies)\b", re.I)  # "12 active medicines": a count
+                   r"visits|times|readings|episodes|records|pregnancies)\b", re.IGNORECASE)  # "12 active medicines": a count
 
 
 def check(item: dict, seed: dict) -> tuple[list[str], list[str], list[str]]:

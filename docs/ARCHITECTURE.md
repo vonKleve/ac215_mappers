@@ -2,7 +2,9 @@
 
 This document shows how MAP works today. It describes the code on `master` at commit
 `7b0cfb9`, not the target design. The data itself is described in [`DATA.md`](DATA.md), and the
-Google Cloud deployment in [`milestone-3/cloud-infrastructure.md`](milestone-3/cloud-infrastructure.md).
+Google Cloud deployment in [`milestone-4/cloud-infrastructure.md`](milestone-4/cloud-infrastructure.md). The
+[application design](milestone-4/application-design.md) puts these diagrams together with the user interface, the
+technical stack and the API contract.
 
 There are three diagrams:
 
@@ -57,9 +59,11 @@ original record. The demo seed job ingests 5 of the 20 patients, as dataset
 
 ![Request flow](diagrams/request-flow.png)
 
-1. At login, the frontend sends a role and a patient ID to `POST /api/v1/auth/login`. The API
-   checks that HAPI has the patient and returns a session token: a JWT signed with
-   `SESSION_SECRET`, valid for 8 hours.
+1. At login, the frontend sends a role, a password and, for a patient, a patient ID to
+   `POST /api/v1/auth/login`. The API checks the password: the admin's is `ADMIN_PASSWORD`; a patient's is its
+   own Argon2id hash in the `patient_passwords` table, or `DEMO_PATIENT_PASSWORD` when it has no row. It also
+   checks that HAPI has the patient, and returns a session token: a JWT signed with
+   `SESSION_SECRET`, valid for 8 hours. A wrong patient ID and a wrong password give the same 401.
 2. The frontend sends the full chat history to `POST /api/v1/me/ask`, with the token in the
    `X-MAP-Session` header. Without a valid token, the API returns 401.
 3. The API takes the patient ID from the token and fixes it for the whole run. The model cannot

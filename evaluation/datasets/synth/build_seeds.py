@@ -236,7 +236,7 @@ class Patient:
     def first_chunk(self, fhir_id: str) -> str | None:
         ids = self.holding.get(fhir_id, [])
         own = [i for i in ids if not i.startswith("series:")]
-        return sorted(own)[0] if own else None
+        return min(own) if own else None
 
     def header(self) -> dict:
         p = self.patient
@@ -363,7 +363,7 @@ class Patient:
 
 # Whole-record seeds for one patient, one per type the patient has data for: the complete answer set
 # for a question about the record as a whole. A type with no records is left out (no "none" answers).
-def record_seeds(patient: "Patient") -> dict[str, dict]:
+def record_seeds(patient: Patient) -> dict[str, dict]:
     def when(r):
         return (patient.chunks.get(patient.first_chunk(r["id"]) or "") or {}).get("date") or ""
 

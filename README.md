@@ -8,6 +8,28 @@ All patients come from [Synthea](https://synthea.mitre.org/), so no real people 
 
 ---
 
+## Milestone 4 at a glance
+
+In Milestone 4 we replaced the Streamlit chat with a React frontend, added login with passwords and
+feature flags, and put the whole application under continuous integration: GitHub Actions lints,
+tests and builds MAP on every pull request and on `master`, including end-to-end tests that drive the
+real frontend in a browser. Each row links its evidence:
+
+| Deliverable | Where |
+|---|---|
+| Application design: the user interface and its main flow, solution and technical architecture, data flow, a sequence diagram, the API contract summary, the code organization | [application-design.md](docs/milestone-4/application-design.md) |
+| Frontend connected to the API, end to end: chat with typed-out answers and clickable citations, Records, sign-up, the admin's patient picker; loading, error and empty states | Screenshots in [the user flow](docs/milestone-4/application-design.md#the-primary-user-flow-today) |
+| Containerized and run locally with one command: `docker compose up -d --build` starts Postgres, HAPI, the API at http://localhost:8000 and the frontend at http://localhost:8501 | [Local runbook](docs/runbooks/local.md), [Run MAP](#run-map) |
+| API: every endpoint, with its request, response and errors; Swagger at http://localhost:8000/docs | [api.md](docs/milestone-4/api.md), [error-handling.md](docs/milestone-4/error-handling.md) |
+| Continuous integration on GitHub Actions: Ruff, import layers, `tsc` and ESLint; unit, integration, system and end-to-end tests; the Docker builds | [Continuous integration](#continuous-integration), [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| Automated tests: 629 Python tests (unit and integration), 31 frontend unit tests, 2 system tests against the running stack, 3 Playwright end-to-end tests, 24 infra tests | [testing.md](docs/milestone-4/testing.md) |
+| Coverage in CI: 78% of the backend and evaluation code (80% for the backend alone), with CI failing under 70% | [testing.md, Coverage](docs/milestone-4/testing.md#coverage) |
+| Test documentation: the tools, what each kind of test covers, how to run them locally | [testing.md](docs/milestone-4/testing.md), [Run the tests](#run-the-tests) |
+| Answer quality in the cloud: Tier 2 joins the Vertex AI evaluation pipeline next to Tier 1. It asks the deployed `app` the EV-1 questions as each patient, judges the answers with Gemini on Vertex AI, logs the run to W&B, and fails when citation validity, groundedness or behavior is under its bar. The first run, on 2026-12-03 UTC, passed both tiers: Recall@8 0.901; citation validity 0.962, groundedness 0.901, behavior 1.0 | [Evaluation pipeline](docs/milestone-4/evaluation-pipeline.md), [Run the evaluation pipeline](docs/runbooks/cloud.md#run-the-evaluation-pipeline); W&B: [scores](docs/milestone-4/images/wandb-tier2-pipeline-summary.png), [the run on Vertex AI](docs/milestone-4/images/wandb-tier2-pipeline-overview.png), [config](docs/milestone-4/images/wandb-tier2-pipeline-config.png) |
+| Also new since Milestone 3: passwords, feature flags, and the frontend deployed to Cloud Run in front of the private API | [Cloud infrastructure, milestone 4](docs/milestone-4/cloud-infrastructure.md), [feature flags](docs/runbooks/feature-flags.md) |
+
+---
+
 ## Milestone 3 at a glance
 
 In Milestone 3 we deployed MAP to Google Cloud, added logs and traces, documented and tested the API,
@@ -18,24 +40,24 @@ correctly, and it is what the cloud runs. Each row links its evidence:
 
 | Deliverable | Where |
 |---|---|
-| Cloud deployment: one `pulumi up` from `infra/` deploys the Cloud Run service `app`, the Cloud Run job `ingestion`, Cloud SQL (PostgreSQL with pgvector) and a VM for HAPI, in project `ac215-map`, `us-east1` | [Cloud runbook](docs/runbooks/cloud.md), [cloud architecture](docs/milestone-3/cloud-infrastructure.md) |
-| The best model in the cloud: `app` embeds with bge-base and gives the agent 20 search results, the winner of the comparison below. Checked on 2026-11-21 with one search and one question | [The check and its output](docs/milestone-3/cloud-infrastructure.md#the-deployed-search-bge-base-20-results); screenshot: [Cloud Trace of the question](docs/milestone-3/images/cloud-trace-me-ask.png) |
+| Cloud deployment: one `pulumi up` from `infra/` deploys the Cloud Run services `app` and `frontend`, the Cloud Run job `ingestion`, Cloud SQL (PostgreSQL with pgvector) and a VM for HAPI, in project `ac215-map`, `us-east1` | [Cloud runbook](docs/runbooks/cloud.md), cloud architecture: [milestone 4](docs/milestone-4/cloud-infrastructure.md), [milestone 3](docs/milestone-3/cloud-infrastructure.md) |
+| The best model in the cloud: `app` embeds with bge-base and gives the agent 20 search results, the winner of the comparison below. Checked on 2026-11-21 with one search and one question | [The check and its output](docs/milestone-4/cloud-infrastructure.md#the-deployed-search-bge-base-20-results); screenshot: [Cloud Trace of the question](docs/milestone-4/images/cloud-trace-me-ask.png) |
 | Access for the teaching staff: `app` accepts only callers with `roles/run.invoker`, which we grant with the stack setting `appInvokers` | [Cloud runbook, step 4](docs/runbooks/cloud.md#4-give-access) |
-| Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model); screenshot: [the two Gemini calls of one question](docs/milestone-3/images/cloud-trace-me-ask.png) |
+| Chat model on Vertex AI: Gemini 3.1 Flash-Lite at location `global`, called as the service account `map-app`, with no API key | [Language model](docs/milestone-3/cloud-infrastructure.md#language-model); screenshot: [the two Gemini calls of one question](docs/milestone-4/images/cloud-trace-me-ask.png) |
 | Pause, resume, tear down and redeploy the stack with the settings `paused` and `protect` | [Cloud runbook](docs/runbooks/cloud.md#pause-and-resume) |
-| Frontend against the cloud: the chat runs locally and calls the cloud `app` through `gcloud run services proxy` | [Cloud runbook, step 7](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud) |
+| Frontend in the cloud: the public `frontend` service serves the chat and calls the private `app` with its own identity, forwarding only the UI's routes | [How it works](docs/milestone-4/cloud-infrastructure.md#how-the-public-frontend-reaches-the-private-app), [Cloud runbook, step 7](docs/runbooks/cloud.md#7-open-the-frontend) |
 | Curl calls to the cloud `app` through the local proxy: log in as a demo patient, then ask a question; `app` answers with a cited record | Screenshots: [the proxy](docs/milestone-3/images/curl-cloud-setup-proxy.png), [login and question](docs/milestone-3/images/curl-cloud-via-local-proxy.png); [Cloud runbook, step 6](docs/runbooks/cloud.md#6-check-that-it-works) |
-| Login and sessions: login with a patient ID returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
-| Documented API, checked by contract tests | [api.md](docs/milestone-3/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
-| Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-3/error-handling.md) |
-| Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-3/observability-cloud.md), [locally](docs/milestone-3/observability-local.md); screenshot: [one question in Cloud Trace](docs/milestone-3/images/cloud-trace-me-ask.png) |
-| Tests: 396 (299 unit, 97 integration), plus 9 tests of the Pulumi program; all pass (2026-11-21) | [testing.md](docs/milestone-3/testing.md), [Run the tests](#run-the-tests) |
+| Login and sessions: login with a patient ID and password, or the admin password, returns a signed session token, and the patient endpoints take the patient from it | [Call the API](#call-the-api) |
+| Documented API, checked by contract tests | [api.md](docs/milestone-4/api.md), [curl examples](docs/runbooks/api.md), Swagger at `/docs` |
+| Error handling: each failure gets one error class, a safe message and a trace ID | [error-handling.md](docs/milestone-4/error-handling.md) |
+| Logs and traces: Cloud Logging and Cloud Trace in the cloud, Grafana locally. No signal holds question text, record text, answers or patient IDs | [In the cloud](docs/milestone-4/observability-cloud.md), [locally](docs/milestone-3/observability-local.md); screenshot: [one question in Cloud Trace](docs/milestone-4/images/cloud-trace-me-ask.png) |
+| Tests: 396 (299 unit, 97 integration), plus 9 tests of the Pulumi program; all pass (2026-11-21) | [testing.md](docs/milestone-4/testing.md), [Run the tests](#run-the-tests) |
 | Model comparison on the search (Tier 1): five embedding models score the record search with code only. bge-base finds the most: Recall@8 +0.11 over MiniLM, on 200 patients of the synthetic set | [Tier 1 results](docs/milestone-3/evaluation-tier1.md), [evaluation/](evaluation/README.md); charts: [recall by K](docs/milestone-3/images/tier1-recall-by-k.png), [gain over MiniLM](docs/milestone-3/images/tier1-gain-vs-minilm.png) |
-| Model comparison on the answers (Tier 2): code checks and an LLM judge, tracked in W&B. On the 194 test questions, correct after review: MiniLM 74.2%, bge-base 77.1%, bge-base with 20 search results 85.8%. Before that, the 50 hand-made EV-1 questions on dev | [Tier 2 test results](docs/milestone-3/evaluation-tier2-test.md); W&B: [summary](docs/milestone-3/images/wandb-tier2-test-summary.png), [correct answers](docs/milestone-3/images/wandb-tier2-test-correct.png), [config](docs/milestone-3/images/wandb-tier2-test-config.png), [answers](docs/milestone-3/images/wandb-tier2-test-answers.png). [EV-1 results](docs/milestone-3/evaluation-tier2.md); W&B: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
-| Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-3/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
+| Model comparison on the answers (Tier 2): code checks and an LLM judge, tracked in W&B. On the 194 test questions, correct after review: MiniLM 74.2%, bge-base 77.1%, bge-base with 20 search results 85.8%. Before that, the 50 hand-made EV-1 questions on dev | [Tier 2 test results](docs/milestone-4/evaluation-tier2-test.md); W&B: [summary](docs/milestone-4/images/wandb-tier2-test-summary.png), [correct answers](docs/milestone-4/images/wandb-tier2-test-correct.png), [config](docs/milestone-4/images/wandb-tier2-test-config.png), [answers](docs/milestone-4/images/wandb-tier2-test-answers.png). [EV-1 results](docs/milestone-3/evaluation-tier2.md); W&B: [summary](docs/milestone-3/images/wandb-tier2-summary.png), [config](docs/milestone-3/images/wandb-tier2-config.png), [answers](docs/milestone-3/images/wandb-tier2-answers.png) |
+| Workflow on Vertex AI Pipelines: 4 steps run the `ingestion` job, keep the Tier 1 questions of the patients `app` serves, score the record search and log it to W&B, and fail the run when Recall@8 on dev is under 0.7. The first run scored 0.751 | [Evaluation pipeline](docs/milestone-4/evaluation-pipeline.md), [Cloud runbook](docs/runbooks/cloud.md#run-the-evaluation-pipeline) |
 | Data: `dataset_v4` to `dataset_v6` add 1,000 living Boston patients and 1,943 synthetic question-answer pairs | [Data versioning](#data-versioning), [Synthetic patients](docs/milestone-3/synthetic-patients.md), [Synthetic questions](docs/milestone-3/synthetic-questions.md) |
 
-![Cloud architecture](docs/milestone-3/diagrams/cloud-architecture.png)
+![Cloud architecture](docs/milestone-4/diagrams/cloud-architecture.png)
 
 ### Milestone 3 documents
 
@@ -43,7 +65,7 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 
 | Document | What it covers |
 |---|---|
-| [cloud-infrastructure.md](docs/milestone-3/cloud-infrastructure.md) | What the cloud runs now, with its check, the deployed components, the architecture, the request flow, security, the language model, and links to each resource in the console |
+| [cloud-infrastructure.md](docs/milestone-3/cloud-infrastructure.md) | The cloud as handed in: the deployed components, the architecture, the request flow, security, the language model, and links to each resource in the console |
 | [api.md](docs/milestone-3/api.md) | Every endpoint, with its request, response and errors |
 | [error-handling.md](docs/milestone-3/error-handling.md) | The error classes, what the caller sees, and the trace ID |
 | [observability-cloud.md](docs/milestone-3/observability-cloud.md), [observability-local.md](docs/milestone-3/observability-local.md) | Logs and traces, in the cloud and locally |
@@ -56,6 +78,22 @@ Every Milestone 3 document is in [`docs/milestone-3/`](docs/milestone-3/):
 | [evaluation-pipeline.md](docs/milestone-3/evaluation-pipeline.md) | The Tier 1 evaluation pipeline on Vertex AI |
 | [images/](docs/milestone-3/images/) | Screenshots: curl calls to the cloud `app` through the local proxy, Cloud Trace, W&B runs, Tier 1 charts |
 | [diagrams/](docs/milestone-3/diagrams/) | The architecture and request-flow diagrams, with their sources |
+
+### Milestone 4 documents
+
+[`docs/milestone-4/`](docs/milestone-4/) holds what changed after Milestone 3 was handed in. Each document that also exists in `docs/milestone-3/` links to its handed-in version.
+
+| Document | What it covers |
+|---|---|
+| [application-design.md](docs/milestone-4/application-design.md) | The application design: the user interface and its main flow, the solution and technical architecture, data flow, a sequence diagram, the API contract summary and the code organization |
+| [cloud-infrastructure.md](docs/milestone-4/cloud-infrastructure.md) | What changed in the cloud since Milestone 3, and how the public `frontend` reaches the private `app` |
+| [api.md](docs/milestone-4/api.md) | Every endpoint, with passwords, sign-up, uploads and feature flags |
+| [error-handling.md](docs/milestone-4/error-handling.md) | The error classes, with `login_failed`, `feature_paused` and `daily_limit` |
+| [observability-cloud.md](docs/milestone-4/observability-cloud.md) | Logs and traces in the cloud, with one question to the deployed `app` in Cloud Trace |
+| [testing.md](docs/milestone-4/testing.md) | The tests, as of 2026-11-21 |
+| [evaluation-tier2-test.md](docs/milestone-4/evaluation-tier2-test.md) | Tier 2 on the test set, after a second pass |
+| [evaluation-pipeline.md](docs/milestone-4/evaluation-pipeline.md) | The evaluation pipeline, which now logs in as the admin |
+| [images/](docs/milestone-4/images/), [diagrams/](docs/milestone-4/diagrams/) | Screenshots, and the architecture and frontend request-flow diagrams with their sources |
 
 ---
 
@@ -90,7 +128,7 @@ cd ac215_mappers
 | Where | Runbook | What it covers |
 |---|---|---|
 | A laptop, with Docker Compose | [docs/runbooks/local.md](docs/runbooks/local.md) | Start the stack, load the 5 demo patients, open the chat, start the trace viewer |
-| Google Cloud | [docs/runbooks/cloud.md](docs/runbooks/cloud.md) | Deploy with one `pulumi up`, give access, load the data, check `app` with curl, run the frontend against the cloud, redeploy, pause, tear down |
+| Google Cloud | [docs/runbooks/cloud.md](docs/runbooks/cloud.md) | Deploy with one `pulumi up`, give access, load the data, check `app` with curl, open the frontend, redeploy, pause, tear down |
 
 Locally, `app` calls the Gemini API with a key in `../secrets/secrets.env`.
 In the cloud, it calls Vertex AI as its service account, so it needs no key.
@@ -113,14 +151,17 @@ IDs in `compose.yaml`, or [load all 20](#load-other-data).
 
 ### Using the app
 
-* **Chat:** http://localhost:8501. Log in as a patient by typing a patient ID from the table below,
-  or as an admin by picking any patient from the list. Neither needs a password.
-  **Create a patient** on the login page makes a new, empty patient and logs you in as it.
+* **Chat:** http://localhost:8501. Log in as a patient with a patient ID from the table below and
+  the demo patients' password, or as an admin with the admin password. Both passwords are in
+  `backend/.env.local-docker` (`DEMO_PATIENT_PASSWORD` and `ADMIN_PASSWORD`). An admin can then pick any
+  patient from the list in the sidebar.
+  **Create a patient** on the login page makes a new, empty patient with a password you choose
+  (15 to 128 characters) and logs you in as it. Save the patient ID: you need it and the password to log in again.
   The patients appear once they are loaded into HAPI; refresh the page if it shows an error.
   After login, **Chat** answers questions and **Records** lists the patient's records by type, newest first.
   A citation in an answer, such as `[Observation/123]`, opens that record type in **Records**.
   Reloading the page logs you out, because the session token is kept in memory only.
-  To use the chat with the cloud `app`, follow [step 7 of the cloud runbook](docs/runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud).
+  The cloud has its own `frontend` service: see [step 7 of the cloud runbook](docs/runbooks/cloud.md#7-open-the-frontend).
 * **API docs (Swagger):** http://localhost:8000/docs
 * **HAPI, the raw records:** http://localhost:8080/fhir/swagger-ui/
 
@@ -139,7 +180,8 @@ To see that search on its own, without the LLM, use Swagger. The search accepts 
 needs an admin session:
 
 1. Choose `POST /api/v1/auth/login`, click **Try it out**, and send
-   `{"role": "admin", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}`. Copy the `token`.
+   `{"role": "admin", "password": "<ADMIN_PASSWORD>", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}`.
+   Copy the `token`.
 2. Click **Authorize** at the top of the page and paste the token.
 3. Choose `POST /api/v1/rag/query`, click **Try it out**, and send:
 
@@ -160,8 +202,9 @@ The patient comes from the token, so the patient endpoints take no patient ID.
 
 | Endpoint | Session | What it does |
 |---|---|---|
-| `GET /api/v1/auth/patients` | none | Every patient in HAPI, for the admin's list |
-| `POST /api/v1/auth/login` | none | `{"role", "patient_id"}` returns a session token, valid for 8 hours |
+| `GET /api/v1/auth/patients` | admin | Every patient in HAPI, for the admin's patient list |
+| `POST /api/v1/auth/login` | none | `{"role", "password", "patient_id"}` returns a session token, valid for 8 hours. `patient_id` is required for a patient and optional for the admin |
+| `POST /api/v1/auth/switch` | admin | `{"patient_id"}` returns a session for that patient, with the same expiry |
 | `GET /api/v1/me/records` | patient or admin | The record types one can browse |
 | `GET /api/v1/me/records/{type}?offset=0` | patient or admin | 50 records of one type, newest first |
 | `POST /api/v1/me/ask` | patient or admin | Ask the assistant; the body is `{"messages": [...]}`, the whole chat |
@@ -169,8 +212,8 @@ The patient comes from the token, so the patient endpoints take no patient ID.
 | `GET /health` | none | 200 while the app runs |
 
 Every response except `/health` has an `X-Trace-ID` header.
-A classified failure returns `{detail, error_class, trace_id}` ([error handling](docs/milestone-3/error-handling.md)).
-[api.md](docs/milestone-3/api.md) is the full contract, and `test_api_contract.py` checks the app against it.
+A classified failure returns `{detail, error_class, trace_id}` ([error handling](docs/milestone-4/error-handling.md)).
+[api.md](docs/milestone-4/api.md) is the full contract, and `test_api_contract.py` checks the app against it.
 On Cloud Run, each call also needs a Google identity token; `gcloud run services proxy` adds it.
 [docs/runbooks/api.md](docs/runbooks/api.md) has calls for both the local stack and Cloud Run.
 
@@ -178,7 +221,7 @@ On the local stack, log in, then browse and ask (needs `jq`):
 
 ```bash
 TOKEN=$(curl -s -X POST localhost:8000/api/v1/auth/login -H 'content-type: application/json' \
-  -d '{"role": "patient", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}' | jq -r .token)
+  -d '{"role": "patient", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a", "password": "<DEMO_PATIENT_PASSWORD>"}' | jq -r .token)
 curl -s -H "X-MAP-Session: $TOKEN" localhost:8000/api/v1/me/records/Condition
 curl -s -X POST localhost:8000/api/v1/me/ask -H "X-MAP-Session: $TOKEN" -H 'content-type: application/json' \
   -d '{"messages": [{"role": "user", "content": "What was my last LDL result?"}]}'
@@ -192,14 +235,14 @@ curl -s -X POST localhost:8000/api/v1/me/ask -H "X-MAP-Session: $TOKEN" -H 'cont
 
 The diagram shows the local stack. In the cloud, the same `app` and `ingestion` images run on
 Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
-([cloud architecture](docs/milestone-3/cloud-infrastructure.md)).
+([cloud architecture](docs/milestone-4/cloud-infrastructure.md)).
 
 * **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
 * **Agent:** `pydantic-ai`, with two tools. `search_patient_records` searches the record index,
   and `query_patient_fhir` queries HAPI. Both are limited to the patient of the session.
 * **Frontend:** React 19 and TypeScript, built with Vite and served by nginx. nginx also forwards
-  `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. We don't deploy
-  it to the cloud yet: there, the forwarding would also have to add a Google identity token.
+  `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. In the cloud it
+  runs as the public Cloud Run service `frontend`, and nginx adds a Google identity token to each call, because `app` is private.
 * **Patient records:** HAPI FHIR server (HL7 FHIR R4).
 * **Search index:** PostgreSQL 18 with `pgvector`.
 * **Embedding model:** through fastembed, inside the container: `BAAI/bge-base-en-v1.5` (the better one in our evaluation) in the cloud; locally `all-MiniLM-L6-v2` by default, or bge-base with `compose.bge.yaml`. The `app` and `ingestion` images include both.
@@ -229,17 +272,21 @@ ac215_mappers/
 │   └── tests/             # Unit and integration tests
 ├── frontend/              # React chat (Vite, TypeScript), its nginx config and Dockerfile
 ├── evaluation/            # Tier 1 and Tier 2 evaluation, question sets, W&B tracking
+├── e2e/                   # Playwright end-to-end tests of the main user flows (README.md: how to run)
 ├── infra/                 # Pulumi program for Google Cloud, the HAPI image, the Cloud Run environment
 ├── synthea/               # Generates the synthetic patients: Dockerfile.generator, generate.sh
 ├── data-versioning/       # The DVC container and how we version the data
 ├── scripts/               # Postgres setup: databases, users, and the ehr_db schema
 ├── docs/                  # Architecture, data guide, diagrams, screenshots, run logs
 │   ├── milestone-3/       # Cloud, API, errors, observability, testing, evaluation, synthetic data
+│   ├── milestone-4/       # What changed since Milestone 3: frontend in the cloud, API, errors
 │   └── runbooks/          # How to run MAP locally and on Google Cloud
 ├── data/                  # Generated data (not in git); raw.dvc and synth-qa.dvc are the DVC pointers
 ├── compose.yaml           # Every container, the seed jobs, and the DVC tool
 ├── compose.observability.yaml  # The local trace viewer (Grafana)
 ├── compose.bge.yaml       # Run app and ingestion on bge-base, in its own database
+├── compose.ci.yaml        # The stub language model and test fixtures, for the system tests
+├── .github/workflows/     # CI: lint, test and build on every pull request and on master
 ├── pyproject.toml         # uv workspace (backend, evaluation) and pytest settings
 └── uv.lock                # Exact versions of all dependencies
 
@@ -335,11 +382,13 @@ Each teammate has their own key for the same service account.
 
 The other settings are in `backend/.env.local-docker`.
 None of them has a default in the code, so the app and the ingestion job stop at start-up and name any variable that is missing.
-One of them, `SESSION_SECRET`, is the key that signs session tokens; the value in that file is for local use only.
+Two of them are secrets: `SESSION_SECRET` signs session tokens, and `ADMIN_PASSWORD` and `DEMO_PATIENT_PASSWORD` are the login passwords (see [Limits](#limits)). The values in that file are for local use only.
 
 In the cloud, Pulumi generates the secrets `database-url`, `session-secret` and `hapi-db-password`
-and stores them in Secret Manager, with the W&B key `wandb-api-key` for the evaluation pipeline. Cloud Run passes `database-url` to `app` and `ingestion`,
-and `session-secret` to `app`. The HAPI VM reads `hapi-db-password` at boot.
+and stores them in Secret Manager, with the W&B key `wandb-api-key` for the evaluation pipeline. The secrets
+`admin-password` and `demo-patient-password` come from the stack settings `adminPassword` and `demoPatientPassword`,
+or are generated when a setting is unset ([Cloud runbook, Passwords](docs/runbooks/cloud.md#passwords)). Cloud Run passes `database-url` to `app` and `ingestion`,
+and `session-secret`, `admin-password` and `demo-patient-password` to `app`. The HAPI VM reads `hapi-db-password` at boot.
 `app` calls Vertex AI as its service account `map-app`, so the cloud has no Gemini API key.
 The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.yaml`.
 
@@ -349,14 +398,16 @@ The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.ya
 
 * The search uses text only. It does not read images (DICOM) or genomic data.
 * The search answer copies sentences from the evidence. It is not a diagnosis or treatment advice.
-* The login has no password. Anyone who can reach `app` can log in as admin and open any patient, and
-  `GET /api/v1/auth/patients` lists every patient. That is acceptable only because every record is synthetic.
+* Every login needs a password. The admin has one password (`ADMIN_PASSWORD`) and can open any
+  patient. A patient created by sign-up has its own, stored as an Argon2id hash. Every other patient, such as the
+  Synthea patients, shares `DEMO_PATIENT_PASSWORD`, so anyone who knows it can open all of them. That is acceptable
+  only because every record is synthetic. There is no lockout or rate limit on failed logins, and no password reset.
   In the cloud, only callers with `roles/run.invoker` (or project Owners) reach `app`.
 * A session can't be ended early. Logging out forgets the token in the browser,
   but the token stays valid until it expires, 8 hours after login.
 * Two datasets with the same FHIR IDs overwrite each other in `chunks`.
 * Answers that list a whole record, such as all active conditions or medicines, often stop short: about
-  a third are incomplete, even with 20 search results ([Tier 2 test results](docs/milestone-3/evaluation-tier2-test.md)).
+  a third are incomplete, even with 20 search results ([Tier 2 test results](docs/milestone-4/evaluation-tier2-test.md)).
 
 ---
 
@@ -454,16 +505,35 @@ docker compose exec app python -m cli.ingest search "blood pressure" --patient R
 
 ### Run the tests
 
-The tests need no Docker and no network: the integration tests mock Postgres, HAPI, Gemini and the
-embedding model. `uv run pytest` runs 396 tests (299 unit, 97 integration) in about 15 seconds.
-The Pulumi program is its own uv project, so its 9 tests run from `infra/`, with every Google Cloud call mocked.
+The Python tests need no Docker and no network: the integration tests mock Postgres, HAPI, Gemini and
+the embedding model. The frontend's unit tests run in jsdom. The system and end-to-end tests need
+the stack: [e2e/README.md](e2e/README.md) has their commands.
 
 ```bash
-uv run pytest -q                       # backend and evaluation
-(cd infra && uv run pytest -q)         # the Pulumi program
+uv run pytest -q                       # backend and evaluation: 629 tests
+uv run ruff check . && (cd backend && uv run lint-imports)
+(cd infra && uv run pytest -q)         # the Pulumi program, with every Google Cloud call mocked
+(cd frontend && npm ci && npm run typecheck && npm run lint && npm test)
 ```
 
-[docs/milestone-3/testing.md](docs/milestone-3/testing.md) describes what each kind of test covers.
+[docs/milestone-4/testing.md](docs/milestone-4/testing.md) describes the tools, what each kind of test
+covers, and the coverage.
+
+### Continuous integration
+
+GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every pull request and on
+every push to `master`; the Actions tab shows each run, and each job's command is the one above.
+
+| Job | What it checks |
+|---|---|
+| What changed | Decides which jobs run: none for a change to Markdown or `docs/` only, and the Docker builds on a pull request only when an image's inputs changed |
+| Python | `uv.lock` is up to date, Ruff, the import layers, the backend and evaluation tests; coverage under 70% fails the job |
+| Infra | The Pulumi program's tests |
+| Frontend | `tsc`, ESLint, the Vitest unit tests with coverage, the Vite build |
+| System | Starts the stack in Docker Compose with a stub language model, then runs the system tests and the Playwright tests |
+| Docker build | The `app`, `ingestion`, `evaluation` and `frontend` images |
+
+Nothing is deployed from CI, and no job calls Gemini, W&B or Google Cloud.
 
 ---
 

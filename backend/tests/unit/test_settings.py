@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from application.settings import (INGESTION_ENV, RAG_ENV, SESSION_SECRET_MIN_LENGTH, check_api_env,
+from application.settings import (INGESTION_ENV, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, RAG_ENV, SESSION_SECRET_MIN_LENGTH, check_api_env,
                                   get_settings)
 from domains.retrieval.errors import ConfigurationError
 
@@ -15,7 +15,8 @@ INGESTION_VALUES = {
 # What the API's start-up check needs, except the Gemini key
 API_VALUES = {name: "set" for name in RAG_ENV} | {
     "FHIR_SERVER_URL": "set", "SESSION_SECRET": "x" * SESSION_SECRET_MIN_LENGTH,
-    "LANGUAGE_MODEL": "google:gemini-3.1-flash-lite"}
+    "LANGUAGE_MODEL": "google:gemini-3.1-flash-lite", "DAILY_QUESTION_LIMIT": "1000",
+    "ADMIN_PASSWORD": "a" * PASSWORD_MIN_LENGTH, "DEMO_PATIENT_PASSWORD": "d" * PASSWORD_MAX_LENGTH}
 # The same model on Vertex AI, as Cloud Run calls it: a project and a location instead of a key
 VERTEX_VALUES = API_VALUES | {"LANGUAGE_MODEL": "google-cloud:gemini-3.1-flash-lite",
                               "GOOGLE_CLOUD_PROJECT": "ac215-map", "GOOGLE_CLOUD_LOCATION": "global"}
@@ -51,12 +52,17 @@ def test_ingestion_settings_name_every_missing_variable(clean_env: pytest.Monkey
 def test_api_check_reports_hapi_the_session_key_and_the_model() -> None:
     env = {name: "set" for name in RAG_ENV}
 
-    with pytest.raises(ConfigurationError, match="FHIR_SERVER_URL, SESSION_SECRET, LANGUAGE_MODEL$"):
+    with pytest.raises(ConfigurationError, match="FHIR_SERVER_URL, SESSION_SECRET, LANGUAGE_MODEL, DAILY_QUESTION_LIMIT, ADMIN_PASSWORD, DEMO_PATIENT_PASSWORD$"):
         check_api_env(env)
 
 
 def test_api_check_reports_the_gemini_key() -> None:
     with pytest.raises(ConfigurationError, match="Missing environment variables: GEMINI_API_KEY"):
+        check_api_env(API_VALUES)
+
+
+def test_a_missing_gemini_key_says_where_to_put_it() -> None:
+    with pytest.raises(ConfigurationError, match=r"\.\./secrets/secrets\.env.*compose\.ci\.yaml"):
         check_api_env(API_VALUES)
 
 
@@ -71,6 +77,25 @@ def test_api_check_refuses_a_short_session_secret() -> None:
     env = API_VALUES | {"GEMINI_API_KEY": "key", "SESSION_SECRET": "x" * (SESSION_SECRET_MIN_LENGTH - 1)}
 
     with pytest.raises(ConfigurationError, match="SESSION_SECRET must be at least 32 characters"):
+        check_api_env(env)
+
+
+@pytest.mark.parametrize("name", ["ADMIN_PASSWORD", "DEMO_PATIENT_PASSWORD"])
+@pytest.mark.parametrize("value", ["p" * (PASSWORD_MIN_LENGTH - 1), "p" * (PASSWORD_MAX_LENGTH + 1)])
+def test_api_check_refuses_a_password_out_of_range_without_showing_it(name: str, value: str) -> None:
+    env = API_VALUES | {"GEMINI_API_KEY": "key", name: value}
+
+    with pytest.raises(ConfigurationError, match=f"{name} must be 15 to 128 characters") as refused:
+        check_api_env(env)
+
+    assert value not in str(refused.value)
+
+
+@pytest.mark.parametrize("name", ["ADMIN_PASSWORD", "DEMO_PATIENT_PASSWORD"])
+def test_api_check_reports_a_missing_password(name: str) -> None:
+    env = {key: value for key, value in API_VALUES.items() if key != name} | {"GEMINI_API_KEY": "key"}
+
+    with pytest.raises(ConfigurationError, match=f"Missing environment variables: {name}"):
         check_api_env(env)
 
 
@@ -126,3 +151,41 @@ def test_api_check_reports_what_another_provider_needs(monkeypatch: pytest.Monke
 
     with pytest.raises(ConfigurationError, match=variable):
         check_api_env(API_VALUES | {"LANGUAGE_MODEL": model})
+
+
+def test_api_check_needs_the_daily_question_limit() -> None:
+    env = {name: value for name, value in VERTEX_VALUES.items() if name != "DAILY_QUESTION_LIMIT"}
+
+    with pytest.raises(ConfigurationError, match="Missing environment variables: DAILY_QUESTION_LIMIT"):
+        check_api_env(env)
+
+
+@pytest.mark.parametrize("value", ["many", "-1", "1.5", "1e3"])
+def test_api_check_refuses_a_bad_daily_question_limit(value: str) -> None:
+    with pytest.raises(ConfigurationError, match="DAILY_QUESTION_LIMIT must be an integer of 0 or more"):
+        check_api_env(VERTEX_VALUES | {"DAILY_QUESTION_LIMIT": value})
+
+
+def test_api_check_accepts_a_zero_limit_and_the_flag_file_locations() -> None:
+    for location in ("", "/app/data/flags.json", "gs://bucket/flags.json"):
+        check_api_env(VERTEX_VALUES | {"DAILY_QUESTION_LIMIT": "0", "FEATURE_FLAGS": location})
+
+
+@pytest.mark.parametrize("location", ["gs://", "gs://bucket", "gs://bucket/", "gs:///flags.json"])
+def test_api_check_refuses_a_flag_file_without_bucket_or_object(location: str) -> None:
+    with pytest.raises(ConfigurationError, match="FEATURE_FLAGS must be gs://<bucket>/<object>"):
+        check_api_env(VERTEX_VALUES | {"FEATURE_FLAGS": location})
+
+
+def test_api_check_accepts_the_test_stub_without_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+
+    check_api_env(API_VALUES | {"LANGUAGE_MODEL": "test"})
+
+
+def test_api_check_names_the_missing_gemini_key_for_the_default_model() -> None:
+    values = {name: value for name, value in API_VALUES.items() if name not in ("GEMINI_API_KEY", "GOOGLE_API_KEY")}
+
+    with pytest.raises(ConfigurationError, match="Missing environment variables: GEMINI_API_KEY"):
+        check_api_env(values)

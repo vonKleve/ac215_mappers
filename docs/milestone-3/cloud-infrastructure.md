@@ -11,7 +11,7 @@ The following components are deployed:
 | `app` | Cloud Run | Main application served by Fast API |
 | `ingestion` | Cloud Run | Data ingestion job launched manually |
 | HAPI FHIR | Compute Engine VM |  Pre-built FHIR application for CRUD operations on structured medical data |
-| Database | Cloud SQL for PostgreSQL | Holds `hapi_db` for HAPI, and `ehr_db_bge`, the record index (bge-base embeddings). `ehr_db` keeps the earlier MiniLM index |
+| Database | Cloud SQL for PostgreSQL | Holds `hapi_db` for HAPI, and `ehr_db`, the record index |
 | Language model | Vertex AI | Gemini 3.1 Flash-Lite, served by Google; `app` calls it as its service account |
 | Evaluation pipeline | Vertex AI Pipelines | Tier 1 search evaluation, started by hand: runs `ingestion`, scores the search through `app`, logs to W&B ([evaluation-pipeline.md](evaluation-pipeline.md)) |
 | Supporting services | Secret Manager | Holds credentials, encryption keys |
@@ -21,44 +21,13 @@ The following components are deployed:
 | Supporting services | Cloud Trace | Collecting traces |
 
 
-## The deployed search: bge-base, 20 results
-
-Since 2026-11-21 the cloud runs the best setup of our Tier 2 evaluation, 85.8% correct on the test
-set ([Tier 2 test results](evaluation-tier2-test.md)). `app` and `ingestion` embed with
-`BAAI/bge-base-en-v1.5` (768 dimensions), and each record search gives the agent the patient's 20
-closest chunks. The index has its own database, `ehr_db_bge`, because a pgvector column holds one
-vector size; `ehr_db` keeps the earlier MiniLM index.
-
-The check, through the local proxy ([cloud runbook, step 6](../runbooks/cloud.md#6-check-that-it-works)):
-one search as an admin, then one question as the demo patient Rosario Ortiz.
-
-```text
-POST /api/v1/rag/search  {"prompt": "cholesterol", "top_k": 20}
-{"model": "BAAI/bge-base-en-v1.5", "found": 20}
-
-POST /api/v1/me/ask  "What is my latest LDL cholesterol?"
-HTTP/1.1 200 OK
-X-Trace-Id: 1319efc010e53e29b65d627dbac9f1bc
-{"response": "Your latest LDL cholesterol measurement is **107.44 mg/dL**, recorded on June 17, 2026
-[Observation/bff9d9d5-ee3d-d852-da69-b0e349a3d2bc]. ... an active diagnosis of hyperlipidemia
-[Condition/bff9d9d5-ee3d-d852-1658-18e02f5cbade] ..."}
-```
-
-The answer is correct: it is the newest of Rosario's 7 LDL readings in her raw FHIR record, and both
-citations are her records. The question's trace in Cloud Trace: Gemini on Vertex AI asks for the
-record search, which reads the index metadata, embeds the question (29 ms), runs the vector search
-(6 ms) and builds the context; a second Gemini call writes the answer. 2.9 s in all.
-
-![Cloud Trace of one question: agent, Gemini calls and the record search](images/cloud-trace-me-ask.png)
-
 ## Architecture
 
 ![Cloud architecture](diagrams/cloud-architecture.png)
 
 Anyone can reach `app`'s URL, but Cloud Run lets through only callers with `roles/run.invoker`.
-The React frontend isn't deployed: a caller uses curl, or runs the frontend's dev server on a laptop
-through `gcloud run services proxy` ([cloud runbook, step 7](../runbooks/cloud.md#7-optional-run-the-frontend-against-the-cloud)).
-Deploying it needs its nginx to add a Google identity token to the calls it forwards to `app`. The evaluation pipeline calls `app` too, as `map-pipeline`. Each workload
+The Streamlit frontend isn't deployed: a caller uses curl, or runs the frontend on a laptop through
+`gcloud run services proxy`. The evaluation pipeline calls `app` too, as `map-pipeline`. Each workload
 reaches the shared services in the bottom box with its own service account.
 
 ## Request flow
@@ -82,8 +51,8 @@ The caller logs in once, then sends each question with two tokens.
 6. **Call Gemini.** The agent sends the question to Gemini on Vertex AI, which asks for one or
    both tools.
 7. **Run the tools.**
-   - `search_patient_records` embeds the question with bge-base inside the container, and takes
-     this patient's 20 closest chunks from `ehr_db_bge`.
+   - `search_patient_records` embeds the question inside the container, and searches `ehr_db`
+     for this patient's chunks.
    - `query_patient_fhir` searches HAPI, with the patient filter set by `app`.
 8. **Answer.** Gemini writes the answer from the tool results, citing records like
    `[Observation/1234]`, and `app` returns it.
@@ -152,7 +121,7 @@ the links. Pulumi adds a suffix to some names (shown as `-*`), so those links op
 |---|---|---|
 | Cloud Run service | `app` | [revisions](https://console.cloud.google.com/run/detail/us-east1/app/revisions?project=ac215-map) |
 | Cloud Run job | `ingestion` | [executions](https://console.cloud.google.com/run/jobs/details/us-east1/ingestion/executions?project=ac215-map) |
-| Cloud SQL (PostgreSQL 18: `hapi_db`, `ehr_db_bge`, `ehr_db`) | `map-db-*` | [instances](https://console.cloud.google.com/sql/instances?project=ac215-map) |
+| Cloud SQL (PostgreSQL 18: `hapi_db`, `ehr_db`) | `map-db-*` | [instances](https://console.cloud.google.com/sql/instances?project=ac215-map) |
 | VM running HAPI | `hapi` | [VM instances](https://console.cloud.google.com/compute/instances?project=ac215-map) |
 | VPC, subnet, Cloud SQL peering range | `map-vpc-*`, `map-subnet-*`, `map-psa-range-*` | [VPC networks](https://console.cloud.google.com/networking/networks/list?project=ac215-map) |
 | Firewall rules | `allow-hapi-from-subnet-*`, `allow-ssh-from-iap-*` | [firewall](https://console.cloud.google.com/networking/firewalls/list?project=ac215-map) |

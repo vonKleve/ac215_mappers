@@ -1,9 +1,9 @@
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "@/auth/AuthContext";
-import { login, listPatients } from "@/api/endpoints";
+import { login } from "@/api/endpoints";
 import { apiErrorMessage } from "@/api/client";
-import type { PatientOption, Role } from "@/api/endpoints";
+import type { Role } from "@/api/endpoints";
 import { Banner } from "@/components/Banner";
 import styles from "./LoginPage.module.css";
 
@@ -14,8 +14,7 @@ export function LoginPage() {
 
   const [role, setRole] = useState<Role>("patient");
   const [patientId, setPatientId] = useState("");
-  const [patients, setPatients] = useState<PatientOption[]>([]);
-  const [selectedPatient, setSelectedPatient] = useState<PatientOption | null>(null);
+  const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -28,38 +27,25 @@ export function LoginPage() {
     }
   }, [isAuthenticated, navigate]);
 
-  // Load patient list for admin
-  useEffect(() => {
-    if (role !== "admin") return;
-    let cancelled = false;
-    listPatients()
-      .then((data) => {
-        if (cancelled) return;
-        setPatients(data);
-        // Pick the first patient, as the Streamlit dropdown did, so Log in works right away
-        setSelectedPatient((current) => current ?? data[0] ?? null);
-      })
-      .catch((err) => {
-        if (!cancelled) setError(apiErrorMessage(err));
-      });
-    return () => { cancelled = true; };
-  }, [role]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
-    // An admin logs in as the patient picked in the list, never as the typed ID
-    const id = role === "admin" ? selectedPatient?.patient_id ?? "" : patientId.trim();
+    // An admin needs no ID: the server starts them on the first patient, and the sidebar switches
+    const id = role === "admin" ? null : patientId.trim();
 
-    if (!id) {
-      setError(role === "admin" ? "Pick a patient." : "Enter your patient ID.");
+    if (id === "") {
+      setError("Enter your patient ID.");
+      return;
+    }
+    if (!password) {
+      setError("Enter your password.");
       return;
     }
 
     setLoading(true);
     try {
-      const session = await login(role, id);
+      const session = await login(role, id, password);
       saveSession(session);
       navigate("/app/chat", { replace: true });
     } catch (err) {
@@ -106,7 +92,7 @@ export function LoginPage() {
             </label>
           </fieldset>
 
-          {role === "patient" ? (
+          {role === "patient" && (
             <div className={styles.field}>
               <label htmlFor="patient-id" className="label">Patient ID</label>
               <input
@@ -116,35 +102,24 @@ export function LoginPage() {
                 value={patientId}
                 onChange={(e) => setPatientId(e.target.value)}
                 placeholder="Enter your patient ID"
+                autoComplete="username"
                 autoFocus
               />
             </div>
-          ) : (
-            <div className={styles.field}>
-              <label htmlFor="patient-select" className="label">Patient</label>
-              <select
-                id="patient-select"
-                className="input"
-                value={selectedPatient?.patient_id ?? ""}
-                onChange={(e) => {
-                  const found = patients.find((p) => p.patient_id === e.target.value);
-                  setSelectedPatient(found ?? null);
-                }}
-              >
-                <option value="" disabled>
-                  {patients.length === 0 ? "Loading patients…" : "Select a patient"}
-                </option>
-                {patients.map((p) => (
-                  <option key={p.patient_id} value={p.patient_id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-              {selectedPatient && (
-                <p className="caption">Patient ID: {selectedPatient.patient_id}</p>
-              )}
-            </div>
           )}
+
+          <div className={styles.field}>
+            <label htmlFor="password" className="label">Password</label>
+            <input
+              id="password"
+              type="password"
+              className="input"
+              value={password}
+              maxLength={128}
+              autoComplete="current-password"
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
 
           <button
             type="submit"

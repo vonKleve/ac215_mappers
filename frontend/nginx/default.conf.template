@@ -1,9 +1,41 @@
-# nginx config for the MAP frontend. The nginx image fills in ${API_UPSTREAM} at start
-# (from /etc/nginx/templates/), the backend that /api/ is forwarded to.
+# nginx config for the MAP frontend: the built React app, and the API routes the UI calls,
+# forwarded to app (app-proxy.inc). The nginx image fills in ${API_UPSTREAM} at start (from
+# /etc/nginx/templates/). Included inside nginx's http block.
+#
+# In the cloud this service is public, so it forwards only the UI's routes, caps request bodies
+# and limits requests per client IP. app itself stays private: nginx calls it with its own
+# identity token (token.js).
+
+js_import           token from /etc/nginx/njs/token.js;
+js_shared_dict_zone zone=tokens:1m timeout=50m;   # an identity token lasts 60 minutes
+js_fetch_timeout    5s;
+# njs looks up host names through this, e.g. a GCE_METADATA_HOST given by name. The image fills in
+# the container's DNS servers (NGINX_ENTRYPOINT_LOCAL_RESOLVERS in the Dockerfile).
+resolver            ${NGINX_LOCAL_RESOLVERS} valid=30s;
+
+# The client's IP. Cloud Run's front end appends it to X-Forwarded-For, so the last entry is the
+# one a client can't forge. Locally there is no such header.
+map $http_x_forwarded_for $client_ip {
+    "~(?<last>[^,\s]+)\s*$"  $last;
+    default                  $remote_addr;
+}
+
+# Requests per client IP. Each instance counts on its own, so the cloud limit is per instance.
+limit_req_zone $client_ip zone=api:10m   rate=60r/m;
+limit_req_zone $client_ip zone=login:10m rate=10r/m;   # login and sign-up
+limit_req_zone $client_ip zone=ask:10m   rate=10r/m;   # each question costs model calls
+
+map $id_token $app_authorization {
+    ""       "";
+    default  "Bearer $id_token";
+}
+
+log_format client '$client_ip [$time_local] "$request" $status $body_bytes_sent $request_time';
 
 server {
     listen       8080;
     server_name  localhost;
+    access_log   /var/log/nginx/access.log client;
 
     # Security headers
     add_header X-Content-Type-Options    "nosniff"       always;
@@ -14,10 +46,14 @@ server {
 
     # Gzip static assets
     gzip on;
-    gzip_types text/html text/css application/javascript application/json image/svg+xml;
+    gzip_types text/css application/javascript application/json image/svg+xml;
     gzip_min_length 256;
 
     root /usr/share/nginx/html;
+
+    # The largest body the UI sends is a chat's history; 64 KB is about 30 exchanges
+    client_max_body_size 64k;
+    limit_req_status     429;
 
     # Health check endpoint (no log noise)
     location = /health {
@@ -26,18 +62,27 @@ server {
         add_header Content-Type text/plain;
     }
 
-    # API: the browser only talks to this origin, so no CORS is needed.
-    # NOTE: a cloud deployment needs this proxy to add a Google identity token
-    # (Authorization: Bearer ...) on each request, because the cloud app requires IAM.
+    # The API routes the UI calls (src/api/endpoints.ts), and nothing else: no uploads, no admin
+    # /rag routes, no Swagger. The browser only talks to this origin, so no CORS is needed.
+    location = /api/v1/me/ask {
+        limit_req zone=ask burst=3 nodelay;
+        include /etc/nginx/conf.d/app-proxy.inc;
+    }
+    location ~ ^/api/v1/(auth/login|patients)$ {
+        limit_req zone=login burst=5 nodelay;
+        include /etc/nginx/conf.d/app-proxy.inc;
+    }
+    location ~ ^/api/v1/(auth/(patients|switch)|me/records(/[A-Za-z]+)?)$ {
+        limit_req zone=api burst=20 nodelay;
+        include /etc/nginx/conf.d/app-proxy.inc;
+    }
     location /api/ {
-        proxy_pass         ${API_UPSTREAM};
-        proxy_http_version 1.1;
-        proxy_set_header   Host              $proxy_host;
-        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header   X-Forwarded-Proto $scheme;
-        proxy_connect_timeout 10s;
-        proxy_read_timeout    130s;   # chat waits up to 120 s
-        proxy_send_timeout    130s;
+        return 404;
+    }
+
+    location = /_id_token {
+        internal;
+        js_content token.idToken;
     }
 
     # Static assets: cache aggressively (filenames are hashed by Vite)

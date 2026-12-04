@@ -1,7 +1,7 @@
 """The stack settings that pause and tear down MAP (config.py: paused, protect).
 
 Each test runs the whole Pulumi program against mocks (conftest.py) and checks the inputs Pulumi
-would send for Cloud SQL, the HAPI VM and the buckets."""
+would send for Cloud SQL, the HAPI VM, the buckets and the frontend's public access."""
 import pytest
 
 
@@ -29,6 +29,14 @@ def test_paused_keeps_the_app_service(deploy) -> None:
     running, paused = deploy(), deploy(paused="true")
 
     assert paused["app"] == running["app"]
+
+
+def test_paused_takes_the_frontend_offline_and_keeps_its_service(deploy) -> None:
+    running, paused = deploy(), deploy(paused="true")
+
+    assert running["frontend-public"]["member"] == "allUsers"
+    assert "frontend-public" not in paused   # visitors get Google's 403 page
+    assert paused["frontend"] == running["frontend"]   # same service, so the same URL on resume
 
 
 @pytest.mark.parametrize("value", ["false", "False"])

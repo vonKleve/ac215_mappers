@@ -13,13 +13,9 @@ The token, not the request, decides which patient a call is about.
 | `GET /health` | none | → `{"status": "ok"}`, for probes; no trace and no log line |
 | `GET /api/v1/auth/patients` | none | → `[{patient_id, label}]`: every patient on HAPI, sorted by label |
 | `POST /api/v1/auth/login` | none | `{role, patient_id}` → `{token, expires_at, role, patient_id, label}` |
-| `POST /api/v1/patients` | none | Sign-up: `{given, family, birth_date, gender}` → 201 `{patient_id, label}`: a new patient with an empty record, under a random UUID |
 | `GET /api/v1/me/records` | any | → `{types}`: the record types one can browse |
 | `GET /api/v1/me/records/{type}?offset=0` | any | → `{resource_type, offset, records: [{id, date, text}], next_offset}` |
 | `POST /api/v1/me/ask` | any | `{messages: [{role, content}]}` → `{response}` |
-| `POST /api/v1/me/documents?file_name=` | any | the FHIR JSON file itself (a Bundle or one resource, `application/fhir+json` or `application/json`, at most 10 MB) → 201 `{upload_id, file_name, status, loaded, skipped}`; 413 too large, 415 not JSON, 422 not FHIR or another patient's data |
-| `GET /api/v1/me/documents` | any | → `[{upload_id, file_name, created_at, status, resources}]`, newest first |
-| `DELETE /api/v1/me/documents/{upload_id}` | any | → 204: the upload's records leave HAPI and the index; 404 if it isn't this patient's upload |
 | `POST /api/v1/rag/query` | admin | Top K related documents: `{prompt, patient_id, top_k}` → `{status, answer, evidence, warnings, query_metadata}` |
 | `POST /api/v1/rag/search` | admin | the same body → `{evidence, delivered_chunk_ids, context_char_budget, query_metadata, warnings}` |
 

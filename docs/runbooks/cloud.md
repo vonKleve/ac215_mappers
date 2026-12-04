@@ -41,7 +41,7 @@ cd infra && pulumi install && pulumi stack select dev
 
 ## 3. Deploy
 
-Run this and every later command from `infra/`. `pulumi up` builds the `app`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run changes. [If something fails](#if-something-fails) lists common errors.
+Run this and every later command from `infra/`. `pulumi up` builds the `app`, `frontend`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run changes. Set the [login passwords](#passwords) first, or Pulumi generates them. [If something fails](#if-something-fails) lists common errors.
 
 ```bash
 pulumi preview   # builds nothing; a changed image shows as [unknown]
@@ -75,12 +75,13 @@ Start a local proxy that adds your identity token to each call, and keep it runn
 gcloud run services proxy app --region REGION --port 8090
 ```
 
-In a second terminal, log in as a demo patient and ask one question. The answer can take a few minutes. [api.md](api.md) has more calls, which work through the same proxy.
+In a second terminal, log in as a demo patient and ask one question. The demo patients' password is the secret `demo-patient-password`. The answer can take a few minutes. [api.md](api.md) has more calls, which work through the same proxy.
 
 ```bash
 API=http://localhost:8090
+DEMO_PASSWORD=$(gcloud secrets versions access latest --secret=demo-patient-password)
 SESSION=$(curl -s -H 'Content-Type: application/json' \
-  -d '{"role": "patient", "patient_id": "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a"}' \
+  -d "{\"role\": \"patient\", \"patient_id\": \"bff9d9d5-ee3d-d852-9c67-36d8361a4a4a\", \"password\": \"$DEMO_PASSWORD\"}" \
   $API/api/v1/auth/login | jq -r .token)
 curl -s -i -H "X-MAP-Session: $SESSION" -H 'Content-Type: application/json' \
   -d '{"messages": [{"role": "user", "content": "What is my latest LDL cholesterol?"}]}' \
@@ -89,9 +90,27 @@ curl -s -i -H "X-MAP-Session: $SESSION" -H 'Content-Type: application/json' \
 
 A working stack answers with HTTP 200 and an answer that cites a record. Example screenshots: [the proxy](../milestone-3/images/curl-cloud-setup-proxy.png), [login and question](../milestone-3/images/curl-cloud-via-local-proxy.png).
 
-## 7. Optional: run the frontend against the cloud
+<a id="7-optional-run-the-frontend-against-the-cloud"></a>
+## 7. Open the frontend
 
-The frontend isn't deployed to the cloud. To use it with the deployed `app`, run its dev server on your machine, pointed at the proxy from step 6. It needs Node.js 22. In another terminal, from the repo root, run the commands below. Then open http://localhost:5173 and log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`.
+The `frontend` service is public, so you need no proxy. Get its URL and open it in a browser:
+
+```bash
+pulumi stack output frontend_url
+```
+
+Log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`, and the value of the secret `demo-patient-password`, or as the admin with the value of `admin-password`. The two passwords are in Secret Manager:
+
+```bash
+gcloud secrets versions access latest --secret=admin-password
+gcloud secrets versions access latest --secret=demo-patient-password
+```
+
+`frontend` is public, but `app` is not. The frontend's nginx forwards only the API routes the UI uses, and adds its own Google identity token to each call, so nobody can reach the rest of `app` through it. [Cloud infrastructure, milestone 4](../milestone-4/cloud-infrastructure.md#how-the-public-frontend-reaches-the-private-app) explains how it works. Creating a patient on the login page works only while the `signup` feature flag is on ([feature-flags.md](feature-flags.md)).
+
+### Frontend development against the cloud
+
+To work on the frontend, run its dev server on your machine, pointed at the proxy from step 6. It needs Node.js 22. In another terminal, from the repo root, run:
 
 ```bash
 cd frontend
@@ -99,15 +118,42 @@ npm ci                                       # once
 API_UPSTREAM=http://localhost:8090 npm run dev
 ```
 
-The browser calls only the dev server, which forwards `/api/` to the proxy, and the proxy adds your identity token.
+Then open http://localhost:5173. The browser calls only the dev server, which forwards `/api/` to the proxy, and the proxy adds your identity token.
+
+## Passwords
+
+The login uses two passwords, kept as the secrets `admin-password` (the admin) and `demo-patient-password` (every patient that did not choose its own password, such as the Synthea patients). Each must have 15 to 128 characters, or `app` fails at start-up. Set them before the first `pulumi up`:
+
+```bash
+pulumi config set --secret adminPassword '<value>'
+pulumi config set --secret demoPatientPassword '<value>'
+```
+
+When a setting is unset, Pulumi generates that password. Either way, this shows the current values:
+
+```bash
+gcloud secrets versions access latest --secret=admin-password
+gcloud secrets versions access latest --secret=demo-patient-password
+```
+
+A changed value reaches `app` only when its instances restart, because Cloud Run reads `latest` at instance start. A `pulumi up` that changes only a password deploys no new revision, so start one yourself:
+
+```bash
+gcloud run services update app --region REGION --update-labels=passwords-changed=$(date +%s)
+```
+
+The evaluation pipeline reads `admin-password` at each run.
 
 ## Run the evaluation pipeline
 
-The pipeline runs on Vertex AI Pipelines in 4 steps:
+The pipeline runs on Vertex AI Pipelines. After step 1, Tier 1 and Tier 2 run side by side:
 1. Run the `ingestion` job, which only adds missing data to the live Cloud SQL and HAPI.
 2. Keep the Tier 1 questions of the patients `app` serves.
 3. Score the record search through `app`, and log the run to W&B.
 4. Fail the run when Recall@8 on the dev questions is under 0.7.
+- Tier 2: ask `app` the EV-1 dev questions as each patient, judge the answers with Gemini on Vertex
+  AI and log the run to W&B, then fail the run when citation validity is under 0.95, groundedness
+  under 0.9 or behavior under 0.8.
 
 The stack must not be paused.
 
@@ -125,7 +171,7 @@ pulumi stack output --json | uv run --project ../evaluation \
   python -m map_evaluation.pipeline submit --stack-outputs - --wait
 ```
 
-The W&B run is in project `map-eval` of the team `hkdubu-harvard-university`, group `vertex-pipeline`. The step `3 evaluate search` logs its link. A run costs $0.03, plus a few minutes of a small machine for each step, and calls no LLM. Each step's machine stops when the step ends.
+The W&B runs are in project `map-eval` of the team `hkdubu-harvard-university`, group `vertex-pipeline`: Tier 1's and `tier2-dev`. The steps `3 evaluate search` and `tier 2: judge` log their links. Tier 1 costs $0.03 and calls no LLM. Tier 2 calls Gemini for about 30 answers and 30 judge calls; `--tier2-runs 3` asks each question 3 times. Each step runs a few minutes on a small machine, which stops when the step ends.
 
 ## Redeploy
 
@@ -133,12 +179,16 @@ After a code or settings change, run `pulumi up` from `infra/` again. It deploys
 
 ## Pause and resume
 
-Pausing stops the HAPI VM and Cloud SQL, so only storage bills: their disks, the buckets and the images. `app` stays deployed, and answers with a 503 until you resume. Resuming starts Cloud SQL first, then the VM. HAPI answers a few minutes later. Docker must run, because every `pulumi up` also checks the images.
+Pausing stops the HAPI VM and Cloud SQL, so only storage bills: their disks, the buckets and the images. `app` stays deployed, and answers with a 503 until you resume. `frontend` stays deployed but is no longer public, so visitors get Google's 403 page; resuming makes it public again at the same URL. Resuming starts Cloud SQL first, then the VM. HAPI answers a few minutes later. Docker must run, because every `pulumi up` also checks the images.
 
 ```bash
 pulumi config set paused true && pulumi up    # pause
 pulumi config set paused false && pulumi up   # resume
 ```
+
+## Switch features live
+
+Three flags pause chat, close sign-up or cap the questions per day, without a deploy. [feature-flags.md](feature-flags.md) has the steps to switch one and check that `app` took the change.
 
 ## Tear down
 
@@ -156,7 +206,7 @@ To remove everything, Pulumi's state included, delete the project instead: `gclo
 ## Where to look
 
 - **Logs:** Logs Explorer, with `resource.type="cloud_run_revision" resource.labels.service_name="app"` for `app`, or `resource.type="cloud_run_job"` for `ingestion`.
-- **Traces:** Trace Explorer, filtered by the `X-Trace-ID` header of a response. [observability-cloud.md](../milestone-3/observability-cloud.md#how-to-access-logs-and-traces) has the queries and console links.
+- **Traces:** Trace Explorer, filtered by the `X-Trace-ID` header of a response. [observability-cloud.md](../milestone-4/observability-cloud.md#how-to-access-logs-and-traces) has the queries and console links.
 
 ## If something fails
 
@@ -165,8 +215,11 @@ To remove everything, Pulumi's state included, delete the project instead: `gclo
 | `pulumi up` fails because an API is not enabled | Enabling an API takes a minute to propagate. Wait, then run `pulumi up` again. |
 | The image build fails with `no space left on device` | Free Docker's disk, or give its VM a larger disk. |
 | `curl` gets a 403 | Your account can't call `app`. Add it to `appInvokers` (step 4). |
+| Login answers 401 `login_failed` with the right patient ID | The password is wrong, or `app` still runs with an old value: Cloud Run reads the secrets when an instance starts ([Passwords](#passwords)). Check it with `gcloud secrets versions access latest --secret=demo-patient-password` (or `admin-password`). |
+| `pulumi up` fails because the new `app` revision doesn't start, and its log says `ADMIN_PASSWORD must be 15 to 128 characters.` (or the same for `DEMO_PATIENT_PASSWORD`) | Set a longer value with `pulumi config set --secret adminPassword '<value>'` (or `demoPatientPassword`), then run `pulumi up` again. |
 | `/api/v1/auth/patients` is empty, or a question finds no records | The data isn't loaded yet (step 5). |
 | Calls fail with 503 and `hapi_unavailable` or `postgres_unavailable` | The stack is paused, or still starting after a resume. Resume it, or wait a few minutes. |
 | `pulumi destroy` fails on the `map-vpc-*` network or `map-psa-range-*`, because a peering still uses it | Pulumi leaves Cloud SQL's peering in place (`deletion_policy="ABANDON"` in `infra/src/network.py`). Delete it, then run `pulumi destroy` again: `gcloud compute networks peerings delete servicenetworking-googleapis-com --network NETWORK`, where `NETWORK` is the `map-vpc-*` network. |
 | `pulumi up` fails on an image with `booting builder: context deadline exceeded` | Docker's builder was slow to start, which can happen on the first deploy from a machine, when all four images build at once. Run `pulumi up` again: it reuses the images that did build. Until it succeeds, Cloud Run may not be updated. |
+| Chat answers "Chat is paused", or sign-up "Sign-up is closed right now" (503 `feature_paused`), or a question gets 429 `daily_limit` | An operator switched the feature off or the day's limit is reached. Check the file with `gcloud storage cat $(pulumi stack output feature_flags)`, then set the flag or remove the file ([feature-flags.md](feature-flags.md)). |
 | A question fails with `model_error`, and the log shows HTTP 403 or 404 from Vertex AI | A new IAM grant can take a few minutes to apply, so retry first. Otherwise `map-app` lacks `roles/aiplatform.user`, or the model isn't served at `GOOGLE_CLOUD_LOCATION` in `infra/env/app.yaml`. `gemini-3.1-flash-lite` needs `global`. |

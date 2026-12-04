@@ -1,11 +1,15 @@
 # The judge's verdicts turned into scores, on verdicts written by hand (no Gemini calls).
+import io
 import json
 import urllib.error
+import urllib.request
 
+import httpx
 import pytest
 
-import map_evaluation.judge as judge
-from map_evaluation.judge import evidence_for, score_correctness, score_verdict, without_citations
+from map_evaluation import judge
+from map_evaluation.client import SearchClient
+from map_evaluation.judge import database_chunks, evidence_for, score_correctness, score_verdict, without_citations
 from map_evaluation.tier2 import behavior_ok, summarize
 
 EVIDENCE = {"Observation/obs-1": "Laboratory on 2026-06-02: Hemoglobin A1c/Hemoglobin.total in Blood = 6.15 %"}
@@ -32,11 +36,58 @@ def test_evidence_adds_the_cited_records_fhir_fields():
     records = {"Encounter/e1": {"resourceType": "Encounter", "id": "e1", "meta": {"x": 1},
                                 "participant": [{"individual": {"display": "Dr. Lynch"}}]}}
     citations = {"cited": ["Encounter/e1", "Encounter/bad"], "invalid": ["Encounter/bad"]}
-    evidence = evidence_for(FakeConnection("Encounter on 2026-07-01"), "p", citations, records)
+    evidence = evidence_for(database_chunks(FakeConnection("Encounter on 2026-07-01"), "ds"), "p", citations, records)
     assert list(evidence) == ["Encounter/e1"]              # invalid citations get no evidence
     assert evidence["Encounter/e1"].startswith("Encounter on 2026-07-01\nFHIR record: ")
     assert "Dr. Lynch" in evidence["Encounter/e1"]         # a detail the chunk leaves out
     assert '"meta"' not in evidence["Encounter/e1"]        # bookkeeping is left out
+
+
+def test_the_client_reads_cited_chunks_from_app():
+    sent = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"dataset_id": "ds", "chunks": [
+            {"record_id": "Observation/o1", "chunk_id": "series:x", "text": "History of HbA1c"}]})
+
+    client = SearchClient("http://app", admin_password="pw", transport=httpx.MockTransport(handle))
+
+    assert client.record_chunks("p", ["Observation/o1", "Condition/c1"]) == ("ds", {"Observation/o1": "History of HbA1c"})
+    assert sent == [{"patient_id": "p", "record_ids": ["Observation/o1", "Condition/c1"]}]
+
+
+# Stands in for SearchClient: signs in, and serves one chunk from `dataset`
+class FakeApp:
+    def __init__(self, base_url, admin_password, id_token, dataset="ds"):
+        self.dataset, self.logins = dataset, []
+
+    def login(self, patient_id):
+        self.logins.append(patient_id)
+
+    def record_chunks(self, patient_id, refs):
+        return self.dataset, {ref: f"chunk of {ref}" for ref in refs if ref == "Observation/o1"}
+
+
+def test_evidence_from_app_is_its_chunk_text_and_fhir_fields(monkeypatch):
+    monkeypatch.setenv("MAP_ADMIN_PASSWORD", "pw")
+    monkeypatch.setattr(judge, "SearchClient", FakeApp)
+    records = {"Observation/o1": {"resourceType": "Observation", "id": "o1", "status": "final"}}
+    citations = {"cited": ["Observation/o1", "Condition/c1"], "invalid": []}
+
+    evidence = evidence_for(judge.app_chunks("http://app", "ds", "p"), "p", citations, records)
+
+    assert list(evidence) == ["Observation/o1"]   # Condition/c1 has neither a chunk nor a bundle record here
+    assert evidence["Observation/o1"].startswith("chunk of Observation/o1\nFHIR record: ")
+
+
+def test_the_judge_stops_when_app_reads_another_dataset(monkeypatch):
+    monkeypatch.setenv("MAP_ADMIN_PASSWORD", "pw")
+    monkeypatch.setattr(judge, "SearchClient",
+                        lambda base_url, admin_password, id_token: FakeApp(base_url, admin_password, id_token, "other"))
+
+    with pytest.raises(SystemExit, match="app reads dataset other"):
+        judge.app_chunks("http://app", "ds", "p")("p", ["Observation/o1"])
 
 
 def test_supported_claim_with_a_real_quote():
@@ -120,6 +171,44 @@ def test_summary_includes_correctness():
     row = summarize([result])["all"]
     assert row["correct"] == 0.0 and row["key_facts"] == 0.5
     assert row["groundedness"] is None    # not judged on groundedness
+
+
+# Stands in for urlopen: keeps the request and answers with Gemini's reply shape
+def fake_gemini(monkeypatch) -> list[urllib.request.Request]:
+    sent = []
+
+    def urlopen(request, timeout):
+        sent.append(request)
+        reply = {"candidates": [{"content": {"parts": [{"text": json.dumps({"ok": True})}]}}]}
+        return io.BytesIO(json.dumps(reply).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    return sent
+
+
+# Stands in for a Google login: adds a token the way google-auth credentials do
+class FakeCredentials:
+    def before_request(self, request, method, url, headers):
+        headers["authorization"] = "Bearer token-1"
+
+
+def test_a_plain_model_calls_the_gemini_api_with_the_key(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "key-1")
+    sent = fake_gemini(monkeypatch)
+    assert judge._generate("gemini-3.8-flash", "instructions", "prompt", {}) == {"ok": True}
+    assert sent[0].full_url.startswith("https://generativelanguage.googleapis.com/")
+    assert sent[0].get_header("X-goog-api-key") == "key-1"
+
+
+def test_a_google_cloud_model_calls_vertex_ai_with_a_token_and_no_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr(judge, "_google_login", lambda: (FakeCredentials(), "proj-1"))
+    sent = fake_gemini(monkeypatch)
+    assert judge._generate("google-cloud:gemini-3.8-flash", "instructions", "prompt", {}) == {"ok": True}
+    assert sent[0].full_url == ("https://aiplatform.googleapis.com/v1/projects/proj-1/locations/global"
+                                "/publishers/google/models/gemini-3.8-flash:generateContent")
+    assert sent[0].get_header("Authorization") == "Bearer token-1"
+    assert sent[0].get_header("X-goog-api-key") is None
 
 
 def test_the_judge_saves_as_it_goes_and_resumes_where_it_stopped(tmp_path, monkeypatch):

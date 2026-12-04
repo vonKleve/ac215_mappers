@@ -13,6 +13,7 @@ import importlib
 import json
 from collections.abc import Iterator
 from datetime import date
+from typing import Self
 
 import httpx
 import psycopg
@@ -25,6 +26,7 @@ from adapters.fhir.hapi_client import HapiFhirClient
 from adapters.store import chunk_store
 from agent.map_agent import EVIDENCE_PER_SEARCH
 from application import sessions, wiring
+from conftest import DEMO_PASSWORD
 from main import app
 
 map_agent_module = importlib.import_module("agent.map_agent")
@@ -99,12 +101,12 @@ class FakeDatabase:
         self.closed = False
         self.written: list[tuple] = []   # rows of INSERT INTO chunks
 
-    def connect(self, url: str, **kwargs: object) -> "FakeDatabase":
+    def connect(self, url: str, **kwargs: object) -> FakeDatabase:
         if self.down:
             raise psycopg.OperationalError("connection refused")
         return self
 
-    def execute(self, query: str, params: tuple | list = ()) -> "Rows":
+    def execute(self, query: str, params: tuple | list = ()) -> Rows:
         self.queries.append((" ".join(query.split()), tuple(params)))
         if "to_regclass('chunk_datasets')" in query:
             return Rows([("chunk_datasets",)])
@@ -116,10 +118,10 @@ class FakeDatabase:
             return Rows(self.rows)
         raise AssertionError(f"unexpected query: {query}")
 
-    def cursor(self) -> "FakeDatabase":
+    def cursor(self) -> FakeDatabase:
         return self
 
-    def __enter__(self) -> "FakeDatabase":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -231,8 +233,9 @@ def signed_in(role: str = "patient") -> TestClient:
 def test_a_patient_logs_in_and_pages_through_their_records(hapi: FakeHapi) -> None:
     client = TestClient(app)
 
-    patients = client.get("/api/v1/auth/patients").json()
-    login = client.post("/api/v1/auth/login", json={"role": "patient", "patient_id": PATIENT})
+    patients = signed_in("admin").get("/api/v1/auth/patients").json()
+    login = client.post("/api/v1/auth/login", json={"role": "patient", "patient_id": PATIENT,
+                                                    "password": DEMO_PASSWORD})
     page = client.get("/api/v1/me/records/Observation", params={"offset": 50},
                       headers={"X-MAP-Session": login.json()["token"]})
 
@@ -287,7 +290,7 @@ def test_an_admin_search_asks_the_database_for_the_patient_in_the_body(database:
 def test_hapi_down_is_a_classified_503(hapi: FakeHapi) -> None:
     hapi.down = True
 
-    response = TestClient(app).get("/api/v1/auth/patients")
+    response = signed_in("admin").get("/api/v1/auth/patients")
 
     assert response.status_code == 503
     assert response.json()["error_class"] == "hapi_unavailable"
@@ -309,12 +312,14 @@ def test_a_visitor_signs_up_logs_in_and_hears_there_are_no_records_yet(
     client = TestClient(app)
 
     created = client.post("/api/v1/patients", json={
-        "given": "Grace", "family": "Hopper", "birth_date": "1986-12-09", "gender": "female"})
+        "given": "Grace", "family": "Hopper", "birth_date": "1986-12-09", "gender": "female",
+        "password": "grace-hopper-password"})
     patient_id = created.json()["patient_id"]
-    login = client.post("/api/v1/auth/login", json={"role": "patient", "patient_id": patient_id})
+    login = client.post("/api/v1/auth/login", json={"role": "patient", "patient_id": patient_id,
+                                                    "password": "grace-hopper-password"})
     answer = client.post("/api/v1/me/ask", headers={"X-MAP-Session": login.json()["token"]},
                          json={"messages": [{"role": "user", "content": "What was my last LDL?"}]})
-    admin_list = client.get("/api/v1/auth/patients").json()
+    admin_list = signed_in("admin").get("/api/v1/auth/patients").json()
 
     assert created.status_code == 201 and login.status_code == 200
     assert login.json()["label"] == "Grace Hopper, gender female, born 1986-12-09"

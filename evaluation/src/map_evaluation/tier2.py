@@ -22,18 +22,18 @@ import hashlib
 import json
 import os
 import statistics
-import subprocess
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 import httpx
 
 from map_evaluation.citations import record_ids, score_citations
-from map_evaluation.client import SearchClient
+from map_evaluation.client import SearchClient, admin_password_from_env
 from map_evaluation.facts import says_not_found, score_facts
+from map_evaluation.tracking import git_commit
 
 ROOT = Path(__file__).resolve().parents[3]
 FHIR_DIR = ROOT / "data/raw/synthea-boston-v2/fhir"   # EV-1's patients
@@ -60,9 +60,15 @@ class MapClient:
         with urllib.request.urlopen(request, timeout=180) as response:
             return json.load(response)
 
-    # Signs in as the patient (no password); returns a session token that lasts 8 hours
+    # Signs in as the patient with MAP_PATIENT_PASSWORD, the demo patients' password (the backend's
+    # DEMO_PATIENT_PASSWORD); returns a session token that lasts 8 hours
     def login(self, patient_id: str) -> str:
-        return self._post("/api/v1/auth/login", {"role": "patient", "patient_id": patient_id})["token"]
+        password = os.environ.get("MAP_PATIENT_PASSWORD")
+        if not password:
+            raise SystemExit("MAP_PATIENT_PASSWORD is not set: it must hold the backend's "
+                             "DEMO_PATIENT_PASSWORD (locally, the value in backend/.env.local-docker)")
+        body = {"role": "patient", "patient_id": patient_id, "password": password}
+        return self._post("/api/v1/auth/login", body)["token"]
 
     # Asks one question as a new conversation and returns the answer text
     def ask(self, session: str, question: str) -> str:
@@ -223,19 +229,19 @@ def rescore(results: list[dict], questions: list[dict], fhir_dir: Path | None = 
 
 
 # What W&B records about the run, so it can be repeated: the code version and the exact question file
+# The code's commit (from git, or MAP_GIT_COMMIT in the evaluation image, which has no git) and the
+# question file's hash
 def _versions(questions_file: Path) -> dict:
-    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True,
-                            cwd=ROOT).stdout.strip()
-    return {"git_commit": commit or None,
+    return {"git_commit": git_commit(),
             "questions_sha256": hashlib.sha256(questions_file.read_bytes()).hexdigest()[:12]}
 
 
 # Logs one Tier 2 run to W&B: its config, the summary scores, and a table with every answer
 def log_to_wandb(config: dict, summary: dict, results: list[dict], project: str, entity: str | None,
-                 name: str | None) -> None:
+                 name: str | None, group: str | None = None) -> None:
     import wandb  # only needed with --wandb
 
-    run = wandb.init(project=project, entity=entity, name=name, job_type="tier2", config=config)
+    run = wandb.init(project=project, entity=entity, name=name, group=group, job_type="tier2", config=config)
     # Flat keys, e.g. "all/fact_accuracy" and "type:trend/fact_accuracy", so runs can be compared
     run.summary.update({f"{group}/{metric}": value for group, row in summary.items()
                         for metric, value in row.items() if value is not None})
@@ -300,12 +306,13 @@ def main(argv: list[str] | None = None) -> None:
         # Keep the earlier run's config (where and when it was asked); score with today's checks
         saved = json.loads(args.rescore.read_text(encoding="utf-8"))
         config = ({"system": "T2-A: MAP agent via /me/ask"} | saved["config"]
-                  | {"rescored_at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+                  | {"rescored_at": datetime.now(UTC).isoformat(timespec="seconds")})
         results = rescore(saved["results"], questions, args.fhir_dir)
     else:
         id_token = os.environ.get("EVAL_ID_TOKEN")
         try:
-            backend = backend_index(SearchClient(args.base_url, id_token=id_token), questions[0])
+            backend = backend_index(SearchClient(args.base_url, admin_password=admin_password_from_env(),
+                                                id_token=id_token), questions[0])
         except httpx.HTTPStatusError as error:
             parser.error(f"{error.request.url.path} returned {error.response.status_code}. Is patient "
                          f"{questions[0]['patient_id']} loaded into HAPI, and does the app's RAG_DATASET_ID "
@@ -313,7 +320,7 @@ def main(argv: list[str] | None = None) -> None:
         except EmptyIndex as error:
             parser.error(str(error))
         print(f"backend answers from dataset {backend['dataset']} with {backend['embedder']}")
-        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        now = datetime.now(UTC).isoformat(timespec="seconds")
         done = {}
         if args.resume:
             if not (args.out and args.out.exists()):

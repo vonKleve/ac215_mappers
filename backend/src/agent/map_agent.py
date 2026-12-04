@@ -24,6 +24,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import UsageLimits
 
 from agent import condition_measurements
+from agent.stub_model import STUB_LANGUAGE_MODEL, stub_model
 from domains.observability import ClassifiedError, ErrorClass, log_event, record_failure
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
 from domains.retrieval.models import RetrievalResult
@@ -61,7 +62,8 @@ MODEL_REQUEST_LIMIT = 50
 USAGE_LIMITS = UsageLimits(request_limit=MODEL_REQUEST_LIMIT)
 
 map_agent = Agent(
-    LANGUAGE_MODEL,
+    # "test" is the deterministic stub for system tests (agent/stub_model.py), not pydantic-ai's TestModel
+    stub_model() if LANGUAGE_MODEL == STUB_LANGUAGE_MODEL else LANGUAGE_MODEL,
     deps_type=PatientContext,
     instructions=INSTRUCTIONS,
     # Resolve the model on the first question, not at import, so the app and its tests can

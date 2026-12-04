@@ -9,8 +9,8 @@ don't carry evaluation-only dependencies. Both tiers are tracked in Weights & Bi
 - **Tier 2** checks MAP's answers from `/me/ask`: citations and facts in code; correctness,
   groundedness, relevance and advice with an LLM judge. On the 194 test questions, bge-base with
   20 search results answers 85.8% correctly after review:
-  [test results](../docs/milestone-3/evaluation-tier2-test.md), [EV-1 results](../docs/milestone-3/evaluation-tier2.md) (dev).
-- **On Vertex AI Pipelines,** Tier 1 runs against the cloud stack: [evaluation pipeline](../docs/milestone-3/evaluation-pipeline.md).
+  [test results](../docs/milestone-4/evaluation-tier2-test.md), [EV-1 results](../docs/milestone-3/evaluation-tier2.md) (dev).
+- **On Vertex AI Pipelines,** Tier 1 and Tier 2 run against the cloud stack: [evaluation pipeline](../docs/milestone-4/evaluation-pipeline.md).
 
 The question sets: `tier1.v2.jsonl` (266 questions, from templates), EV-1 (50, hand-made), and the
 synthetic set (1,943 LLM-written questions with cited answers; [how it was made](../docs/milestone-3/synthetic-questions.md)).
@@ -82,11 +82,12 @@ file after a data or chunker change, run the builder with `DATABASE_URL` set, an
 ## Run
 
 With the backend and HAPI up. `/api/v1/rag/search` serves admins only, so the CLI first logs in as an admin
-(`POST /api/v1/auth/login`, no password) with the first question's patient. Dev questions by default;
-`--split test` is for the end.
+(`POST /api/v1/auth/login`) with the first question's patient. The admin password is the backend's
+`ADMIN_PASSWORD`; pass it as `MAP_ADMIN_PASSWORD` (locally, the value in `backend/.env.local-docker`). Dev
+questions by default; `--split test` is for the end.
 
 ```bash
-uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --out results.json
+MAP_ADMIN_PASSWORD=<value> uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --out results.json
 ```
 
 On the demo stack this gives Recall@8 0.57 and no out-of-scope chunks.
@@ -95,7 +96,7 @@ For the backend on Cloud Run, pass its URL and an identity token (your account n
 to invoke the service):
 
 ```bash
-EVAL_ID_TOKEN=$(gcloud auth print-identity-token) uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --base-url <service URL>
+EVAL_ID_TOKEN=$(gcloud auth print-identity-token) MAP_ADMIN_PASSWORD=<value> uv run python -m map_evaluation.cli evaluation/smoke/smoke-demo.v0.jsonl --base-url <service URL>
 ```
 
 The questions are sent to the search as written. In the app, the agent writes its own search text,
@@ -154,12 +155,19 @@ uv run --project evaluation python -m map_evaluation.labels agree \
 ```
 
 - The test-set runs (MiniLM, bge-base, bge-base with 20 results) have their own commands:
-  [How to run](../docs/milestone-3/evaluation-tier2-test.md#how-to-run).
+  [How to run](../docs/milestone-4/evaluation-tier2-test.md#how-to-run).
 - `--split test` is for the final run only. `--rescore tier2.json` scores saved answers again
   after a check changes, without asking MAP.
 - For Cloud Run, add `--base-url <service URL>` and `EVAL_ID_TOKEN=$(gcloud auth print-identity-token)`.
+  The judge takes `--base-url` too: it then reads the cited chunks from `app`'s `POST /api/v1/rag/chunks`
+  instead of Postgres, so it needs no `DATABASE_URL`.
+- Tier 2 logs in as each question's patient with `MAP_PATIENT_PASSWORD` (the backend's `DEMO_PATIENT_PASSWORD`),
+  and its retrieval check logs in as admin with `MAP_ADMIN_PASSWORD`. Both are in `backend/.env.local-docker` locally;
+  in the cloud they are the Secret Manager secrets `demo-patient-password` and `admin-password`.
 - The judge reads the cited records' chunks from Postgres and their FHIR fields from
   `data/raw/synthea-boston-v2/fhir`.
+- To judge with Gemini on Vertex AI instead of the API key, pass `--judge-model google-cloud:gemini-3.8-flash`.
+  It runs as your `gcloud auth application-default login`, in the project `gcloud config` sets.
 
 ## Compare embedding models
 

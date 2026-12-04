@@ -26,7 +26,8 @@ def hapi(monkeypatch: pytest.MonkeyPatch) -> HapiFhirClient:
 
 
 def test_hapi_stores_the_sign_up_patient_under_its_uuid_with_the_tag(hapi: HapiFhirClient) -> None:
-    patient_id, label = patients.create_patient("Test", "Signup", date(2000, 1, 1), "unknown")
+    patient_id, label = patients.create_patient("Test", "Signup", date(2000, 1, 1), "unknown",
+                                                 "a-test-password-1234")
 
     stored = hapi.read("Patient", patient_id)
 

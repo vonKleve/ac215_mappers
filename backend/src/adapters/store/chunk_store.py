@@ -183,6 +183,23 @@ class PgVectorStore(ChunkStore):
         by_id = {r[0]: Chunk(**_row(r)) for r in rows}
         return [by_id[i] for i in ids if i in by_id]
 
+    # record ID -> (chunk ID, text) of the chunk that holds the record, for the Tier 2 judge: the
+    # record's own chunk, or else a chunk that lists it in source_ids (e.g. a lab history).
+    # Records with no chunk of this patient and dataset are left out.
+    def record_chunks(self, patient_id: str, dataset: str, record_ids: Sequence[str]) -> dict[str, tuple[str, str]]:
+        if not patient_id:
+            raise ValueError("patient_id is required: chunks are always read for one patient")
+        # One row per record: its own chunk first, then the lowest chunk ID, so the choice is stable
+        sql = """
+            SELECT DISTINCT ON (r.record_id) r.record_id, c.id, c.text
+            FROM unnest(%s::text[]) AS r(record_id)
+            JOIN chunks c ON c.patient_id = %s AND c.dataset = %s
+                         AND (c.id = r.record_id OR r.record_id = ANY(c.source_ids))
+            ORDER BY r.record_id, (c.id = r.record_id) DESC, c.id"""
+        with self.connection(vectors=False) as conn:
+            rows = conn.execute(sql, (list(record_ids), patient_id, dataset)).fetchall()
+        return {record_id: (chunk_id, text) for record_id, chunk_id, text in rows}
+
     def list_patients(self, dataset: str | None = None) -> list[tuple[str, str]]:
         sql = "SELECT patient_id, text FROM chunks WHERE resource_type = 'Patient'"
         params: list = []

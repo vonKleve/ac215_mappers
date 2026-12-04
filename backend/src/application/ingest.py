@@ -15,7 +15,7 @@ from domains.observability import log_event
 from domains.retrieval.chunks import RetrievedChunk
 from domains.retrieval.store.base import DatasetInfo
 from ingestion.chunker import build_chunks
-from ingestion.fhir_loader import LoadReport, UnknownPatientsError, load_directory  # the CLI catches the error
+from ingestion.fhir_loader import LoadReport, UnknownPatientsError, load_directory  # noqa: F401 (re-exported: the CLI catches the error)
 from ingestion.indexer import index_chunks
 
 logger = logging.getLogger(__name__)

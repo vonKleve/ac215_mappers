@@ -54,7 +54,10 @@ services:
     ports:
       - "8000:8000"
     env_file:
-      - ../secrets/secrets.env
+      # The Gemini key. Optional so that `docker compose up` works without it (CI): without a
+      # key and with the default LANGUAGE_MODEL, app stops at start-up naming GEMINI_API_KEY
+      - path: ../secrets/secrets.env
+        required: false
       - ./backend/.env.local-docker
     environment:
       # Apple M4: the Docker VM reports SVE, which this CPU runs only in SME mode, so the OpenSSL

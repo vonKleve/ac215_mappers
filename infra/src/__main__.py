@@ -6,15 +6,15 @@ service on Cloud Run. One module per part, each creating its resources when impo
     network.py           the VPC, its subnet, the peering for Cloud SQL, the firewall
     database.py          Cloud SQL, its databases and users
     secret_store.py      the secrets in Secret Manager
-    storage.py           Artifact Registry and the buckets
+    storage.py           Artifact Registry and the buckets, including the config bucket
     service_accounts.py  one service account per workload, and what each may read
-    images.py            the app, ingestion, HAPI and evaluation images, built and pushed
+    images.py            the app, ingestion, frontend, HAPI and evaluation images, built and pushed
     hapi_vm.py           the HAPI VM
-    cloud_run.py         the app service and the ingestion job
+    cloud_run.py         the app and frontend services and the ingestion job
 """
 import pulumi
 
-from cloud_run import app_service, ingestion_job
+from cloud_run import app_service, feature_flags, frontend_service, ingestion_job
 from config import project, region
 from database import database
 from hapi_vm import fhir_server_url
@@ -29,6 +29,7 @@ from storage import data_bucket, pipeline_bucket, registry_url
 pulumi.export("project", project)
 pulumi.export("region", region)
 pulumi.export("app_url", app_service.uri)
+pulumi.export("frontend_url", frontend_service.uri)
 pulumi.export("evaluation_image", evaluation_image.ref)
 pulumi.export("ingestion_job", ingestion_job.name)
 pulumi.export("network", network.name)
@@ -38,6 +39,7 @@ pulumi.export("db_instance", database.name)
 pulumi.export("db_private_ip", database.private_ip_address)
 pulumi.export("data_bundles_bucket", data_bucket.name)
 pulumi.export("pipeline_bucket", pipeline_bucket.name)
+pulumi.export("feature_flags", feature_flags)
 pulumi.export("app_service_account", app_sa.email)
 pulumi.export("ingestion_service_account", ingestion_sa.email)
 pulumi.export("pipeline_service_account", pipeline_sa.email)
