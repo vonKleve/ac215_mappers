@@ -23,11 +23,7 @@ from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedMode
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import UsageLimits
 
-<<<<<<< HEAD
-from agent import medlineplus
-=======
-from agent import condition_measurements
->>>>>>> origin/master
+from agent import condition_measurements, medlineplus
 from agent.stub_model import STUB_LANGUAGE_MODEL, stub_model
 from domains.observability import ClassifiedError, ErrorClass, log_event, record_failure
 from domains.retrieval.errors import DatabaseUnavailableError, IndexCompatibilityError
