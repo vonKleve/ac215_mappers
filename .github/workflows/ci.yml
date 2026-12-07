@@ -98,6 +98,7 @@ jobs:
               - 'backend/.env.local-docker'
               - 'backend/tests/integration/test_upload_compose.py'
               - 'backend/tests/integration/test_create_patient_hapi.py'
+              - 'backend/tests/http_api/**'
               - 'frontend/**'
               - 'compose.yaml'
               - 'compose.ci.yaml'
@@ -327,7 +328,8 @@ jobs:
   system:
     # End-to-end: the whole stack (Postgres, HAPI, app, frontend) in Docker Compose, with the stub
     # language model (LANGUAGE_MODEL=test, compose.ci.yaml), so no Gemini key and no network. Runs the
-    # two pytest files that need a running stack, then the Playwright tests (e2e/README.md)
+    # two pytest files that need a running stack, the HTTP API suite, then the Playwright tests
+    # (e2e/README.md)
     name: System tests (Compose stack, Playwright)
     needs: changes
     if: needs.changes.outputs.system == 'true'
@@ -342,6 +344,8 @@ jobs:
       MAP_TEST_BUNDLE: e2e/fixtures/bundle.json
       MAP_E2E_BASE_URL: http://localhost:8501
       MAP_E2E_API_URL: http://localhost:8000/api/v1
+      MAP_HTTP_API_URL: http://localhost:8000
+      MAP_HTTP_PATIENT_ID: 0f1e2d3c-0000-4000-8000-000000000001
     steps:
       - uses: actions/checkout@v7
         with:
@@ -376,6 +380,13 @@ jobs:
         run: uv sync --locked --all-packages
       - name: API tests against the stack (upload, sign-up in HAPI)
         run: uv run pytest -q backend/tests/integration/test_upload_compose.py backend/tests/integration/test_create_patient_hapi.py
+      - name: HTTP API suite against the stack (every route, over HTTP)
+        # The same suite CD runs on staging and production (backend/tests/http_api/README.md). Here
+        # the patient with records is the fixture patient, whose password is the demo one
+        run: |
+          export MAP_HTTP_ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' backend/.env.local-docker | cut -d= -f2-)"
+          export MAP_HTTP_PATIENT_PASSWORD="$(grep '^DEMO_PATIENT_PASSWORD=' backend/.env.local-docker | cut -d= -f2-)"
+          uv run pytest -v backend/tests/http_api
       - uses: actions/setup-node@v7
         with:
           node-version: 22
