@@ -1,10 +1,11 @@
 # CI: on pull requests and on master, build, lint and test MAP. Nothing is deployed (CD is
 # milestone 5) and nothing calls Gemini, W&B or Google Cloud: the tests mock them, and Tier 1 and
-# Tier 2 run in the Vertex AI pipeline. The four jobs run in parallel; each step's command is the
-# one to run locally (see the README's "Continuous integration" section).
+# Tier 2 run in the Vertex AI pipeline. The jobs run in parallel; each step's command is the one to
+# run locally (see the README's "Continuous integration" section).
 #
-# To keep the bill down, the job `changes` decides what runs: nothing but itself for a change to
-# Markdown or docs/ only, and the Docker builds on a pull request only when an image's inputs changed.
+# The job `changes` decides what runs, per part of the app: a part's jobs run only when a file on
+# its path list changed (the files its image copies in, its tests and its config). A change to
+# Markdown or docs/ only runs nothing, and a change to this workflow, or a manual run, runs everything.
 name: CI
 
 on:
@@ -36,8 +37,13 @@ jobs:
       contents: read
       pull-requests: read   # on a pull request, paths-filter lists its files through the API
     outputs:
-      code: ${{ steps.decide.outputs.code }}
-      images: ${{ steps.decide.outputs.images }}
+      lint: ${{ steps.decide.outputs.lint }}
+      backend: ${{ steps.decide.outputs.backend }}
+      evaluation: ${{ steps.decide.outputs.evaluation }}
+      frontend: ${{ steps.decide.outputs.frontend }}
+      infra: ${{ steps.decide.outputs.infra }}
+      system: ${{ steps.decide.outputs.system }}
+      images: ${{ steps.decide.outputs.images }}   # JSON list of the images to build, e.g. ["app","ingestion"]
     steps:
       # On master, paths-filter compares with the commit before the push, which it may fetch, so
       # this checkout keeps its read-only token. No other step runs here
@@ -53,50 +59,108 @@ jobs:
               - '**'
               - '!**/*.md'
               - '!docs/**'
-      - name: Image inputs changed (what the four Dockerfiles copy in)
-        id: images
+      - name: Parts changed (each part's path list)
+        id: parts
         if: github.event_name != 'workflow_dispatch'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d   # v4.0.3
+        # A part matches when any of its patterns matches a changed file. No pattern starts with
+        # "!": with this quantifier one would match every other file. Markdown is left out by the
+        # step above instead. A file on several lists (shared code) runs each of those parts
         with:
           filters: |
-            images:
+            python-deps: &python-deps   # the workspace every Python image and job installs from
               - 'pyproject.toml'
               - 'uv.lock'
               - 'backend/pyproject.toml'
+              - 'evaluation/pyproject.toml'
+            all:   # runs everything
+              - '.github/workflows/**'
+            lint:   # Ruff covers all the repo's Python; import-linter's layers live in backend/pyproject.toml
+              - '**/*.py'
+              - *python-deps
+            backend:   # the API and the ingestion job: one source tree, one test suite
+              - *python-deps
               - 'backend/Dockerfile'
               - 'backend/src/**'
-              - 'evaluation/pyproject.toml'
+              - 'backend/tests/**'
+              - 'infra/env/*.yaml'   # test_cloud_run_env checks the cloud env files
+            evaluation:
+              - *python-deps
+              - 'evaluation/**'
+            frontend:
+              - 'frontend/**'
+            infra:
+              - 'infra/**'
+            system:   # the Compose stack, the tests against it and the Playwright tests
+              - *python-deps
+              - 'backend/Dockerfile'
+              - 'backend/src/**'
+              - 'backend/.env.local-docker'
+              - 'backend/tests/integration/test_upload_compose.py'
+              - 'backend/tests/integration/test_create_patient_hapi.py'
+              - 'frontend/**'
+              - 'compose.yaml'
+              - 'compose.ci.yaml'
+              - 'scripts/**'   # Postgres's init scripts, mounted by compose.yaml
+              - 'e2e/**'
+            image-backend:   # app and ingestion: both targets copy the whole of backend/src
+              - *python-deps
+              - 'backend/Dockerfile'
+              - 'backend/src/**'
+            image-evaluation:
+              - *python-deps
               - 'evaluation/Dockerfile'
               - 'evaluation/src/**'
               - 'evaluation/datasets/*.jsonl'
+            image-frontend:
               - 'frontend/**'
-              - '.github/workflows/ci.yml'
       - name: Decide
         id: decide
         env:
           EVENT: ${{ github.event_name }}
           CODE: ${{ steps.code.outputs.code }}
-          IMAGES: ${{ steps.images.outputs.images }}
-        # A manual run runs everything. On master the images build after any code change; on a
-        # pull request only when their inputs changed, and never for a Markdown-only change
+          ALL: ${{ steps.parts.outputs.all }}
+          LINT: ${{ steps.parts.outputs.lint }}
+          BACKEND: ${{ steps.parts.outputs.backend }}
+          EVALUATION: ${{ steps.parts.outputs.evaluation }}
+          FRONTEND: ${{ steps.parts.outputs.frontend }}
+          INFRA: ${{ steps.parts.outputs.infra }}
+          SYSTEM: ${{ steps.parts.outputs.system }}
+          IMAGE_BACKEND: ${{ steps.parts.outputs.image-backend }}
+          IMAGE_EVALUATION: ${{ steps.parts.outputs.image-evaluation }}
+          IMAGE_FRONTEND: ${{ steps.parts.outputs.image-frontend }}
+        # A manual run, or a change to this workflow, runs everything. Otherwise a part runs when
+        # its list matched and the change is not only Markdown and docs/
         run: |
-          if [ "$EVENT" = workflow_dispatch ]; then
-            CODE=true IMAGES=true
-          elif [ "$EVENT" = push ]; then
-            IMAGES=$CODE
+          bool() { [ "$1" = true ] && echo true || echo false; }
+          if [ "$EVENT" = workflow_dispatch ] || { [ "$CODE" = true ] && [ "$ALL" = true ]; }; then
+            LINT=true BACKEND=true EVALUATION=true FRONTEND=true INFRA=true SYSTEM=true
+            IMAGE_BACKEND=true IMAGE_EVALUATION=true IMAGE_FRONTEND=true
           elif [ "$CODE" != true ]; then
-            IMAGES=false
+            LINT=false BACKEND=false EVALUATION=false FRONTEND=false INFRA=false SYSTEM=false
+            IMAGE_BACKEND=false IMAGE_EVALUATION=false IMAGE_FRONTEND=false
           fi
-          echo "code=${CODE:-false}" >> "$GITHUB_OUTPUT"
-          echo "images=${IMAGES:-false}" >> "$GITHUB_OUTPUT"
-          echo "code=${CODE:-false}, images=${IMAGES:-false}"
+          images=()
+          [ "$IMAGE_BACKEND" = true ] && images+=('"app"' '"ingestion"')
+          [ "$IMAGE_EVALUATION" = true ] && images+=('"evaluation"')
+          [ "$IMAGE_FRONTEND" = true ] && images+=('"frontend"')
+          IMAGES="[$(IFS=,; echo "${images[*]}")]"
+          {
+            echo "lint=$(bool "$LINT")"
+            echo "backend=$(bool "$BACKEND")"
+            echo "evaluation=$(bool "$EVALUATION")"
+            echo "frontend=$(bool "$FRONTEND")"
+            echo "infra=$(bool "$INFRA")"
+            echo "system=$(bool "$SYSTEM")"
+            echo "images=$IMAGES"
+          } | tee -a "$GITHUB_OUTPUT"
 
-  python:
-    name: Python (ruff, import layers, tests)
+  lint:
+    name: Python lint (ruff, import layers)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.lint == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -114,10 +178,55 @@ jobs:
       - name: Import layers (import-linter)
         working-directory: backend
         run: uv run lint-imports
+
+  backend:
+    name: Backend tests (API and ingestion)
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install backend + evaluation (fails if uv.lock is out of date)
+        run: uv sync --locked --all-packages
       - name: Tests with coverage (fails under 70%)
         run: >-
-          uv run pytest backend/tests evaluation/tests
-          --cov=backend/src --cov=evaluation/src
+          uv run pytest backend/tests
+          --cov=backend/src
+          --cov-report=term:skip-covered
+          --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
+          --cov-fail-under=70
+
+  evaluation:
+    name: Evaluation tests
+    needs: changes
+    if: needs.changes.outputs.evaluation == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install backend + evaluation (fails if uv.lock is out of date)
+        run: uv sync --locked --all-packages
+      - name: Tests with coverage (fails under 70%)
+        run: >-
+          uv run pytest evaluation/tests
+          --cov=evaluation/src
           --cov-report=term:skip-covered
           --cov-report=markdown-append:"$GITHUB_STEP_SUMMARY"
           --cov-fail-under=70
@@ -125,7 +234,7 @@ jobs:
   infra:
     name: Infra (Pulumi program tests, mocked)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.infra == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -149,7 +258,7 @@ jobs:
   frontend:
     name: Frontend (type check, ESLint, unit tests, build)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -176,31 +285,29 @@ jobs:
         run: npm run build
 
   docker:
-    # The images Pulumi deploys, built but not pushed (HAPI's is Docker Hub's image, unchanged)
+    # The images Pulumi deploys, built but not pushed (HAPI's is Docker Hub's image, unchanged).
+    # Only the images whose inputs changed
     name: Docker build (${{ matrix.image }})
     needs: changes
-    if: needs.changes.outputs.images == 'true'
+    if: needs.changes.outputs.images != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - image: app
-            context: .
-            file: backend/Dockerfile
-            target: app
-          - image: ingestion
-            context: .
-            file: backend/Dockerfile
-            target: ingestion
-          - image: evaluation
-            context: .
-            file: evaluation/Dockerfile
-          - image: frontend
-            context: frontend
-            file: frontend/Dockerfile
+        image: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
+      - name: Where the image is defined
+        id: image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          case "$IMAGE" in
+            app|ingestion) echo "context=."; echo "file=backend/Dockerfile"; echo "target=$IMAGE" ;;
+            evaluation)    echo "context=."; echo "file=evaluation/Dockerfile"; echo "target=" ;;
+            frontend)      echo "context=frontend"; echo "file=frontend/Dockerfile"; echo "target=" ;;
+            *) echo "unknown image $IMAGE" >&2; exit 1 ;;
+          esac >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -210,9 +317,9 @@ jobs:
       - name: Build
         uses: docker/build-push-action@v7
         with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.file }}
-          target: ${{ matrix.target }}
+          context: ${{ steps.image.outputs.context }}
+          file: ${{ steps.image.outputs.file }}
+          target: ${{ steps.image.outputs.target }}
           push: false
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max,ignore-error=true
@@ -223,7 +330,7 @@ jobs:
     # two pytest files that need a running stack, then the Playwright tests (e2e/README.md)
     name: System tests (Compose stack, Playwright)
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.system == 'true'
     # Pinned: Playwright 1.55 (e2e/package.json) supports Ubuntu up to 24.04, and ubuntu-latest is
     # now 26.04, where `playwright install` fails. Move both together when upgrading Playwright
     runs-on: ubuntu-24.04

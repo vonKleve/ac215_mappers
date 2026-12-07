@@ -530,12 +530,14 @@ every push to `master`; the Actions tab shows each run, and each job's command i
 
 | Job | What it checks |
 |---|---|
-| What changed | Decides which jobs run: none for a change to Markdown or `docs/` only, and the Docker builds on a pull request only when an image's inputs changed |
-| Python | `uv.lock` is up to date, Ruff, the import layers, the backend and evaluation tests; coverage under 70% fails the job |
+| What changed | Decides which jobs run, per part of the app: a part's jobs run only when a file on its path list changed (what its image copies in, its tests and its config). A change to Markdown or `docs/` only runs nothing; a change to the workflow, or a manual run, runs everything |
+| Python lint | `uv.lock` is up to date, Ruff, the import layers |
+| Backend tests | The API's and the ingestion job's tests; coverage of `backend/src` under 70% fails the job |
+| Evaluation tests | The evaluation tests; coverage of `evaluation/src` under 70% fails the job |
 | Infra | The Pulumi program's tests |
 | Frontend | `tsc`, ESLint, the Vitest unit tests with coverage, the Vite build |
 | System | Starts the stack in Docker Compose with a stub language model, then runs the system tests and the Playwright tests |
-| Docker build | The `app`, `ingestion`, `evaluation` and `frontend` images |
+| Docker build | The `app`, `ingestion`, `evaluation` and `frontend` images whose inputs changed |
 
 Nothing is deployed from CI, and no job calls Gemini, W&B or Google Cloud.
 
