@@ -11,12 +11,14 @@ service on Cloud Run. One module per part, each creating its resources when impo
     images.py            the app, ingestion, frontend, HAPI and evaluation images, built and pushed
     hapi_vm.py           the HAPI VM
     cloud_run.py         the app and frontend services and the ingestion job
+    gke.py               the GKE Autopilot cluster, the frontend's static IP, the Kubernetes provider
 """
 import pulumi
 
 from cloud_run import app_service, feature_flags, frontend_service, ingestion_job
 from config import project, region
 from database import database
+from gke import cluster, frontend_ip
 from hapi_vm import fhir_server_url
 from images import evaluation_image
 from network import network, subnet
@@ -45,3 +47,5 @@ pulumi.export("ingestion_service_account", ingestion_sa.email)
 pulumi.export("pipeline_service_account", pipeline_sa.email)
 pulumi.export("hapi_service_account", hapi_sa.email)
 pulumi.export("fhir_server_url", fhir_server_url)
+pulumi.export("gke_cluster", cluster.name)
+pulumi.export("frontend_ip", frontend_ip.address)

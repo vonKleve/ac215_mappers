@@ -19,6 +19,9 @@ PROGRAM = {path.stem for path in SRC.glob("*.py")} - {"__main__"}
 COMPUTED = {
     "random:index/randomPassword:RandomPassword": {"result": "password"},
     "gcp:sql/databaseInstance:DatabaseInstance": {"privateIpAddress": "10.0.0.3"},
+    # the cluster's address and CA certificate, which gke.py joins into the Kubernetes provider's kubeconfig
+    "gcp:container/cluster:Cluster": {"endpoint": "203.0.113.10",
+                                      "masterAuth": {"clusterCaCertificate": "Y2EtY2VydA=="}},
 }
 
 
@@ -55,7 +58,8 @@ def run_program(**settings: str) -> dict[str, dict]:
 
     @pulumi.runtime.test
     def run() -> None:
-        importlib.import_module("cloud_run")   # imports every other module
+        importlib.import_module("cloud_run")   # imports every other module but gke
+        importlib.import_module("gke")
 
     run()
     return mocks.inputs
