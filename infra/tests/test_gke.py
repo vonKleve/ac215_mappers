@@ -1,5 +1,5 @@
-"""The GKE cluster, its address ranges, the frontend's static IP and the Kubernetes provider (gke.py,
-network.py).
+"""The GKE cluster, its address ranges, HAPI's firewall for its pods, the frontend's static IP and the
+Kubernetes provider (gke.py, network.py).
 
 Each test runs the whole Pulumi program against mocks (conftest.py) and checks the inputs Pulumi
 would send."""
@@ -62,3 +62,12 @@ def test_the_kubernetes_provider_signs_in_through_the_gke_plugin(deploy) -> None
     assert config["clusters"][0]["cluster"]["server"] == "https://203.0.113.10"
     assert config["clusters"][0]["cluster"]["certificate-authority-data"] == "Y2EtY2VydA=="
     assert config["users"][0]["user"]["exec"]["command"] == "gke-gcloud-auth-plugin"
+
+
+# Pods connect from the pod range, not from the subnet's main range, so without it HAPI times out
+def test_hapi_admits_the_subnet_and_the_pods_on_8080_only(deploy) -> None:
+    rule = deploy()["allow-hapi-from-subnet"]
+
+    assert rule["sourceRanges"] == ["10.10.0.0/24", "10.20.0.0/17"]
+    assert rule["targetTags"] == ["hapi"]
+    assert rule["allows"] == [{"protocol": "tcp", "ports": ["8080"]}]

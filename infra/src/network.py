@@ -38,9 +38,10 @@ psa = gcp.servicenetworking.Connection(
     deletion_policy="ABANDON" # otherwise `pulumi destroy` will fail since Cloud SQL still uses it
 )
 
-# Cloud Run's Direct VPC egress takes its IPs from the subnet, so this rule also admits app and the job
+# Cloud Run's Direct VPC egress takes its IPs from the subnet's main range, so this rule admits app and
+# the job; the cluster's pods connect from the pod range
 gcp.compute.Firewall(
-    "allow-hapi-from-subnet", network=network.id, source_ranges=[SUBNET_RANGE],
+    "allow-hapi-from-subnet", network=network.id, source_ranges=[SUBNET_RANGE, POD_RANGE],
     target_tags=[HAPI_TAG], allows=[gcp.compute.FirewallAllowArgs(protocol="tcp", ports=["8080"])]
 )
 gcp.compute.Firewall(
