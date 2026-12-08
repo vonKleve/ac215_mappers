@@ -51,7 +51,7 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 
 The [cloud runbook](../docs/runbooks/cloud.md) has the steps, for the team's stack or a new project, and how to pause, tear down and run the evaluation pipeline. How redeploys behave:
 
-- **An image is rebuilt only when its build context changes.** The context is the repo, minus `.dockerignore`.
+- **An image is rebuilt only when its build context changes.** For the app, ingestion and evaluation images, the context is the repo root, but `.dockerignore` keeps only the files their Dockerfiles copy, so a change to docs or a test cache rebuilds nothing.
 - **Cloud Run runs each image by digest.** So a new revision starts only when the image changes.
 - **`pulumi preview` doesn't build the images.** An image whose build context changed shows as
   an update, and the service and job show `image: [unknown]` until `pulumi up` builds it.
