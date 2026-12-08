@@ -14,6 +14,8 @@ from database import database, ehr_db_bge, ehr_password, hapi_password
 # Each secret's current version. Cloud Run reads a secret as "latest" when an instance starts, so
 # cloud_run.py waits for these: a changed value exists before the new revision starts
 secret_versions: list[gcp.secretmanager.SecretVersion] = []
+# Each secret's value by its ID. The cluster's Secret (k8s_base.py) holds some of the same values
+secret_values: dict[str, pulumi.Input[str]] = {}
 
 def get_create_secret(secret_id: str, value: pulumi.Input[str]) -> gcp.secretmanager.Secret:
     secret = gcp.secretmanager.Secret(
@@ -26,6 +28,7 @@ def get_create_secret(secret_id: str, value: pulumi.Input[str]) -> gcp.secretman
     )
     secret_versions.append(
         gcp.secretmanager.SecretVersion(f"{secret_id}-version", secret=secret.id, secret_data=value))
+    secret_values[secret_id] = value
 
     return secret
 

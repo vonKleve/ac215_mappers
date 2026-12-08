@@ -23,14 +23,17 @@ ENV_DIR = Path(__file__).parent.parent / "env"
 # The feature flags file in the config bucket; FEATURE_FLAGS and the stack output share this URI
 feature_flags = pulumi.Output.concat("gs://", config_bucket.name, "/flags.json")
 
+def env_values(name: str, extra: dict[str, pulumi.Input[str]] | None = None) -> dict[str, pulumi.Input[str]]:
+    """A container's environment without its secrets: env/<name>.yaml, HAPI's URL, the project (log
+    lines name their trace in it), and `extra` (values only Pulumi knows, like a bucket name).
+    The cluster's ConfigMap (k8s_base.py) holds the same values."""
+    return {**yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text()), "FHIR_SERVER_URL": fhir_server_url,
+            "GOOGLE_CLOUD_PROJECT": project, **(extra or {})}
+
 def env_vars(name: str, secrets: dict[str, pulumi.Input[str]],
              extra: dict[str, pulumi.Input[str]] | None = None) -> list[dict]:
-    """A container's environment: env/<name>.yaml, HAPI's URL, the project (log lines name their
-    trace in it), `extra` (values only Pulumi knows, like a bucket name), and each secret's
-    latest version."""
-    values = {**yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text()), "FHIR_SERVER_URL": fhir_server_url,
-              "GOOGLE_CLOUD_PROJECT": project, **(extra or {})}
-    return ([{"name": key, "value": value} for key, value in values.items()]
+    """A Cloud Run container's environment: env_values() and each secret's latest version."""
+    return ([{"name": key, "value": value} for key, value in env_values(name, extra).items()]
             + [{"name": key, "value_source": {"secret_key_ref": {"secret": secret_id, "version": "latest"}}}
                for key, secret_id in secrets.items()])
 
@@ -41,6 +44,9 @@ vpc_access = {
 }
 
 # ------- the app service -------
+
+# app's values that only Pulumi knows; the cluster's ConfigMap (k8s_base.py) has them too
+app_extra_env = {"UPLOADS_BUCKET": uploads_bucket.name, "FEATURE_FLAGS": feature_flags}
 
 app_service = gcp.cloudrunv2.Service(
     "app",
@@ -60,7 +66,7 @@ app_service = gcp.cloudrunv2.Service(
                 "SESSION_SECRET": session_secret.secret_id,
                 "ADMIN_PASSWORD": admin_password_secret.secret_id,
                 "DEMO_PATIENT_PASSWORD": demo_patient_password_secret.secret_id,
-            }, {"UPLOADS_BUCKET": uploads_bucket.name, "FEATURE_FLAGS": feature_flags}),
+            }, app_extra_env),
             # /health answers as soon as the app runs; 12 tries, 5 s apart, cover a cold start
             "startup_probe": {
                 "http_get": {"path": "/health", "port": 8000},

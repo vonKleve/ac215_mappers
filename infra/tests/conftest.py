@@ -25,27 +25,38 @@ COMPUTED = {
 }
 
 
+class Resources(dict):
+    """Each resource's inputs by name; `providers` has each resource's provider reference by name,
+    empty for a resource on its default provider."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.providers: dict[str, str] = {}
+
+
 class RecordingMocks(pulumi.runtime.Mocks):
     """Answers every resource with its own inputs, and keeps them by resource name."""
 
     def __init__(self) -> None:
-        self.inputs: dict[str, dict] = {}
+        self.inputs = Resources()
 
     def new_resource(self, args: pulumi.runtime.MockResourceArgs) -> tuple[str, dict]:
         self.inputs[args.name] = args.inputs
+        self.inputs.providers[args.name] = args.provider or ""
         computed = COMPUTED.get(args.typ, {})
         if args.typ == "gcp:cloudrunv2/service:Service":
             computed = {"uri": f"https://{args.name}.run.test"}   # each service's own URL
         if args.typ == "gcp:serviceaccount/account:Account":
             email = f"{args.name}@test-project.iam.gserviceaccount.com"
-            computed = {"email": email, "member": f"serviceAccount:{email}"}
+            computed = {"email": email, "member": f"serviceAccount:{email}",
+                        "name": f"projects/test-project/serviceAccounts/{email}"}
         return f"{args.name}-id", args.inputs | computed
 
     def call(self, args: pulumi.runtime.MockCallArgs) -> dict:
         return {"accessToken": "token"}   # gcp.organizations.get_client_config, for the registry login
 
 
-def run_program(**settings: str) -> dict[str, dict]:
+def run_program(**settings: str) -> Resources:
     """Run the program with these stack settings; return each resource's inputs by name."""
     pulumi.runtime.set_all_config({"gcp:project": "test-project", "gcp:region": "us-east1"}
                                   | {f"map-infra:{key}": value for key, value in settings.items()})
@@ -58,13 +69,12 @@ def run_program(**settings: str) -> dict[str, dict]:
 
     @pulumi.runtime.test
     def run() -> None:
-        importlib.import_module("cloud_run")   # imports every other module but gke
-        importlib.import_module("gke")
+        importlib.import_module("k8s_base")   # imports every other module
 
     run()
     return mocks.inputs
 
 
 @pytest.fixture
-def deploy() -> Callable[..., dict[str, dict]]:
+def deploy() -> Callable[..., Resources]:
     return run_program

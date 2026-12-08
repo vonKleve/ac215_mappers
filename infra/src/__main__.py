@@ -12,6 +12,7 @@ service on Cloud Run. One module per part, each creating its resources when impo
     hapi_vm.py           the HAPI VM
     cloud_run.py         the app and frontend services and the ingestion job
     gke.py               the GKE Autopilot cluster, the frontend's static IP, the Kubernetes provider
+    k8s_base.py          in the cluster: the namespace, the Kubernetes accounts, app's ConfigMap and Secret
 """
 import pulumi
 
@@ -21,6 +22,7 @@ from database import database
 from gke import cluster, frontend_ip
 from hapi_vm import fhir_server_url
 from images import evaluation_image
+from k8s_base import namespace
 from network import network, subnet
 from service_accounts import app_sa, hapi_sa, ingestion_sa, pipeline_sa
 from storage import data_bucket, pipeline_bucket, registry_url
@@ -49,3 +51,4 @@ pulumi.export("hapi_service_account", hapi_sa.email)
 pulumi.export("fhir_server_url", fhir_server_url)
 pulumi.export("gke_cluster", cluster.name)
 pulumi.export("frontend_ip", frontend_ip.address)
+pulumi.export("k8s_namespace", namespace.metadata.name)

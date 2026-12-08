@@ -45,6 +45,7 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 | `hapi_vm.py` | The VM `hapi` (e2-medium, no public IP), which runs HAPI with the same settings as `compose.yaml` |
 | `cloud_run.py` | The `app` service (IAM only), the public `frontend` service and the `ingestion` job, with their environment from `env/*.yaml`, and who may call or run them |
 | `gke.py` | The GKE Autopilot cluster `map` in `map-vpc`, the global static IP `map-frontend-ip` for the frontend's future Ingress, and the Kubernetes provider for the cluster's resources (no workloads yet) |
+| `k8s_base.py` | In the cluster's namespace `map`: the Kubernetes service accounts `app` and `ingestion`, each acting as its Google service account (Workload Identity), and app's environment as a ConfigMap and its secrets as a Secret (no workloads yet) |
 
 ## Deploy
 
