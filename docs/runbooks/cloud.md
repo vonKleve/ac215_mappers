@@ -201,7 +201,7 @@ pulumi destroy
 pulumi config set protect true   # the next deploy is protected again
 ```
 
-To remove everything, Pulumi's state included, delete the project instead: `gcloud projects delete PROJECT`.
+To remove everything, Pulumi's state included, delete the project instead: `gcloud projects delete PROJECT`. [cloud-cleanup.md](cloud-cleanup.md) covers every level, from pausing to deleting the project, and what Pulumi doesn't manage.
 
 ## Where to look
 

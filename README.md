@@ -130,6 +130,8 @@ cd ac215_mappers
 |---|---|---|
 | A laptop, with Docker Compose | [docs/runbooks/local.md](docs/runbooks/local.md) | Start the stack, load the 5 demo patients, open the chat, start the trace viewer |
 | Google Cloud | [docs/runbooks/cloud.md](docs/runbooks/cloud.md) | Deploy with one `pulumi up`, give access, load the data, check `app` with curl, open the frontend, redeploy, pause, tear down |
+| Cleaning up, on a laptop | [docs/runbooks/local-cleanup.md](docs/runbooks/local-cleanup.md) | Stop the stack, delete the local data, images, caches and generated files, sign out |
+| Cleaning up, on Google Cloud | [docs/runbooks/cloud-cleanup.md](docs/runbooks/cloud-cleanup.md) | Pause, remove the Kubernetes setup, tear down, delete the project, and what Pulumi doesn't manage |
 
 Locally, `app` calls the Gemini API with a key in `../secrets/secrets.env`.
 In the cloud, it calls Vertex AI as its service account, so it needs no key.
