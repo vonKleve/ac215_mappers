@@ -11,8 +11,9 @@ import pulumi_kubernetes as k8s
 import yaml
 
 from apis import after_apis
-from config import protect, region
+from config import project, protect, region
 from network import POD_RANGE_NAME, SERVICE_RANGE_NAME, network, subnet
+from storage import image_registry
 
 cluster = gcp.container.Cluster(
     "map-gke",
@@ -27,6 +28,19 @@ cluster = gcp.container.Cluster(
     ),
     deletion_protection=protect,   # a teardown sets protect to false first (docs/runbooks/cloud.md)
     opts=after_apis,
+)
+
+# Autopilot's nodes run as the default Compute Engine account. These two grants let it pull the
+# images and write the nodes' logs and metrics, so it no longer depends on the Editor role that
+# Google gives it, and that role can be removed (docs/runbooks/cloud-cleanup.md)
+node_account = gcp.compute.get_default_service_account_output(project=project)
+gcp.projects.IAMMember(
+    "gke-nodes-default-role", project=project, role="roles/container.defaultNodeServiceAccount",
+    member=node_account.member, opts=after_apis,
+)
+gcp.artifactregistry.RepositoryIamMember(
+    "gke-nodes-pull-images", repository=image_registry.name, location=region,
+    role="roles/artifactregistry.reader", member=node_account.member,
 )
 
 # The public address of the frontend's Ingress, reserved before the Ingress exists, so the hostname

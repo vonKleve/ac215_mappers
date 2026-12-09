@@ -46,6 +46,11 @@ class RecordingMocks(pulumi.runtime.Mocks):
         computed = COMPUTED.get(args.typ, {})
         if args.typ == "gcp:cloudrunv2/service:Service":
             computed = {"uri": f"https://{args.name}.run.test"}   # each service's own URL
+        if args.typ == "docker-build:index:Image":
+            computed = {"ref": f"{args.name}@sha256:0123"}   # each image's own digest
+        if args.typ.startswith("kubernetes:") and "name" not in args.inputs.get("metadata", {}):
+            # Pulumi names it as it creates it: the resource name and a random suffix
+            computed = {"metadata": args.inputs.get("metadata", {}) | {"name": f"{args.name}-1a2b3c4d"}}
         if args.typ == "gcp:serviceaccount/account:Account":
             email = f"{args.name}@test-project.iam.gserviceaccount.com"
             computed = {"email": email, "member": f"serviceAccount:{email}",
@@ -53,6 +58,9 @@ class RecordingMocks(pulumi.runtime.Mocks):
         return f"{args.name}-id", args.inputs | computed
 
     def call(self, args: pulumi.runtime.MockCallArgs) -> dict:
+        if args.token == "gcp:compute/getDefaultServiceAccount:getDefaultServiceAccount":
+            email = "123-compute@developer.gserviceaccount.com"   # the GKE nodes' account
+            return {"email": email, "member": f"serviceAccount:{email}"}
         return {"accessToken": "token"}   # gcp.organizations.get_client_config, for the registry login
 
 
@@ -69,7 +77,7 @@ def run_program(**settings: str) -> Resources:
 
     @pulumi.runtime.test
     def run() -> None:
-        importlib.import_module("k8s_base")   # imports every other module
+        importlib.import_module("k8s_app")   # imports every other module
 
     run()
     return mocks.inputs
