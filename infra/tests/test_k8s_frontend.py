@@ -2,8 +2,8 @@
 
 Each test runs the whole Pulumi program against mocks (conftest.py) and checks the inputs Pulumi
 would send."""
-NEW = ("frontend-deployment", "frontend-service", "frontend-certificate", "frontend-config",
-       "frontend-ingress", "app-network-policy")
+NEW = ("frontend-deployment", "frontend-service", "frontend-disruption-budget", "frontend-backend-config",
+       "frontend-certificate", "frontend-config", "frontend-ingress", "app-network-policy")
 
 
 def container(resources: dict[str, dict]) -> dict:
@@ -36,6 +36,25 @@ def test_the_frontend_service_takes_port_80_to_nginx_for_the_load_balancer(deplo
     assert service["spec"]["selector"] == resources["frontend-deployment"]["spec"]["template"]["metadata"]["labels"]
     assert service["spec"]["ports"] == [{"name": "http", "port": 80, "targetPort": 8080}]
     assert service["metadata"]["annotations"]["cloud.google.com/neg"] == '{"ingress": true}'
+
+
+# Autopilot moves pods between nodes; one of the two keeps serving meanwhile
+def test_at_most_one_frontend_pod_is_evicted_at_a_time(deploy) -> None:
+    resources = deploy()
+    budget = resources["frontend-disruption-budget"]["spec"]
+
+    assert budget["minAvailable"] == 1
+    assert budget["selector"]["matchLabels"] == resources["frontend-deployment"]["spec"]["template"]["metadata"]["labels"]
+
+
+def test_the_load_balancer_checks_nginx_health_not_the_page(deploy) -> None:
+    resources = deploy()
+    annotations = resources["frontend-service"]["metadata"]["annotations"]
+
+    assert annotations["cloud.google.com/backend-config"] == '{"default": "frontend"}'
+    assert resources["frontend-backend-config"]["metadata"]["name"] == "frontend"
+    assert resources["frontend-backend-config"]["spec"] == {"healthCheck": {"type": "HTTP", "requestPath": "/health",
+                                                                            "port": 8080}}
 
 
 def test_the_ingress_serves_https_at_the_static_ip_with_an_sslip_io_certificate(deploy) -> None:
@@ -75,7 +94,8 @@ def test_a_pause_stops_frontend_and_the_load_balancer_but_keeps_the_address(depl
 
     assert resources["frontend-deployment"]["spec"]["replicas"] == 0
     assert "frontend-ingress" not in resources
-    for kept in ("frontend-certificate", "frontend-config", "map-frontend-ip", "app-network-policy"):
+    for kept in ("frontend-certificate", "frontend-config", "frontend-backend-config", "map-frontend-ip",
+                 "app-network-policy"):
         assert kept in resources
 
 
