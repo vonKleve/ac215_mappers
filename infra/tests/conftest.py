@@ -79,7 +79,8 @@ def run_program(**settings: str) -> Resources:
 
     @pulumi.runtime.test
     def run() -> None:
-        importlib.import_module("k8s_ingress")   # imports every other module
+        importlib.import_module("k8s_ingress")     # imports every module but k8s_ingestion
+        importlib.import_module("k8s_ingestion")
 
     run()
     return mocks.inputs

@@ -49,6 +49,7 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 | `k8s_app.py` | `app` on the cluster: its Deployment (1 vCPU, 3 GiB per pod, 0 pods while paused), the in-cluster Service `app` on port 8000, and an autoscaler from 1 to 4 pods at 60% CPU |
 | `k8s_frontend.py` | `frontend` on the cluster: its Deployment (2 pods of 0.25 vCPU and 0.5 GiB, 0 while paused), forwarding the API routes to the Service `app`, and the Service `frontend` |
 | `k8s_ingress.py` | The cluster's public entry: an Ingress (an HTTPS load balancer, left out while paused) at `map-frontend-ip` with a Google-managed certificate for `<IP with dashes>.sslip.io` and a redirect from HTTP, and a NetworkPolicy so that only frontend's pods can call app |
+| `k8s_ingestion.py` | The ingestion job on the cluster: a suspended CronJob `ingestion` with the Cloud Run job's image, command, environment and resources, and the bundles bucket mounted read-only at `data/raw` (Cloud Storage FUSE). A run starts by hand: `kubectl -n map create job ingestion-$(date +%s) --from=cronjob/ingestion` |
 
 ## Deploy
 
