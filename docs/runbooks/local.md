@@ -49,6 +49,8 @@ docker compose down      # stop; the data is kept
 docker compose down -v   # stop and delete all data; then load the patients again (step 2)
 ```
 
+To free disk space or remove MAP from this machine, see [local-cleanup.md](local-cleanup.md).
+
 ## Work on the frontend
 
 The Vite dev server reloads the page on every code change. It needs Node.js 22 and forwards `/api/` to the `app` on port 8000, so start the stack first (step 1).

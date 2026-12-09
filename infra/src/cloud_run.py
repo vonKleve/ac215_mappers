@@ -1,4 +1,5 @@
-"""The Cloud Run workloads: the app service (MAP's API), the frontend service and the ingestion job.
+"""The Cloud Run workloads: the app service (MAP's API) and the ingestion job, which the evaluation
+pipeline calls and starts. Visitors use the copies in the cluster (k8s_*.py), behind frontend.
 
 They run images from images.py with their environment from infra/env/*.yaml, read their secrets from
 Secret Manager, and reach HAPI and Cloud SQL through the subnet (Direct VPC egress).
@@ -11,26 +12,29 @@ import pulumi_gcp as gcp
 import yaml
 
 from apis import apis
-from config import app_invokers, paused, project, region
+from config import app_invokers, project, region
 from hapi_vm import fhir_server_url
-from images import app_image, frontend_image, ingestion_image
+from images import app_image, ingestion_image
 from network import network, subnet
 from secret_store import admin_password_secret, database_url, demo_patient_password_secret, secret_versions, session_secret
-from service_accounts import app_sa, bucket_access, frontend_sa, ingestion_sa, pipeline_sa, secret_access, vertex_access
+from service_accounts import app_sa, bucket_access, ingestion_sa, pipeline_sa, secret_access, vertex_access
 from storage import config_bucket, data_bucket, uploads_bucket
 
 ENV_DIR = Path(__file__).parent.parent / "env"
 # The feature flags file in the config bucket; FEATURE_FLAGS and the stack output share this URI
 feature_flags = pulumi.Output.concat("gs://", config_bucket.name, "/flags.json")
 
+def env_values(name: str, extra: dict[str, pulumi.Input[str]] | None = None) -> dict[str, pulumi.Input[str]]:
+    """A container's environment without its secrets: env/<name>.yaml, HAPI's URL, the project (log
+    lines name their trace in it), and `extra` (values only Pulumi knows, like a bucket name).
+    The cluster's ConfigMap (k8s_base.py) holds the same values."""
+    return {**yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text()), "FHIR_SERVER_URL": fhir_server_url,
+            "GOOGLE_CLOUD_PROJECT": project, **(extra or {})}
+
 def env_vars(name: str, secrets: dict[str, pulumi.Input[str]],
              extra: dict[str, pulumi.Input[str]] | None = None) -> list[dict]:
-    """A container's environment: env/<name>.yaml, HAPI's URL, the project (log lines name their
-    trace in it), `extra` (values only Pulumi knows, like a bucket name), and each secret's
-    latest version."""
-    values = {**yaml.safe_load((ENV_DIR / f"{name}.yaml").read_text()), "FHIR_SERVER_URL": fhir_server_url,
-              "GOOGLE_CLOUD_PROJECT": project, **(extra or {})}
-    return ([{"name": key, "value": value} for key, value in values.items()]
+    """A Cloud Run container's environment: env_values() and each secret's latest version."""
+    return ([{"name": key, "value": value} for key, value in env_values(name, extra).items()]
             + [{"name": key, "value_source": {"secret_key_ref": {"secret": secret_id, "version": "latest"}}}
                for key, secret_id in secrets.items()])
 
@@ -41,6 +45,9 @@ vpc_access = {
 }
 
 # ------- the app service -------
+
+# app's values that only Pulumi knows; the cluster's ConfigMap (k8s_base.py) has them too
+app_extra_env = {"UPLOADS_BUCKET": uploads_bucket.name, "FEATURE_FLAGS": feature_flags}
 
 app_service = gcp.cloudrunv2.Service(
     "app",
@@ -60,7 +67,7 @@ app_service = gcp.cloudrunv2.Service(
                 "SESSION_SECRET": session_secret.secret_id,
                 "ADMIN_PASSWORD": admin_password_secret.secret_id,
                 "DEMO_PATIENT_PASSWORD": demo_patient_password_secret.secret_id,
-            }, {"UPLOADS_BUCKET": uploads_bucket.name, "FEATURE_FLAGS": feature_flags}),
+            }, app_extra_env),
             # /health answers as soon as the app runs; 12 tries, 5 s apart, cover a cold start
             "startup_probe": {
                 "http_get": {"path": "/health", "port": 8000},
@@ -83,51 +90,6 @@ gcp.cloudrunv2.ServiceIamMember(
     "pipeline-calls-app", name=app_service.name, location=region, role="roles/run.invoker",
     member=pipeline_sa.member
 )
-
-# nginx in frontend calls app with its own identity token (frontend_sa)
-gcp.cloudrunv2.ServiceIamMember(
-    "frontend-calls-app", name=app_service.name, location=region, role="roles/run.invoker",
-    member=frontend_sa.member
-)
-
-# ------- the frontend service -------
-
-# The URL of app is both nginx's upstream and the audience of the identity token it sends
-frontend_service = gcp.cloudrunv2.Service(
-    "frontend",
-    name="frontend",
-    location=region,
-    deletion_protection=False, # pulumi destroy may delete it; it holds no data
-    template={
-        "service_account": frontend_sa.email,
-        "scaling": {"max_instance_count": 2},
-        # no VPC access: it calls the public HTTPS URL of app
-        "containers": [{
-            "image": frontend_image.ref, # by digest
-            "ports": {"container_port": 8080},
-            "resources": {"limits": {"cpu": "1", "memory": "512Mi"}},
-            "envs": [
-                {"name": "API_UPSTREAM", "value": app_service.uri},
-                {"name": "ID_TOKEN_AUDIENCE", "value": app_service.uri},
-            ],
-            "startup_probe": {
-                "http_get": {"path": "/health", "port": 8080},
-                "period_seconds": 5,
-                "failure_threshold": 6,
-            },
-        }],
-    },
-    opts=pulumi.ResourceOptions(depends_on=[*apis]),
-)
-
-# Public: the login page must open in any browser. app stays private, because nginx forwards only the
-# routes the UI uses, and adds its own identity, so nobody else can reach the rest of app's API.
-# Pausing removes this grant, so visitors get Google's 403 page; resuming restores it at the same URL
-if not paused:
-    gcp.cloudrunv2.ServiceIamMember(
-        "frontend-public", name=frontend_service.name, location=region, role="roles/run.invoker",
-        member="allUsers"
-    )
 
 # ------- the ingestion job -------
 

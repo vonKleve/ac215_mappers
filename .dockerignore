@@ -1,9 +1,20 @@
-# .dockerignore
-.venv
-__pycache__
-*.pyc
-.git
-.gitignore
-.superpowers
-data/
-infra/
+# .dockerignore, for the images built from the repo root: backend/Dockerfile (app, ingestion),
+# evaluation/Dockerfile and synthea/Dockerfile.generator. Each gets only the files these Dockerfiles
+# copy, so a change anywhere else (docs, test and lint caches, node_modules, .DS_Store) leaves the
+# build context unchanged, and `pulumi up` doesn't rebuild the images. When a Dockerfile starts
+# copying another path, add it here.
+*
+!pyproject.toml
+!uv.lock
+!backend/pyproject.toml
+!backend/src/
+!evaluation/pyproject.toml
+!evaluation/src/
+!evaluation/datasets/tier1.v2.jsonl
+!evaluation/datasets/ev-1.jsonl
+!synthea/generate.sh
+
+# never, even inside the paths above
+**/__pycache__
+**/*.pyc
+**/.DS_Store

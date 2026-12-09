@@ -31,14 +31,6 @@ def test_paused_keeps_the_app_service(deploy) -> None:
     assert paused["app"] == running["app"]
 
 
-def test_paused_takes_the_frontend_offline_and_keeps_its_service(deploy) -> None:
-    running, paused = deploy(), deploy(paused="true")
-
-    assert running["frontend-public"]["member"] == "allUsers"
-    assert "frontend-public" not in paused   # visitors get Google's 403 page
-    assert paused["frontend"] == running["frontend"]   # same service, so the same URL on resume
-
-
 @pytest.mark.parametrize("value", ["false", "False"])
 def test_protect_false_lets_destroy_delete_cloud_sql_and_the_buckets(deploy, value: str) -> None:
     resources = deploy(protect=value)

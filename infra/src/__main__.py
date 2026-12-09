@@ -10,15 +10,26 @@ service on Cloud Run. One module per part, each creating its resources when impo
     service_accounts.py  one service account per workload, and what each may read
     images.py            the app, ingestion, frontend, HAPI and evaluation images, built and pushed
     hapi_vm.py           the HAPI VM
-    cloud_run.py         the app and frontend services and the ingestion job
+    cloud_run.py         the app service and the ingestion job, for the evaluation pipeline
+    gke.py               the GKE Autopilot cluster, the frontend's static IP, the Kubernetes provider
+    k8s_base.py          in the cluster: the namespace, the Kubernetes accounts, app's ConfigMap and Secret
+    k8s_app.py           in the cluster: app's Deployment, its Service and its autoscaler
+    k8s_frontend.py      in the cluster: frontend's Deployment and its Service
+    k8s_ingress.py       in the cluster: the public HTTPS entry and the NetworkPolicy that keeps app private
+    k8s_ingestion.py     in the cluster: the ingestion job's template, a suspended CronJob
 """
 import pulumi
 
-from cloud_run import app_service, feature_flags, frontend_service, ingestion_job
+from cloud_run import app_service, feature_flags, ingestion_job
 from config import project, region
 from database import database
+from gke import cluster, frontend_ip
 from hapi_vm import fhir_server_url
 from images import evaluation_image
+from k8s_app import app_deployment
+from k8s_base import namespace
+from k8s_ingress import hostname
+from k8s_ingestion import ingestion_cronjob
 from network import network, subnet
 from service_accounts import app_sa, hapi_sa, ingestion_sa, pipeline_sa
 from storage import data_bucket, pipeline_bucket, registry_url
@@ -29,7 +40,6 @@ from storage import data_bucket, pipeline_bucket, registry_url
 pulumi.export("project", project)
 pulumi.export("region", region)
 pulumi.export("app_url", app_service.uri)
-pulumi.export("frontend_url", frontend_service.uri)
 pulumi.export("evaluation_image", evaluation_image.ref)
 pulumi.export("ingestion_job", ingestion_job.name)
 pulumi.export("network", network.name)
@@ -45,3 +55,10 @@ pulumi.export("ingestion_service_account", ingestion_sa.email)
 pulumi.export("pipeline_service_account", pipeline_sa.email)
 pulumi.export("hapi_service_account", hapi_sa.email)
 pulumi.export("fhir_server_url", fhir_server_url)
+pulumi.export("gke_cluster", cluster.name)
+pulumi.export("frontend_ip", frontend_ip.address)
+pulumi.export("k8s_namespace", namespace.metadata.name)
+pulumi.export("k8s_app_deployment", app_deployment.metadata.name)
+pulumi.export("k8s_ingestion_cronjob", ingestion_cronjob.metadata.name)
+# the chat, served by frontend in the cluster
+pulumi.export("frontend_url", pulumi.Output.concat("https://", hostname))
