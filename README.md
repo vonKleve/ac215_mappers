@@ -136,6 +136,19 @@ cd ac215_mappers
 Locally, `app` calls the Gemini API with a key in `../secrets/secrets.env`.
 In the cloud, it calls Vertex AI as its service account, so it needs no key.
 
+### MAP in the cloud
+
+The chat runs at **https://34-8-135-31.sslip.io** ([QR code](docs/images/qr-code.png)), on GKE Autopilot in
+project `ac215-map`. Log in as in [step 7 of the cloud runbook](docs/runbooks/cloud.md#7-open-the-frontend).
+To look inside the cluster:
+
+```bash
+gcloud container clusters get-credentials map --region us-east1 --project ac215-map
+kubectl -n map get deploy,hpa,ingress      # app 1/1, frontend 2/2, the load balancer's IP
+kubectl -n map logs deploy/app --tail 20   # app's latest JSON log lines
+kubectl -n map create job ingestion-$(date +%s) --from=cronjob/ingestion   # load new data
+```
+
 ### The demo patients
 
 The seed jobs prepare the demo data:
@@ -164,7 +177,7 @@ IDs in `compose.yaml`, or [load all 20](#load-other-data).
   After login, **Chat** answers questions and **Records** lists the patient's records by type, newest first.
   A citation in an answer, such as `[Observation/123]`, opens that record type in **Records**.
   Reloading the page logs you out, because the session token is kept in memory only.
-  The cloud has its own `frontend` service: see [step 7 of the cloud runbook](docs/runbooks/cloud.md#7-open-the-frontend).
+  In the cloud, the chat is at https://34-8-135-31.sslip.io: see [MAP in the cloud](#map-in-the-cloud).
 * **API docs (Swagger):** http://localhost:8000/docs
 * **HAPI, the raw records:** http://localhost:8080/fhir/swagger-ui/
 
@@ -236,9 +249,9 @@ curl -s -X POST localhost:8000/api/v1/me/ask -H "X-MAP-Session: $TOKEN" -H 'cont
 
 ![System architecture](docs/diagrams/system-architecture.png)
 
-The diagram shows the local stack. In the cloud, the same `app` and `ingestion` images run on
-Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
-([cloud architecture](docs/milestone-4/cloud-infrastructure.md)).
+The diagram shows the local stack. In the cloud, `app` and `frontend` run on GKE Autopilot behind an
+HTTPS load balancer, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM. Cloud Run keeps a copy of
+`app` and the `ingestion` job for the evaluation pipeline ([infra/README.md](infra/README.md) lists every part).
 
 * **Backend:** FastAPI on Python 3.14, managed with [`uv`](https://astral.sh/uv).
 * **Agent:** `pydantic-ai`, with three tools. `search_patient_records` searches the record index,
@@ -248,7 +261,7 @@ Cloud Run, PostgreSQL runs on Cloud SQL, and HAPI runs on a VM
   `CONDITION_MEASUREMENTS_TOOL=off` turns the third one off.
 * **Frontend:** React 19 and TypeScript, built with Vite and served by nginx. nginx also forwards
   `/api/` to `app`, so the browser talks to one origin and the backend needs no CORS. In the cloud it
-  runs as the public Cloud Run service `frontend`, and nginx adds a Google identity token to each call, because `app` is private.
+  runs in the cluster behind the load balancer, and only its pods may call the Service `app`.
 * **Patient records:** HAPI FHIR server (HL7 FHIR R4).
 * **Search index:** PostgreSQL 18 with `pgvector`.
 * **Embedding model:** through fastembed, inside the container: `BAAI/bge-base-en-v1.5` (the better one in our evaluation) in the cloud; locally `all-MiniLM-L6-v2` by default, or bge-base with `compose.bge.yaml`. The `app` and `ingestion` images include both.

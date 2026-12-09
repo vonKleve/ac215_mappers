@@ -1,9 +1,9 @@
 """frontend on the cluster: a Deployment of nginx with the React app, and the Service `frontend` that
 the Ingress (k8s_ingress.py) sends visitors to.
 
-It runs the same image as the Cloud Run frontend service. nginx forwards the UI's API routes to the
-Service `app` (k8s_app.py) inside the cluster, so it sends no identity token: ID_TOKEN_AUDIENCE stays
-unset. `paused` sets it to 0 replicas, like app.
+It runs the frontend image from images.py. nginx forwards the UI's API routes to the Service `app`
+(k8s_app.py) inside the cluster, so it sends no identity token: ID_TOKEN_AUDIENCE stays unset.
+`paused` sets it to 0 replicas, like app.
 
 A PodDisruptionBudget keeps one of the two pods serving while Autopilot moves pods between nodes, and
 a BackendConfig points the load balancer's health check at /health.

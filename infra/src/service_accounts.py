@@ -22,8 +22,6 @@ app_sa = get_create_service_account("map-app", "MAP API on Cloud Run")
 ingestion_sa = get_create_service_account("map-ingestion", "MAP ingestion job")
 pipeline_sa = get_create_service_account("map-pipeline", "MAP Vertex AI pipeline")
 hapi_sa = get_create_service_account("map-hapi-vm", "MAP HAPI VM")
-# Its only grant is calling app, in cloud_run.py next to it
-frontend_sa = get_create_service_account("map-frontend", "MAP frontend on Cloud Run")
 
 # grant secret access right in IAM; Cloud Run reads the secrets as it starts a container, so
 # app and the job wait for these grants

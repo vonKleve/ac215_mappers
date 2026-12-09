@@ -20,10 +20,10 @@ This runbook stops or removes MAP in project `ac215-map`, in four levels from li
 
 ```bash
 pulumi config set paused true && pulumi up    # pause
-pulumi config set paused false && pulumi up   # resume; allow a few minutes before a demo
+pulumi config set paused false && pulumi up   # resume; about 10 minutes, so start 15 before a demo
 ```
 
-Pausing stops Cloud SQL and the HAPI VM and removes the frontend's public access. Once the Kubernetes workloads exist, it also sets every Deployment to 0 replicas and deletes the Ingress; the cluster itself stays, and Autopilot bills nothing for a cluster without pods.
+Pausing stops Cloud SQL and the HAPI VM, sets every Deployment in the cluster to 0 replicas and deletes the Ingress, so the address stops answering. The cluster itself stays, and Autopilot bills nothing for a cluster without pods.
 
 What still bills: the disks of Cloud SQL and the VM, the images, the secrets, and the static IP `map-frontend-ip`. A reserved IP that nothing uses costs about $7 a month, the largest item while paused.
 
@@ -41,7 +41,7 @@ This brings MAP back to its Cloud Run setup. The order matters: the cluster uses
    pulumi config set protect true
    ```
 
-2. Remove the Kubernetes code, then deploy. Before the migration is merged, switch to `master` (`git switch master`); after it, revert its commits on a new branch. Then:
+2. Remove the Kubernetes code, then deploy. Before the migration is merged, switch to `master` (`git switch master`); after it, revert its commits on a new branch. Reverting the cutover commit brings back the Cloud Run `frontend` at its old address. Then:
 
    ```bash
    pulumi up   # deletes the static IP and removes the subnet's two ranges

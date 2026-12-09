@@ -10,6 +10,22 @@ def container(resources: dict[str, dict]) -> dict:
     return resources["frontend-deployment"]["spec"]["template"]["spec"]["containers"][0]
 
 
+def test_the_frontend_image_is_built_from_the_frontend_directory(deploy) -> None:
+    image = deploy()["frontend-image"]
+
+    assert image["context"]["location"] == "../../frontend"
+    assert image["dockerfile"]["location"] == "../../frontend/Dockerfile"
+    assert image["platforms"] == ["linux/amd64"]
+
+
+# The load balancer is the only public entry: no Cloud Run frontend, and no grant to allUsers
+def test_nothing_on_google_cloud_is_open_to_allusers(deploy) -> None:
+    resources = deploy()
+
+    assert [name for name, inputs in resources.items() if inputs.get("member") == "allUsers"] == []
+    assert "frontend" not in resources and "map-frontend" not in resources
+
+
 def test_frontend_runs_two_pods_of_the_frontend_image(deploy) -> None:
     resources = deploy()
     frontend = container(resources)

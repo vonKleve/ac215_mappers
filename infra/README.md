@@ -7,7 +7,8 @@ region `us-east1`. `pulumi up` creates or updates everything:
 - the secrets
 - the images, which it builds and pushes
 - the buckets, including `app-config` for the feature flags
-- the `app` service and the `ingestion` job on Cloud Run
+- the GKE Autopilot cluster with `app`, `frontend` and the ingestion job's template, behind an HTTPS load balancer
+- the `app` service and the `ingestion` job on Cloud Run, for the evaluation pipeline
 - the evaluation pipeline's image, secret and permissions (the pipeline itself runs on demand)
 
 The stack is `dev`. Its state is in `gs://ac215-map-pulumi`, and its secrets are encrypted with
@@ -22,7 +23,7 @@ infra/
 ├── Pulumi.yaml        the project; main: src/
 ├── Pulumi.dev.yaml    the team's stack: project, region, KMS key
 ├── pyproject.toml     the program's dependencies (uv.lock)
-├── env/               the Cloud Run environment (app.yaml, ingestion.yaml)
+├── env/               the containers' environment, on Cloud Run and in the cluster (app.yaml, ingestion.yaml)
 ├── hapi/              the HAPI image's Dockerfile
 ├── src/               the program: __main__.py and the modules below
 └── tests/             the program against Pulumi mocks: `uv run pytest`
@@ -40,10 +41,10 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 | `database.py` | Cloud SQL (PostgreSQL 18, private IP only) with `hapi_db`, `ehr_db_bge` (the record index, bge-base) and `ehr_db` (the earlier MiniLM index), and their users |
 | `secret_store.py` | The secrets `hapi-db-password`, `database-url` and `session-secret`, generated; `wandb-api-key` from the setting `wandbApiKey`; and `admin-password` and `demo-patient-password` from `adminPassword` and `demoPatientPassword`, generated when a setting is unset |
 | `storage.py` | The Artifact Registry repository `map`, and the buckets `ac215-map-data-bundles`, `ac215-map-pipeline-artifacts`, `ac215-map-patient-uploads` and `ac215-map-app-config` (the feature flags file, with object versioning) |
-| `service_accounts.py` | One service account each for app, frontend, the ingestion job, the pipeline and the HAPI VM, and everything each one may read |
+| `service_accounts.py` | One service account each for app, the ingestion job, the pipeline and the HAPI VM, and everything each one may read |
 | `images.py` | The `app`, `frontend`, `ingestion`, `hapi` and `evaluation` images, built for amd64 and pushed |
 | `hapi_vm.py` | The VM `hapi` (e2-medium, no public IP), which runs HAPI with the same settings as `compose.yaml` |
-| `cloud_run.py` | The `app` service (IAM only), the public `frontend` service and the `ingestion` job, with their environment from `env/*.yaml`, and who may call or run them |
+| `cloud_run.py` | The `app` service (IAM only) and the `ingestion` job, which the evaluation pipeline calls and starts, with their environment from `env/*.yaml`, and who may call or run them |
 | `gke.py` | The GKE Autopilot cluster `map` in `map-vpc`, the global static IP `map-frontend-ip` for the frontend's future Ingress, the Kubernetes provider for the cluster's resources, and the two roles the nodes' account (the default Compute Engine account) needs to pull images and write logs |
 | `k8s_base.py` | In the cluster's namespace `map`: the Kubernetes service accounts `app` and `ingestion`, each acting as its Google service account (Workload Identity), and app's environment as a ConfigMap and its secrets as a Secret |
 | `k8s_app.py` | `app` on the cluster: its Deployment (1 vCPU, 3 GiB per pod, 0 pods while paused), the in-cluster Service `app` on port 8000, and an autoscaler from 1 to 4 pods at 60% CPU |

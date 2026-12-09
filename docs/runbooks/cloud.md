@@ -5,6 +5,7 @@ This runbook deploys MAP into a Google Cloud project with one `pulumi up`, loads
 ## Prerequisites
 
 - gcloud, Pulumi, uv, jq, and Docker with buildx. Docker needs a few GB of free disk, because Pulumi builds the images on your machine.
+- `kubectl` and the GKE sign-in plugin: `gcloud components install kubectl gke-gcloud-auth-plugin`. Both must be on your PATH, because Pulumi signs in to the cluster through the plugin. With Homebrew's Google Cloud SDK they are in `/opt/homebrew/share/google-cloud-sdk/bin`.
 - A Google Cloud project with billing, where you have the Owner role.
 - The FHIR bundles in `data/raw/synthea-boston-v2`. Pull them with `docker compose run --rm -T dvc dvc pull data/raw/synthea-boston-v2`, which needs read access to the team's DVC bucket. Or generate them with `docker compose --profile seed run --rm synthea-generator`.
 
@@ -41,11 +42,17 @@ cd infra && pulumi install && pulumi stack select dev
 
 ## 3. Deploy
 
-Run this and every later command from `infra/`. `pulumi up` builds the `app`, `frontend`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run changes. Set the [login passwords](#passwords) first, or Pulumi generates them. [If something fails](#if-something-fails) lists common errors.
+Run this and every later command from `infra/`. `pulumi up` builds the `app`, `frontend`, `ingestion` and `hapi` images from your working tree, uncommitted changes included, and pushes them. A failed build stops it before Cloud Run or the cluster changes. Set the [login passwords](#passwords) first, or Pulumi generates them. [If something fails](#if-something-fails) lists common errors.
 
 ```bash
 pulumi preview   # builds nothing; a changed image shows as [unknown]
 pulumi up
+```
+
+The first deploy also creates the GKE Autopilot cluster `map`, so it takes longer. Then point `kubectl` at the cluster:
+
+```bash
+gcloud container clusters get-credentials map --region REGION
 ```
 
 ## 4. Give access
@@ -67,9 +74,22 @@ gcloud storage rsync -r ../data/raw/synthea-boston-v2 \
 gcloud run jobs execute ingestion --region REGION --wait
 ```
 
+The cluster has the same job as a suspended CronJob, so this runs it there instead:
+
+```bash
+kubectl -n map create job ingestion-$(date +%s) --from=cronjob/ingestion
+kubectl -n map logs -f job/<the job name it printed>   # ends with ingestion_finished, outcome succeeded
+```
+
 ## 6. Check that it works
 
-Start a local proxy that adds your identity token to each call, and keep it running. If its first run fails with `cloud-run-proxy binary not installed`, run it again.
+In the cluster, `app` shows 1/1, `frontend` 2/2, and the Ingress the static IP:
+
+```bash
+kubectl -n map get deploy,hpa,ingress
+```
+
+The calls below go to the Cloud Run copy of `app`, which the evaluation pipeline uses, and check the whole path from login to a cited answer. Start a local proxy that adds your identity token to each call, and keep it running. If its first run fails with `cloud-run-proxy binary not installed`, run it again.
 
 ```bash
 gcloud run services proxy app --region REGION --port 8090
@@ -93,11 +113,13 @@ A working stack answers with HTTP 200 and an answer that cites a record. Example
 <a id="7-optional-run-the-frontend-against-the-cloud"></a>
 ## 7. Open the frontend
 
-The `frontend` service is public, so you need no proxy. Get its URL and open it in a browser:
+`frontend` runs in the cluster, behind an HTTPS load balancer at the static IP `map-frontend-ip`. Its address is that IP with dashes plus `.sslip.io`. For the team's stack it is https://34-8-135-31.sslip.io, and [the QR code](../images/qr-code.png) opens it on a phone. Get it from Pulumi:
 
 ```bash
 pulumi stack output frontend_url
 ```
+
+After a first deploy, the Google-managed certificate takes up to an hour to become Active, and HTTPS fails until then. `kubectl -n map get managedcertificate` shows its status.
 
 Log in with a demo patient ID, for example `bff9d9d5-ee3d-d852-9c67-36d8361a4a4a`, and the value of the secret `demo-patient-password`, or as the admin with the value of `admin-password`. The two passwords are in Secret Manager:
 
@@ -106,7 +128,7 @@ gcloud secrets versions access latest --secret=admin-password
 gcloud secrets versions access latest --secret=demo-patient-password
 ```
 
-`frontend` is public, but `app` is not. The frontend's nginx forwards only the API routes the UI uses, and adds its own Google identity token to each call, so nobody can reach the rest of `app` through it. [Cloud infrastructure, milestone 4](../milestone-4/cloud-infrastructure.md#how-the-public-frontend-reaches-the-private-app) explains how it works. Creating a patient on the login page works only while the `signup` feature flag is on ([feature-flags.md](feature-flags.md)).
+The load balancer is the only public entry, and plain HTTP redirects to HTTPS. nginx in `frontend` forwards only the API routes the UI uses to the Service `app`, and a NetworkPolicy lets only `frontend`'s pods, and a load generator labelled `role=loadtest`, call `app`. Creating a patient on the login page works only while the `signup` feature flag is on ([feature-flags.md](feature-flags.md)).
 
 ### Frontend development against the cloud
 
@@ -136,7 +158,7 @@ gcloud secrets versions access latest --secret=admin-password
 gcloud secrets versions access latest --secret=demo-patient-password
 ```
 
-A changed value reaches `app` only when its instances restart, because Cloud Run reads `latest` at instance start. A `pulumi up` that changes only a password deploys no new revision, so start one yourself:
+In the cluster, a changed value reaches `app` with the same `pulumi up`: the Secret is replaced under a new name, so `app`'s pods restart with the new values. The Cloud Run `app` reads `latest` only when an instance starts, and a `pulumi up` that changes only a password deploys no new revision there, so start one yourself:
 
 ```bash
 gcloud run services update app --region REGION --update-labels=passwords-changed=$(date +%s)
@@ -179,7 +201,9 @@ After a code or settings change, run `pulumi up` from `infra/` again. It deploys
 
 ## Pause and resume
 
-Pausing stops the HAPI VM and Cloud SQL, so only storage bills: their disks, the buckets and the images. `app` stays deployed, and answers with a 503 until you resume. `frontend` stays deployed but is no longer public, so visitors get Google's 403 page; resuming makes it public again at the same URL. Resuming starts Cloud SQL first, then the VM. HAPI answers a few minutes later. Docker must run, because every `pulumi up` also checks the images.
+Pausing stops the HAPI VM and Cloud SQL, scales the cluster's `app` and `frontend` to 0 pods and deletes the load balancer. Then only storage and the reserved IP bill: the disks, the buckets, the images and `map-frontend-ip`. The address stops answering, although for a while Google's edge may still answer with the redirect or a 502. The Cloud Run `app` stays deployed and answers with a 503.
+
+Resuming starts Cloud SQL first, then the VM and the pods, and recreates the load balancer at the same address with the same certificate. On 9 December the pause took 4 minutes and the resume about 10, so resume 15 minutes before a demo. Docker must run, because every `pulumi up` also checks the images.
 
 ```bash
 pulumi config set paused true && pulumi up    # pause
@@ -205,7 +229,8 @@ To remove everything, Pulumi's state included, delete the project instead: `gclo
 
 ## Where to look
 
-- **Logs:** Logs Explorer, with `resource.type="cloud_run_revision" resource.labels.service_name="app"` for `app`, or `resource.type="cloud_run_job"` for `ingestion`.
+- **Logs:** Logs Explorer, with `resource.type="k8s_container" resource.labels.namespace_name="map" resource.labels.container_name="app"` for `app` in the cluster (or `frontend`, `ingestion`). For the Cloud Run copies: `resource.type="cloud_run_revision" resource.labels.service_name="app"`, or `resource.type="cloud_run_job"` for `ingestion`.
+- **The cluster:** `kubectl -n map get pods` lists the pods, `kubectl -n map logs deploy/app --tail 50` shows `app`'s latest log lines, and `kubectl -n map describe pod <pod>` explains a pod that doesn't start.
 - **Traces:** Trace Explorer, filtered by the `X-Trace-ID` header of a response. [observability-cloud.md](../milestone-4/observability-cloud.md#how-to-access-logs-and-traces) has the queries and console links.
 
 ## If something fails
@@ -215,11 +240,13 @@ To remove everything, Pulumi's state included, delete the project instead: `gclo
 | `pulumi up` fails because an API is not enabled | Enabling an API takes a minute to propagate. Wait, then run `pulumi up` again. |
 | The image build fails with `no space left on device` | Free Docker's disk, or give its VM a larger disk. |
 | `curl` gets a 403 | Your account can't call `app`. Add it to `appInvokers` (step 4). |
-| Login answers 401 `login_failed` with the right patient ID | The password is wrong, or `app` still runs with an old value: Cloud Run reads the secrets when an instance starts ([Passwords](#passwords)). Check it with `gcloud secrets versions access latest --secret=demo-patient-password` (or `admin-password`). |
+| Login answers 401 `login_failed` with the right patient ID | The password is wrong, or the Cloud Run `app` still runs with an old value: Cloud Run reads the secrets when an instance starts ([Passwords](#passwords)). Check it with `gcloud secrets versions access latest --secret=demo-patient-password` (or `admin-password`). |
 | `pulumi up` fails because the new `app` revision doesn't start, and its log says `ADMIN_PASSWORD must be 15 to 128 characters.` (or the same for `DEMO_PATIENT_PASSWORD`) | Set a longer value with `pulumi config set --secret adminPassword '<value>'` (or `demoPatientPassword`), then run `pulumi up` again. |
 | `/api/v1/auth/patients` is empty, or a question finds no records | The data isn't loaded yet (step 5). |
 | Calls fail with 503 and `hapi_unavailable` or `postgres_unavailable` | The stack is paused, or still starting after a resume. Resume it, or wait a few minutes. |
 | `pulumi destroy` fails on the `map-vpc-*` network or `map-psa-range-*`, because a peering still uses it | Pulumi leaves Cloud SQL's peering in place (`deletion_policy="ABANDON"` in `infra/src/network.py`). Delete it, then run `pulumi destroy` again: `gcloud compute networks peerings delete servicenetworking-googleapis-com --network NETWORK`, where `NETWORK` is the `map-vpc-*` network. |
+| `pulumi up` fails on a Kubernetes resource with `gke-gcloud-auth-plugin not found` | Pulumi signs in to the cluster through the plugin. Install it ([Prerequisites](#prerequisites)), put the SDK's `bin` folder on your PATH, and run `pulumi up` again. Nothing in the cluster changed. |
+| HTTPS fails after the first deploy, while plain HTTP redirects | The certificate is still being issued, which takes up to an hour. `kubectl -n map get managedcertificate` shows `Active` when it is done. |
 | `pulumi up` fails on an image with `booting builder: context deadline exceeded` | Docker's builder was slow to start, which can happen on the first deploy from a machine, when all four images build at once. Run `pulumi up` again: it reuses the images that did build. Until it succeeds, Cloud Run may not be updated. |
 | Chat answers "Chat is paused", or sign-up "Sign-up is closed right now" (503 `feature_paused`), or a question gets 429 `daily_limit` | An operator switched the feature off or the day's limit is reached. Check the file with `gcloud storage cat $(pulumi stack output feature_flags)`, then set the flag or remove the file ([feature-flags.md](feature-flags.md)). |
 | A question fails with `model_error`, and the log shows HTTP 403 or 404 from Vertex AI | A new IAM grant can take a few minutes to apply, so retry first. Otherwise `map-app` lacks `roles/aiplatform.user`, or the model isn't served at `GOOGLE_CLOUD_LOCATION` in `infra/env/app.yaml`. `gemini-3.1-flash-lite` needs `global`. |
