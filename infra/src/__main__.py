@@ -14,6 +14,8 @@ service on Cloud Run. One module per part, each creating its resources when impo
     gke.py               the GKE Autopilot cluster, the frontend's static IP, the Kubernetes provider
     k8s_base.py          in the cluster: the namespace, the Kubernetes accounts, app's ConfigMap and Secret
     k8s_app.py           in the cluster: app's Deployment, its Service and its autoscaler
+    k8s_frontend.py      in the cluster: frontend's Deployment and its Service
+    k8s_ingress.py       in the cluster: the public HTTPS entry and the NetworkPolicy that keeps app private
 """
 import pulumi
 
@@ -25,6 +27,7 @@ from hapi_vm import fhir_server_url
 from images import evaluation_image
 from k8s_app import app_deployment
 from k8s_base import namespace
+from k8s_ingress import hostname
 from network import network, subnet
 from service_accounts import app_sa, hapi_sa, ingestion_sa, pipeline_sa
 from storage import data_bucket, pipeline_bucket, registry_url
@@ -55,3 +58,5 @@ pulumi.export("gke_cluster", cluster.name)
 pulumi.export("frontend_ip", frontend_ip.address)
 pulumi.export("k8s_namespace", namespace.metadata.name)
 pulumi.export("k8s_app_deployment", app_deployment.metadata.name)
+# the frontend on the cluster, once the certificate is Active; frontend_url is the Cloud Run one
+pulumi.export("k8s_frontend_url", pulumi.Output.concat("https://", hostname))

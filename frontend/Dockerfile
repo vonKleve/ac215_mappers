@@ -19,6 +19,9 @@ RUN printf 'load_module modules/ngx_http_js_module.so;\nenv ID_TOKEN_AUDIENCE;\n
 USER 101
 # app's address. ID_TOKEN_AUDIENCE (app's URL) is set only in the cloud; without it no token is sent
 ENV API_UPSTREAM=http://app:8000
+# Which X-Forwarded-For entry, from the end, is the client's IP (nginx/default.conf.template):
+# 1 on Cloud Run; the GKE Deployment sets 2
+ENV CLIENT_IP_ENTRY=1
 # The image then puts the container's DNS servers in NGINX_LOCAL_RESOLVERS, for `resolver`
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 COPY nginx/default.conf.template nginx/app-proxy.inc.template /etc/nginx/templates/

@@ -22,6 +22,8 @@ COMPUTED = {
     # the cluster's address and CA certificate, which gke.py joins into the Kubernetes provider's kubeconfig
     "gcp:container/cluster:Cluster": {"endpoint": "203.0.113.10",
                                       "masterAuth": {"clusterCaCertificate": "Y2EtY2VydA=="}},
+    # the address of a reserved IP, which k8s_ingress.py writes into the frontend's hostname
+    "gcp:compute/globalAddress:GlobalAddress": {"address": "203.0.113.20"},
 }
 
 
@@ -77,7 +79,7 @@ def run_program(**settings: str) -> Resources:
 
     @pulumi.runtime.test
     def run() -> None:
-        importlib.import_module("k8s_app")   # imports every other module
+        importlib.import_module("k8s_ingress")   # imports every other module
 
     run()
     return mocks.inputs
