@@ -197,11 +197,13 @@ The W&B runs are in project `map-eval` of the team `hkdubu-harvard-university`, 
 
 ## Redeploy
 
-After a code or settings change, run `pulumi up` from `infra/` again. It deploys your working tree, so commit first: then the deployed revision matches a commit. The loaded data stays; load it again (step 5) only after a teardown.
+On the team's stack, a merge to master deploys itself: CD runs `pulumi up`, checks the app and rolls back if the check fails ([infra/README.md](../../infra/README.md#continuous-deployment)). To deploy without a merge, run `pulumi up` from `infra/` again. It deploys your working tree, so commit first: then the deployed revision matches a commit, and CD can roll back to it. The next merge deploys master over it. The loaded data stays; load it again (step 5) only after a teardown.
 
 ## Pause and resume
 
 Pausing stops the HAPI VM and Cloud SQL, scales the cluster's `app` and `frontend` to 0 pods and deletes the load balancer. Then only storage and the reserved IP bill: the disks, the buckets, the images and `map-frontend-ip`. The address stops answering, although for a while Google's edge may still answer with the redirect or a 502. The Cloud Run `app` stays deployed and answers with a 503.
+
+CD never resumes a paused stack: a merge while paused deploys the new code still paused. Pause and resume on an up-to-date master (`git pull` first), because `pulumi up` deploys your checkout, and an older one would undo what CD deployed.
 
 Resuming starts Cloud SQL first, then the VM and the pods, and recreates the load balancer at the same address with the same certificate. On 9 December the pause took 4 minutes and the resume about 10, so resume 15 minutes before a demo. Docker must run, because every `pulumi up` also checks the images.
 

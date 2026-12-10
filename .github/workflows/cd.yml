@@ -1,0 +1,254 @@
+# CD: after CI passes on master, deploy that commit to the team's stack with `pulumi up`, check the
+# deployed app, and roll back if the deploy or the check fails (infra/README.md, "Continuous
+# deployment").
+#
+# - Sign-in: Workload Identity Federation, as map-deployer (infra/src/github_deploy.py). No key file:
+#   Google accepts the run's GitHub token only from this workflow on master.
+# - Deploy: `pulumi up` on the stack `dev`, which rebuilds only the images whose inputs changed. A
+#   change to Markdown or docs/ only deploys nothing. CD never resumes a paused stack: it keeps it
+#   paused, and skips the check.
+# - Check: the HTTP API suite (backend/tests/http_api) without the tests that write, twice: through
+#   `kubectl port-forward` to the Service app, which reaches every route, then through the public
+#   URL (load balancer, then frontend's nginx, then app), the routes nginx forwards.
+# - Rollback: `pulumi up` again from the commit that ran before. Kubernetes already keeps the old
+#   pods serving until the new ones pass their readiness probe, so a pod that never starts is
+#   replaced by the rollback, not left half rolled out.
+# - Each image that passed the check gets the commit as a tag, next to :latest.
+#
+# Off until the repository variables GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_DEPLOY_SERVICE_ACCOUNT
+# exist (infra/README.md has the one-time setup).
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:   # "Run workflow" on master deploys master's tip, after the same checks
+
+# One deploy at a time. A newer one waits for the running one rather than stopping it mid-update
+concurrency:
+  group: cd-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # the run's GitHub token, which Workload Identity Federation trades for Google's
+
+env:
+  UV_VERSION: "0.13.1"   # the same uv as CI and the Dockerfiles
+  PYTHON_VERSION: "3.14"
+  PULUMI_BACKEND_URL: gs://ac215-map-pulumi
+  PULUMI_SKIP_UPDATE_CHECK: "true"
+  STACK: dev
+  # A demo patient with records (docs/runbooks/cloud.md, step 7); its password is the secret
+  # demo-patient-password
+  CHECK_PATIENT_ID: bff9d9d5-ee3d-d852-9c67-36d8361a4a4a
+
+jobs:
+  deploy:
+    name: Deploy, check, roll back if needed
+    # A push to master whose CI passed, or a manual run on master
+    if: >-
+      vars.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DEPLOY_SERVICE_ACCOUNT != '' && (
+        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master'
+          && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    # A deploy that waits for new pods can take 15 minutes, and a rollback as long again
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: infra
+    env:
+      # The commit CI tested; a manual run deploys master's tip
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0   # the whole history: what changed since the deployed commit, and the rollback
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7   # Pulumi runs the program with uv (Pulumi.yaml)
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+            infra/uv.lock
+      - name: Install Pulumi
+        # With no command it only installs the CLI: the newest, which reads state written by any older one
+        uses: pulumi/actions@v7
+      - name: Sign in to Google Cloud as map-deployer
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - name: Install gcloud, kubectl and the GKE sign-in plugin
+        # Pulumi's Kubernetes provider signs in through gke-gcloud-auth-plugin (infra/src/gke.py)
+        uses: google-github-actions/setup-gcloud@v3
+        with:
+          install_components: gke-gcloud-auth-plugin,kubectl
+
+      - name: Decide what to deploy
+        id: decide
+        run: |
+          set -euo pipefail
+          pulumi stack select "$STACK"
+          skip() { echo "::notice::Nothing to deploy: $1"; echo "deploy=false" >> "$GITHUB_OUTPUT"; exit 0; }
+
+          # CI can finish out of order; only master's newest commit deploys
+          tip=$(git rev-parse origin/master)
+          [ "$SHA" = "$tip" ] || skip "master has moved on to $tip, whose own run deploys it"
+
+          # A stack paused from a laptop, or by a commit, stays paused. The output exists from the
+          # first `pulumi up` with this workflow's program on (infra/README.md)
+          if ! live=$(pulumi stack output paused --json); then
+            echo "::error::The stack has no output 'paused' yet: run 'pulumi up' once from master on a laptop (infra/README.md, Continuous deployment)"
+            exit 1
+          fi
+          committed=$(pulumi config get paused 2>/dev/null || echo false)
+          paused=false
+          if [ "$live" = true ] || [ "$committed" = true ]; then paused=true; fi
+
+          # The commit running now: skip when nothing but Markdown and docs/ changed since, and roll
+          # back to it when this deploy fails. A laptop's "+dirty" deploy can't be rolled back to
+          deployed=$(pulumi stack output commit 2>/dev/null || true)
+          previous=""
+          if [ -n "$deployed" ] && [[ "$deployed" != *+dirty ]] && git cat-file -e "$deployed^{commit}" 2>/dev/null; then
+            previous=$(git rev-parse "$deployed")
+            [ "$previous" != "$SHA" ] || skip "$SHA is already deployed"
+            code=$(git diff --name-only "$previous" "$SHA" | grep -vE '(\.md$|^docs/)' || true)
+            [ -n "$code" ] || skip "only Markdown and docs/ changed since $deployed"
+          fi
+
+          {
+            echo "deploy=true"
+            echo "paused=$paused"
+            echo "previous=$previous"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Deploy with pulumi up
+        id: deploy
+        if: steps.decide.outputs.deploy == 'true'
+        env:
+          PAUSED: ${{ steps.decide.outputs.paused }}
+        run: |
+          set -euo pipefail
+          # Only in this checkout, never committed: a paused stack stays paused
+          if [ "$PAUSED" = true ]; then pulumi config set paused true; fi
+          export MAP_GIT_COMMIT=$(git rev-parse --short "$SHA")
+          pulumi up --yes --skip-preview --suppress-progress --message "CD: $SHA" 2>&1 | tee "$RUNNER_TEMP/pulumi-up.log"
+
+      - name: Read the deployed stack
+        id: stack
+        if: steps.deploy.outcome == 'success' && steps.decide.outputs.paused != 'true'
+        run: |
+          set -euo pipefail
+          project=$(pulumi stack output project)
+          {
+            echo "project=$project"
+            echo "region=$(pulumi stack output region)"
+            echo "cluster=$(pulumi stack output gke_cluster)"
+            echo "namespace=$(pulumi stack output k8s_namespace)"
+            echo "frontend_url=$(pulumi stack output frontend_url)"
+          } | tee -a "$GITHUB_OUTPUT"
+          # The two login passwords, from Secret Manager; masked in the log
+          admin=$(gcloud secrets versions access latest --secret=admin-password --project "$project")
+          patient=$(gcloud secrets versions access latest --secret=demo-patient-password --project "$project")
+          echo "::add-mask::$admin"
+          echo "::add-mask::$patient"
+          {
+            echo "MAP_HTTP_ADMIN_PASSWORD=$admin"
+            echo "MAP_HTTP_PATIENT_PASSWORD=$patient"
+            echo "MAP_HTTP_PATIENT_ID=$CHECK_PATIENT_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Install the HTTP API suite (backend + evaluation, as CI does)
+        if: steps.stack.outcome == 'success'
+        working-directory: .
+        run: uv sync --locked --all-packages
+
+      - name: "Check 1: every route, through kubectl port-forward to app"
+        if: steps.stack.outcome == 'success'
+        working-directory: .
+        env:
+          PROJECT: ${{ steps.stack.outputs.project }}
+          REGION: ${{ steps.stack.outputs.region }}
+          CLUSTER: ${{ steps.stack.outputs.cluster }}
+          NAMESPACE: ${{ steps.stack.outputs.namespace }}
+          MAP_HTTP_API_URL: http://localhost:8000
+        run: |
+          set -euo pipefail
+          gcloud container clusters get-credentials "$CLUSTER" --region "$REGION" --project "$PROJECT"
+          kubectl -n "$NAMESPACE" rollout status deployment/app --timeout=10m
+          # port-forward reaches a pod through the cluster's API, with map-deployer's Kubernetes
+          # rights, not through the pods' network, so the NetworkPolicy that keeps app private from
+          # other pods neither blocks it nor needs a change
+          kubectl -n "$NAMESPACE" port-forward service/app 8000:8000 > "$RUNNER_TEMP/port-forward.log" 2>&1 &
+          forward=$!
+          trap 'kill "$forward" 2>/dev/null || true' EXIT
+          for _ in $(seq 30); do curl -fsS localhost:8000/health && break; sleep 2; done
+          uv run pytest -v backend/tests/http_api -m "not writes"
+
+      - name: "Check 2: the public URL (load balancer, nginx, app)"
+        if: steps.stack.outcome == 'success'
+        working-directory: .
+        env:
+          MAP_HTTP_API_URL: ${{ steps.stack.outputs.frontend_url }}
+        run: uv run pytest -v backend/tests/http_api -m "public and not writes"
+
+      - name: Tag the checked images with the commit
+        # A tag on the digest that passed, so `docker pull .../app:<commit>` finds it. A failure here
+        # rolls nothing back
+        if: steps.stack.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          for image in app ingestion frontend; do
+            ref=$(pulumi stack output "${image}_image")   # <registry>/<image>:latest@sha256:<digest>
+            repo=${ref%%@*}; repo=${repo%:*}; digest=${ref#*@}
+            gcloud artifacts docker tags add "$repo@$digest" "$repo:$SHA" --quiet
+          done
+
+      - name: Roll back to the commit that ran before
+        if: failure() && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure')
+        env:
+          PREVIOUS: ${{ steps.decide.outputs.previous }}
+          PAUSED: ${{ steps.decide.outputs.paused }}
+        run: |
+          set -euo pipefail
+          if grep -q "currently locked" "$RUNNER_TEMP/pulumi-up.log" 2>/dev/null; then
+            echo "::warning::Another update held the stack's lock, so this run changed nothing and rolls nothing back"
+            exit 0
+          fi
+          if [ -z "$PREVIOUS" ]; then
+            echo "::error::No commit to roll back to (the stack's output 'commit' is missing or +dirty): roll back by hand (infra/README.md)"
+            exit 1
+          fi
+          git checkout --force --quiet "$PREVIOUS"
+          # Rolling back past the commit that added CD would delete CD's own sign-in
+          if ! git cat-file -e HEAD:infra/src/github_deploy.py 2>/dev/null; then
+            echo "::error::$PREVIOUS predates CD, so CD doesn't roll back to it: roll back by hand (infra/README.md)"
+            exit 1
+          fi
+          if [ "$PAUSED" = true ]; then pulumi config set paused true; fi
+          export MAP_GIT_COMMIT=$(git rev-parse --short HEAD)
+          pulumi up --yes --skip-preview --suppress-progress --message "CD: roll back $SHA to $PREVIOUS"
+          echo "::error::Rolled back to $PREVIOUS, because $SHA failed its deploy or its check"
+
+      - name: Summary
+        if: always() && steps.decide.outputs.deploy == 'true'
+        env:
+          PAUSED: ${{ steps.decide.outputs.paused }}
+          URL: ${{ steps.stack.outputs.frontend_url }}
+          DEPLOY: ${{ steps.deploy.outcome }}
+          CHECK: ${{ job.status }}
+        run: |
+          {
+            echo "### CD of \`${SHA:0:7}\`"
+            echo "- Deploy: $DEPLOY; paused: $PAUSED"
+            echo "- Job: $CHECK${URL:+; site: $URL}"
+          } >> "$GITHUB_STEP_SUMMARY"

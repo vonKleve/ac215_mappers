@@ -1,7 +1,9 @@
 """The Records tab and the admin's record search (5 routes). Read-only."""
 import httpx
+import pytest
 
 
+@pytest.mark.public
 def test_the_record_types_are_listed(client: httpx.Client, patient: dict) -> None:
     response = client.get("/api/v1/me/records", headers=patient)
 
@@ -9,6 +11,7 @@ def test_the_record_types_are_listed(client: httpx.Client, patient: dict) -> Non
     assert "Condition" in response.json()["types"]
 
 
+@pytest.mark.public
 def test_the_patient_sees_their_own_conditions(client: httpx.Client, patient: dict) -> None:
     response = client.get("/api/v1/me/records/Condition", headers=patient)
 
@@ -19,6 +22,7 @@ def test_the_patient_sees_their_own_conditions(client: httpx.Client, patient: di
     assert all(record["id"].startswith("Condition/") and record["text"] for record in page["records"])
 
 
+@pytest.mark.public
 def test_an_unknown_record_type_is_404(client: httpx.Client, patient: dict) -> None:
     assert client.get("/api/v1/me/records/Claim", headers=patient).status_code == 404
 

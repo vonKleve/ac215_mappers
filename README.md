@@ -556,6 +556,16 @@ every push to `master`; the Actions tab shows each run, and each job's command i
 
 Nothing is deployed from CI, and no job calls Gemini, W&B or Google Cloud.
 
+### Continuous deployment
+
+After CI passes on a push to `master`, [`.github/workflows/cd.yml`](.github/workflows/cd.yml) deploys
+that commit: it signs in to Google Cloud through Workload Identity Federation (no key file), runs
+`pulumi up`, checks the deployed app with the [HTTP API suite](backend/tests/http_api/README.md)
+through `kubectl port-forward` and through the public URL, and rolls back to the commit that ran
+before if the deploy or the check fails. A change to Markdown or `docs/` only deploys nothing, and a
+paused stack stays paused. [infra/README.md](infra/README.md#continuous-deployment) has the steps,
+the one-time setup and how to roll back by hand.
+
 ---
 
 ### Search index tables

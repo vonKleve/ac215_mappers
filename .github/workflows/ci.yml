@@ -1,6 +1,6 @@
-# CI: on pull requests and on master, build, lint and test MAP. Nothing is deployed (CD is
-# milestone 5) and nothing calls Gemini, W&B or Google Cloud: the tests mock them, and Tier 1 and
-# Tier 2 run in the Vertex AI pipeline. The jobs run in parallel; each step's command is the one to
+# CI: on pull requests and on master, build, lint and test MAP. Nothing is deployed here (after CI
+# passes on master, cd.yml deploys) and nothing calls Gemini, W&B or Google Cloud: the tests mock
+# them, and Tier 1 and Tier 2 run in the Vertex AI pipeline. The jobs run in parallel; each step's command is the one to
 # run locally (see the README's "Continuous integration" section).
 #
 # The job `changes` decides what runs, per part of the app: a part's jobs run only when a file on
@@ -381,7 +381,7 @@ jobs:
       - name: API tests against the stack (upload, sign-up in HAPI)
         run: uv run pytest -q backend/tests/integration/test_upload_compose.py backend/tests/integration/test_create_patient_hapi.py
       - name: HTTP API suite against the stack (every route, over HTTP)
-        # The same suite CD runs on staging and production (backend/tests/http_api/README.md). Here
+        # The same suite CD runs after each deploy (backend/tests/http_api/README.md). Here
         # the patient with records is the fixture patient, whose password is the demo one
         run: |
           export MAP_HTTP_ADMIN_PASSWORD="$(grep '^ADMIN_PASSWORD=' backend/.env.local-docker | cut -d= -f2-)"

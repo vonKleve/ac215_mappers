@@ -6,6 +6,7 @@ pushes: a changed image shows as an update, and its digest as unknown. An image 
 when its build context changes, and Cloud Run runs it by digest (`ref`), so a new revision starts
 only when the image does.
 """
+import os
 import subprocess
 
 import pulumi
@@ -67,7 +68,13 @@ frontend_image = docker_build.Image(
 
 
 def git_commit() -> str:
-    """The working tree's commit, "+dirty" with uncommitted changes, so W&B runs name the code they ran."""
+    """The working tree's commit, "+dirty" with uncommitted changes, so W&B runs name the code they ran.
+
+    CD sets MAP_GIT_COMMIT to the commit it deploys. It may change Pulumi.dev.yaml, to keep a paused
+    stack paused, and that is a setting, not code."""
+    if commit := os.environ.get("MAP_GIT_COMMIT"):
+        return commit
+
     def git(*args: str) -> str:
         return subprocess.run(["git", *args], capture_output=True, text=True, timeout=5, check=False).stdout.strip()
     commit = git("rev-parse", "--short", "HEAD")
