@@ -1,6 +1,7 @@
 # CI: on pull requests and on master, build, lint and test MAP. Nothing is deployed here (after CI
-# passes on master, cd.yml deploys) and nothing calls Gemini, W&B or Google Cloud: the tests mock
-# them, and Tier 1 and Tier 2 run in the Vertex AI pipeline. The jobs run in parallel; each step's command is the one to
+# passes on master, cd.yml deploys) and nothing calls Gemini or W&B: the tests mock them, and Tier 1
+# and Tier 2 run in the Vertex AI pipeline. Google Cloud is reached once, read-only: the DVC job
+# checks the DVC bucket (infra/src/github_deploy.py, the pool github-ci). The jobs run in parallel; each step's command is the one to
 # run locally (see the README's "Continuous integration" section).
 #
 # The job `changes` decides what runs, per part of the app: a part's jobs run only when a file on

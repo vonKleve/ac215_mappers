@@ -24,7 +24,7 @@ import pulumi
 from cloud_run import app_service, feature_flags, ingestion_job
 from config import paused, project, region
 from database import database
-from github_deploy import deploy_account, github_provider
+from github_deploy import ci_provider, deploy_account, dvc_reader, github_provider
 from gke import cluster, frontend_ip
 from hapi_vm import fhir_server_url
 from images import app_image, evaluation_image, frontend_image, git_commit, ingestion_image
@@ -73,3 +73,7 @@ pulumi.export("ingestion_image", ingestion_image.ref)
 pulumi.export("frontend_image", frontend_image.ref)
 pulumi.export("github_workload_identity_provider", github_provider.name)
 pulumi.export("deploy_service_account", deploy_account.email)
+# ci.yml's read-only sign-in, for its DVC check: the repository variables GCP_CI_WORKLOAD_IDENTITY_PROVIDER
+# and GCP_DVC_READER_SERVICE_ACCOUNT (infra/README.md)
+pulumi.export("ci_workload_identity_provider", ci_provider.name)
+pulumi.export("dvc_reader_service_account", dvc_reader.email)

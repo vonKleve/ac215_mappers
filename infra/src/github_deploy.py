@@ -14,6 +14,12 @@ needs a new role here, in a reviewed change.
 `protect` keeps the pool, the provider and the account from being deleted, as it keeps Cloud SQL:
 Google holds a deleted pool's ID for 30 days, so a pool deleted by mistake could not be made again
 under its name, and CD would stop until then.
+
+Read-only CI has a pool of its own, `github-ci` (end of this file): ci.yml, on any branch or pull
+request, may act as map-dvc-reader, which has no role in the project and only reads the DVC bucket
+(granted on that bucket by hand: it is in another project, see infra/README.md). It can't be a
+second provider in `github`: map-deployer admits every token of that pool that names this
+repository, so a provider there for ci.yml would let any pull request deploy.
 """
 import pulumi
 import pulumi_gcp as gcp
@@ -25,6 +31,7 @@ GITHUB_REPOSITORY = "vonKleve/ac215_mappers"
 GITHUB_REPOSITORY_ID = "1378504992"   # gh api repos/vonKleve/ac215_mappers -q .id
 DEPLOY_BRANCH = "refs/heads/master"
 DEPLOY_WORKFLOW = f"{GITHUB_REPOSITORY}/.github/workflows/cd.yml@{DEPLOY_BRANCH}"
+CI_WORKFLOW = f"{GITHUB_REPOSITORY}/.github/workflows/ci.yml"   # any branch: @refs/heads/... or @refs/pull/...
 # The KMS key that encrypts the stack's secrets (secretsprovider in Pulumi.dev.yaml). It was made by
 # hand with the state bucket (docs/runbooks/cloud.md, step 2), so it is not in the stack
 STATE_KEY = f"projects/{project}/locations/{region}/keyRings/pulumi/cryptoKeys/state"
@@ -102,4 +109,48 @@ gcp.kms.CryptoKeyIAMMember(
     crypto_key_id=STATE_KEY,
     role="roles/cloudkms.cryptoKeyEncrypterDecrypter",
     member=deploy_account.member,
+)
+
+# ------- read-only CI: ci.yml's DVC check -------
+# Its own pool, so its tokens can never act as map-deployer (see the docstring)
+
+ci_pool = gcp.iam.WorkloadIdentityPool(
+    "github-ci-pool",
+    workload_identity_pool_id="github-ci",
+    display_name="GitHub Actions CI (read-only)",
+    description="CI of MAP from GitHub Actions (.github/workflows/ci.yml): read-only checks",
+    opts=kept,
+)
+
+ci_provider = gcp.iam.WorkloadIdentityPoolProvider(
+    "github-ci-provider",
+    workload_identity_pool_id=ci_pool.workload_identity_pool_id,
+    workload_identity_pool_provider_id="ac215-mappers-ci",
+    display_name="ac215_mappers, ci.yml on any branch",
+    attribute_mapping={
+        "google.subject": "assertion.sub",
+        "attribute.repository_id": "assertion.repository_id",
+        "attribute.workflow_ref": "assertion.workflow_ref",
+    },
+    attribute_condition=(f"assertion.repository_id == '{GITHUB_REPOSITORY_ID}'"
+                         f" && assertion.workflow_ref.startsWith('{CI_WORKFLOW}@')"),
+    oidc={"issuer_uri": "https://token.actions.githubusercontent.com"},
+    opts=kept,
+)
+
+# Reads gs://map-ac215-dvc, DVC's remote, and nothing else: the bucket is in another project, so
+# its owner grants roles/storage.objectViewer on it by hand (infra/README.md). No role here
+dvc_reader = gcp.serviceaccount.Account(
+    "map-dvc-reader",
+    account_id="map-dvc-reader",
+    display_name="MAP CI: reads the DVC bucket (ci.yml, job dvc)",
+    opts=kept,
+)
+
+gcp.serviceaccount.IAMMember(
+    "github-ci-acts-as-dvc-reader",
+    service_account_id=dvc_reader.name,
+    role="roles/iam.workloadIdentityUser",
+    member=ci_pool.name.apply(
+        lambda pool: f"principalSet://iam.googleapis.com/{pool}/attribute.repository_id/{GITHUB_REPOSITORY_ID}"),
 )
