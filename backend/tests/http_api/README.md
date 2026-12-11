@@ -2,7 +2,7 @@
 
 Every route of the app called over real HTTP on a running stack: 14 routes in 18 tests. The
 integration tests in `../integration/` run the API inside the test process; this suite checks
-the deployed thing, so CD can run it after each deploy.
+the deployed thing, so CD runs it after each deploy.
 
 | File | Routes | Writes |
 |---|---|---|
@@ -11,13 +11,22 @@ the deployed thing, so CD can run it after each deploy.
 | `test_ask.py` | `/me/ask` (one model call) | no |
 | `test_signup_and_uploads.py` | `/patients`, `POST`/`GET`/`DELETE /me/documents` | yes: one new patient per run |
 
+Two markers pick the tests for a deployed stack:
+
+- **`writes`**: the test creates a patient or uploads records, so it never runs on the deployed stack.
+- **`public`**: the test calls only the routes the frontend's nginx forwards to app
+  ([`default.conf.template`](../../../frontend/nginx/default.conf.template)), so it also passes
+  through the public URL. The other tests need app itself: nginx answers `/health` on its own and
+  returns 404 for `/rag/*` and `/me/documents`. The `public` tests log in three times, under
+  nginx's limit of 10 logins a minute per client.
+
 ## Where it runs
 
 | Where | What | Model |
 |---|---|---|
-| Pull request (CI job `system`) | everything | the stub (`LANGUAGE_MODEL=test`) |
-| Staging, after a deploy | everything | the real one, one question |
-| Production, after a deploy | `-m "not writes"`: no patient is created there | the real one, one question |
+| Pull request (CI job `system`) | everything, against the Compose stack | the stub (`LANGUAGE_MODEL=test`) |
+| After each deploy ([CD](../../../.github/workflows/cd.yml)), through `kubectl port-forward` to the Service `app` | `-m "not writes"`: 14 tests, no patient is created | the real one, one question |
+| After each deploy (CD), through the public URL | `-m "public and not writes"`: 9 tests | the real one, one question |
 
 ## Settings
 
@@ -43,4 +52,5 @@ export MAP_HTTP_PATIENT_PASSWORD="$(grep '^DEMO_PATIENT_PASSWORD=' backend/.env.
 uv run pytest backend/tests/http_api -v
 ```
 
-Against a stack that must not get test patients, add `-m "not writes"`.
+Against a stack that must not get test patients, add `-m "not writes"`; through a frontend's URL,
+`-m "public and not writes"`.

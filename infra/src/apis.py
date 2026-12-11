@@ -6,6 +6,8 @@ import pulumi_gcp as gcp
 apis = [
     gcp.projects.Service(api, service=f"{api}.googleapis.com", disable_on_destroy=False)
     for api in [ "cloudresourcemanager", "iam", "compute", "run", "sqladmin", "servicenetworking",
-                "artifactregistry", "secretmanager", "aiplatform", "logging", "cloudtrace", "container" ]
+                "artifactregistry", "secretmanager", "aiplatform", "logging", "cloudtrace", "container",
+                # CD signs in through Workload Identity Federation (github_deploy.py)
+                "sts", "iamcredentials" ]
 ]
 after_apis = pulumi.ResourceOptions(depends_on=apis)

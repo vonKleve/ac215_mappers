@@ -10,6 +10,7 @@ region `us-east1`. `pulumi up` creates or updates everything:
 - the GKE Autopilot cluster with `app`, `frontend` and the ingestion job's template, behind an HTTPS load balancer
 - the `app` service and the `ingestion` job on Cloud Run, for the evaluation pipeline
 - the evaluation pipeline's image, secret and permissions (the pipeline itself runs on demand)
+- the sign-in that lets GitHub Actions deploy, with no key file ([Continuous deployment](#continuous-deployment))
 
 The stack is `dev`. Its state is in `gs://ac215-map-pulumi`, and its secrets are encrypted with
 the KMS key `pulumi/state`.
@@ -50,6 +51,7 @@ Pulumi runs `src/__main__.py` from `src/`. Each module there creates its part wh
 | `k8s_app.py` | `app` on the cluster: its Deployment (1 vCPU, 3 GiB per pod, 0 pods while paused), the in-cluster Service `app` on port 8000, and an autoscaler from 1 to 4 pods at 60% CPU |
 | `k8s_frontend.py` | `frontend` on the cluster: its Deployment (2 pods of 0.25 vCPU and 0.5 GiB, 0 while paused), forwarding the API routes to the Service `app`, the Service `frontend`, a PodDisruptionBudget that lets Autopilot move only one pod at a time, and a BackendConfig that points the load balancer's health check at `/health` |
 | `k8s_ingress.py` | The cluster's public entry: an Ingress (an HTTPS load balancer, left out while paused) at `map-frontend-ip` with a Google-managed certificate for `<IP with dashes>.sslip.io` and a redirect from HTTP, and a NetworkPolicy so that only frontend's pods can call app |
+| `github_deploy.py` | How CD signs in: the Workload Identity pool `github` and its provider, which admit only `cd.yml` on master of this repository, the service account `map-deployer` with the 13 roles `pulumi up` needs, and its use of the KMS key `pulumi/state` |
 | `k8s_ingestion.py` | The ingestion job on the cluster: a suspended CronJob `ingestion` with the Cloud Run job's image, command, environment and resources, and the bundles bucket mounted read-only at `data/raw` (Cloud Storage FUSE). A run starts by hand: `kubectl -n map create job ingestion-$(date +%s) --from=cronjob/ingestion` |
 
 ## Deploy
@@ -62,12 +64,71 @@ The [cloud runbook](../docs/runbooks/cloud.md) has the steps, for the team's sta
   an update, and the service and job show `image: [unknown]` until `pulumi up` builds it.
 - **`pulumi stack history` shows which commit each update deployed.**
 
+## Continuous deployment
+
+[`.github/workflows/cd.yml`](../.github/workflows/cd.yml) deploys master. After CI passes on a push
+to master, it runs `pulumi up` on `dev` as `map-deployer`, checks the deployed app, and rolls back
+when the deploy or the check fails. The Actions tab shows each run; "Run workflow" on master deploys
+master's newest commit the same way.
+
+| Step | What happens |
+| --- | --- |
+| Sign in | Workload Identity Federation (`github_deploy.py`): Google trades the run's GitHub token for a short-lived token of `map-deployer`, only for `cd.yml` on master of this repository. There is no key file |
+| Decide | Only master's newest commit deploys, since CI runs can finish out of order. Nothing deploys when only Markdown and `docs/` changed since the deployed commit (the stack output `commit`) |
+| Deploy | `pulumi up`, which rebuilds only the images whose inputs changed. Kubernetes starts a new `app` pod before it stops an old one, and the old pod serves until the new one passes its readiness probe |
+| Check | The [HTTP API suite](../backend/tests/http_api/README.md) without the tests that write: 14 tests through `kubectl port-forward` to the Service `app` (every route), then 9 through the public URL (the routes nginx forwards). It logs in with the two passwords from Secret Manager and asks the real model one question each time |
+| Tag | Each checked image (`app`, `ingestion`, `frontend`) gets the commit as a tag, next to `:latest` |
+| Roll back | When the deploy or the check fails: `pulumi up` again from the commit that ran before, and the run still fails, so the team sees it. Skipped when that commit is unknown, `+dirty`, or older than CD: then roll back by hand (below) |
+
+**Paused stacks.** CD never resumes a paused stack. When the stack is paused (the stack output
+`paused`, from the last `pulumi up`), or master's `Pulumi.dev.yaml` says `paused: "true"`, CD deploys
+it still paused and skips the check. Pause and resume from a laptop as before
+([cloud runbook](../docs/runbooks/cloud.md#pause-and-resume)), on an up-to-date master (`git pull`
+first): a laptop's `pulumi up` deploys its own checkout, so an older one would undo what CD deployed.
+If master's `Pulumi.dev.yaml` says `"true"`, commit `"false"` before resuming.
+
+**Laptop deploys.** `pulumi up` from a laptop still works, and the next merge deploys master over
+it. If two updates overlap, Pulumi's lock stops the second; a CD run stopped that way changes nothing
+and rolls nothing back.
+
+**What `map-deployer` may do.** Everything the stack manages, IAM included, so in effect about what a
+project Owner can. That is why only `cd.yml` on master can sign in as it, and why its roles are a
+list in `github_deploy.py`: a new kind of resource needs a new role there, in a reviewed change.
+
+### Set up once
+
+With this program on master, an Owner of `ac215-map` who is also an admin of the repository runs,
+from a clean checkout of master:
+
+```bash
+cd infra
+pulumi up   # creates the pool, its provider, map-deployer and its roles, and the outputs CD reads
+gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --body "$(pulumi stack output github_workload_identity_provider)"
+gh variable set GCP_DEPLOY_SERVICE_ACCOUNT --body "$(pulumi stack output deploy_service_account)"
+```
+
+Until both variables exist, CD skips every run. Then "Run workflow" on the CD workflow's page deploys
+master once, as a test. The first CD run can rebuild images that a laptop built, for example when a
+Windows checkout has other line endings, and so roll out new pods.
+
+### Roll back by hand
+
+Deploy the last commit that worked (its CD run on the Actions tab, or `pulumi stack history`):
+
+```bash
+git switch --detach <commit>
+cd infra && pulumi up
+git switch master
+```
+
+The next merge to master deploys master again.
+
 ## Settings
 
 | Setting | Default | What it changes |
 | --- | --- | --- |
 | `appInvokers` | none | The members who may call `app`, besides project Owners |
-| `paused` | `false` | `true` stops Cloud SQL and the HAPI VM; `app` stays and answers with errors |
+| `paused` | `false` | `true` stops Cloud SQL and the HAPI VM; `app` stays and answers with errors. CD keeps a paused stack paused |
 | `protect` | `true` | `false` turns off Cloud SQL's deletion protection and lets `pulumi destroy` empty the buckets |
 | `wandbApiKey` | none (secret) | The W&B API key of the evaluation pipeline, set with `pulumi config set --secret` |
 | `hapiMachineType` | `e2-medium` | The HAPI VM's machine type |

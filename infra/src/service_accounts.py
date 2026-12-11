@@ -1,7 +1,7 @@
 """One service account per workload, and everything each one may read or do. Nothing else is
 granted, so this file is the whole access list, except for grants kept next to what they open: who may
-call app or run the ingestion job (cloud_run.py), and the cluster's Kubernetes accounts that act as
-map-app and map-ingestion (k8s_base.py)."""
+call app or run the ingestion job (cloud_run.py), the cluster's Kubernetes accounts that act as
+map-app and map-ingestion (k8s_base.py), and CD's account map-deployer (github_deploy.py)."""
 import pulumi_gcp as gcp
 
 from apis import after_apis

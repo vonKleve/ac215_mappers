@@ -17,15 +17,17 @@ service on Cloud Run. One module per part, each creating its resources when impo
     k8s_frontend.py      in the cluster: frontend's Deployment and its Service
     k8s_ingress.py       in the cluster: the public HTTPS entry and the NetworkPolicy that keeps app private
     k8s_ingestion.py     in the cluster: the ingestion job's template, a suspended CronJob
+    github_deploy.py     how GitHub Actions deploys: Workload Identity Federation and map-deployer
 """
 import pulumi
 
 from cloud_run import app_service, feature_flags, ingestion_job
-from config import project, region
+from config import paused, project, region
 from database import database
+from github_deploy import deploy_account, github_provider
 from gke import cluster, frontend_ip
 from hapi_vm import fhir_server_url
-from images import evaluation_image
+from images import app_image, evaluation_image, frontend_image, git_commit, ingestion_image
 from k8s_app import app_deployment
 from k8s_base import namespace
 from k8s_ingress import hostname
@@ -62,3 +64,12 @@ pulumi.export("k8s_app_deployment", app_deployment.metadata.name)
 pulumi.export("k8s_ingestion_cronjob", ingestion_cronjob.metadata.name)
 # the chat, served by frontend in the cluster
 pulumi.export("frontend_url", pulumi.Output.concat("https://", hostname))
+# CD (.github/workflows/cd.yml) reads these: whether the stack is paused, which commit and images it
+# runs, and where GitHub Actions signs in
+pulumi.export("paused", paused)
+pulumi.export("commit", git_commit())
+pulumi.export("app_image", app_image.ref)
+pulumi.export("ingestion_image", ingestion_image.ref)
+pulumi.export("frontend_image", frontend_image.ref)
+pulumi.export("github_workload_identity_provider", github_provider.name)
+pulumi.export("deploy_service_account", deploy_account.email)

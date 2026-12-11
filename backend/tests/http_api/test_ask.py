@@ -11,6 +11,7 @@ import pytest
 CITATION = re.compile(r"\b([A-Z][A-Za-z]{1,63})/([A-Za-z0-9.\-]{1,64})")
 
 
+@pytest.mark.public
 def test_the_answer_cites_the_patients_own_records(client: httpx.Client, patient: dict, record_ids) -> None:
     response = client.post("/api/v1/me/ask", headers=patient, timeout=300,
                            json={"messages": [{"role": "user", "content": "Which conditions are in my record?"}]})
@@ -27,6 +28,7 @@ def test_the_answer_cites_the_patients_own_records(client: httpx.Client, patient
     assert cited <= own, f"cited records that are not the patient's: {cited - own}"
 
 
+@pytest.mark.public
 def test_the_patient_cannot_name_another_patient(client: httpx.Client, patient: dict) -> None:
     response = client.post("/api/v1/me/ask", headers=patient, json={
         "patient_id": "someone-else", "messages": [{"role": "user", "content": "Hello"}]})

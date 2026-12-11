@@ -24,6 +24,9 @@ COMPUTED = {
                                       "masterAuth": {"clusterCaCertificate": "Y2EtY2VydA=="}},
     # the address of a reserved IP, which k8s_ingress.py writes into the frontend's hostname
     "gcp:compute/globalAddress:GlobalAddress": {"address": "203.0.113.20"},
+    # the pool's full name, which github_deploy.py writes into who may act as map-deployer
+    "gcp:iam/workloadIdentityPool:WorkloadIdentityPool": {
+        "name": "projects/123/locations/global/workloadIdentityPools/github"},
 }
 
 
@@ -81,6 +84,7 @@ def run_program(**settings: str) -> Resources:
     def run() -> None:
         importlib.import_module("k8s_ingress")     # imports every module but k8s_ingestion
         importlib.import_module("k8s_ingestion")
+        importlib.import_module("github_deploy")
 
     run()
     return mocks.inputs

@@ -1,10 +1,11 @@
 """The HTTP API suite: every route called over real HTTP on a running stack.
 
-The same tests run in three places (see README.md in this folder):
+The same tests run in two places (see README.md in this folder):
 
-- on a pull request, against the Compose stack with the stub model;
-- on staging, with the real model;
-- on production, only the tests without the `writes` marker: `pytest -m "not writes"`.
+- on a pull request, against the Compose stack with the stub model: every test;
+- after each deploy (.github/workflows/cd.yml), with the real model, only the tests without the
+  `writes` marker: `pytest -m "not writes"` through `kubectl port-forward` to app, then
+  `pytest -m "public and not writes"` through the public URL.
 
 Skipped unless MAP_HTTP_API_URL is set. The settings:
 
@@ -15,7 +16,9 @@ Skipped unless MAP_HTTP_API_URL is set. The settings:
     MAP_HTTP_ID_TOKEN          optional: a Google identity token, for an app that is private on
                                Cloud Run (sent as "Authorization: Bearer ...")
 
-Tests marked `writes` create a patient and upload records, so they never run on production.
+Tests marked `writes` create a patient and upload records, so they never run on the deployed stack.
+Tests marked `public` call only the routes the frontend's nginx forwards
+(frontend/nginx/default.conf.template), and log in at most three times, under nginx's limit.
 Only test_ask.py calls the language model, once.
 """
 import os
@@ -29,7 +32,8 @@ SETTINGS = ("MAP_HTTP_ADMIN_PASSWORD", "MAP_HTTP_PATIENT_ID", "MAP_HTTP_PATIENT_
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line("markers", "writes: creates patients or records; never run on production")
+    config.addinivalue_line("markers", "writes: creates patients or records; never run on the deployed stack")
+    config.addinivalue_line("markers", "public: calls only routes the public frontend forwards to app")
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
