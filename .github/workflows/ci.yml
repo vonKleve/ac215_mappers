@@ -327,9 +327,9 @@ jobs:
 
   system:
     # End-to-end: the whole stack (Postgres, HAPI, app, frontend) in Docker Compose, with the stub
-    # language model (LANGUAGE_MODEL=test, compose.ci.yaml), so no Gemini key and no network. Runs the
-    # two pytest files that need a running stack, the HTTP API suite, then the Playwright tests
-    # (e2e/README.md)
+    # language model (LANGUAGE_MODEL=test, compose.ci.yaml), so no Gemini key and no network. The
+    # ingestion image loads the fixture patient, then the job runs the two pytest files that need a
+    # running stack, the HTTP API suite, then the Playwright tests (e2e/README.md)
     name: System tests (Compose stack, Playwright)
     needs: changes
     if: needs.changes.outputs.system == 'true'
@@ -351,25 +351,29 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@v4
-      # The same layer caches as the docker job (scopes app and frontend); this job only reads
-      # them, because the docker job runs on the same inputs and writes them
-      - name: Build app and frontend
+      # The same layer caches as the docker job (scopes app, ingestion and frontend); this job only
+      # reads them, because the docker job runs on the same inputs and writes them. app and
+      # ingestion share the embedding-model stage, which one bake builds once
+      - name: Build app, ingestion and frontend
         uses: docker/bake-action@v7
         with:
           files: |
             compose.yaml
             compose.ci.yaml
-          targets: app,frontend
+          targets: app,ingestion,frontend
           load: true
           set: |
             app.cache-from=type=gha,scope=app
+            ingestion.cache-from=type=gha,scope=ingestion
             frontend.cache-from=type=gha,scope=frontend
       - name: Start the stack and wait until it is healthy
         # --wait returns when every service's health check passes (HAPI takes a minute or two)
         run: docker compose $COMPOSE_FILES up -d --wait --wait-timeout 600
-      - name: Create the vector store's tables with the fixture patient
-        # The search needs them, and ingestion creates them in a normal stack
-        run: docker compose $COMPOSE_FILES exec -T app sh -c 'python -m cli.ingest all --fhir-dir /seed --dataset "$RAG_DATASET_ID"'
+      - name: Load the fixture patient with the ingestion image
+        # The ingestion image, as the cloud's ingestion job runs it, loads the patient into HAPI and
+        # creates the vector store's tables, which the record search needs. A failed load fails the
+        # step: the command exits 1
+        run: docker compose $COMPOSE_FILES run --rm -T ingestion sh -c 'python -m cli.ingest all --fhir-dir /seed --dataset "$RAG_DATASET_ID"'
       - uses: astral-sh/setup-uv@v7
         with:
           version: ${{ env.UV_VERSION }}
