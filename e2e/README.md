@@ -11,7 +11,8 @@ docker compose stop
 
 docker compose -p map-e2e -f compose.yaml -f compose.ci.yaml up -d --build --wait --wait-timeout 600
 # The record search needs the vector tables, which ingestion creates: load the fixture patient
-docker compose -p map-e2e -f compose.yaml -f compose.ci.yaml exec -T app \
+# with the ingestion image (built on first use)
+docker compose -p map-e2e -f compose.yaml -f compose.ci.yaml run --rm -T ingestion \
   sh -c 'python -m cli.ingest all --fhir-dir /seed --dataset "$RAG_DATASET_ID"'
 
 cd e2e && npm ci && npx playwright install --with-deps chromium && npx playwright test && cd ..
