@@ -1,10 +1,12 @@
-import { useState, useEffect } from "react";
-import { useSearchParams } from "react-router";
+import { useState, useEffect, useRef } from "react";
+import { useLocation, useSearchParams } from "react-router";
 import { getRecordTypes, getRecordPage } from "@/api/endpoints";
+import type { RecordPage } from "@/api/endpoints";
 import { apiErrorMessage } from "@/api/client";
 import { Banner } from "@/components/Banner";
 import { Spinner } from "@/components/Spinner";
 import { useSessionData } from "@/session/SessionData";
+import type { SessionData } from "@/session/SessionData";
 import styles from "./RecordsPanel.module.css";
 
 export function RecordsPanel() {
@@ -26,6 +28,17 @@ export function RecordsPanel() {
   const failed = pageError !== null && pageError.type === selectedType;
   // The first page is on its way: a type is selected, nothing loaded yet, and no failure
   const loading = selectedType !== "" && !loaded && !failed;
+
+  // A citation link also names the record (&record=Observation/123): load pages until it is in the
+  // list, then scroll to it and mark it
+  const requestedRecord = searchParams.get("record");
+  const target = selectedType && requestedRecord?.startsWith(`${selectedType}/`) ? requestedRecord : null;
+  const found = target !== null && (loaded?.records.some((r) => r.id === target) ?? false);
+  const searching = target !== null && !found && loaded?.nextOffset != null && !failed;
+  const notFound = target !== null && !found && loaded !== undefined && loaded.nextOffset === null;
+  const targetRow = useRef<HTMLTableRowElement>(null);
+  // A new click on a citation, even the same one again, scrolls to the record again
+  const { key: navigationKey } = useLocation();
 
   useEffect(() => {
     if (selectedType) setLastRecordType(selectedType);
@@ -61,6 +74,29 @@ export function RecordsPanel() {
     return () => { cancelled = true; };
   }, [selectedType, loaded, setLoadedRecords]);
 
+  // The next page while searching for the cited record
+  const searchOffset = searching && loaded ? loaded.nextOffset : null;
+  useEffect(() => {
+    if (searchOffset === null) return;
+    let cancelled = false;
+    const type = selectedType;
+    getRecordPage(type, searchOffset)
+      .then((page) => {
+        if (!cancelled) {
+          setLoadedRecords((prev) => appendPage(prev, type, searchOffset, page));
+          setPageError((e) => (e?.type === type ? null : e));
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setPageError({ type, message: apiErrorMessage(err), dismissed: false });
+      });
+    return () => { cancelled = true; };
+  }, [searchOffset, selectedType, setLoadedRecords]);
+
+  useEffect(() => {
+    if (found) targetRow.current?.scrollIntoView({ block: "center" });
+  }, [found, target, navigationKey]);
+
   const handleTypeChange = (type: string) => {
     setPageError(null);
     setSearchParams(type ? { type } : {});
@@ -69,13 +105,11 @@ export function RecordsPanel() {
   const handleLoadMore = async () => {
     if (!loaded || loaded.nextOffset === null) return;
     const type = selectedType;
+    const offset = loaded.nextOffset;
     setLoadingMore(true);
     try {
-      const page = await getRecordPage(type, loaded.nextOffset);
-      setLoadedRecords((prev) => ({
-        ...prev,
-        [type]: { records: [...(prev[type]?.records ?? []), ...page.records], nextOffset: page.next_offset },
-      }));
+      const page = await getRecordPage(type, offset);
+      setLoadedRecords((prev) => appendPage(prev, type, offset, page));
       setPageError((e) => (e?.type === type ? null : e));
     } catch (err) {
       setPageError({ type, message: apiErrorMessage(err), dismissed: false });
@@ -145,6 +179,16 @@ export function RecordsPanel() {
         </p>
       )}
 
+      {searching && (
+        <div className="center">
+          <Spinner label={`Finding ${target} (${records.length} records loaded)...`} />
+        </div>
+      )}
+
+      {notFound && (
+        <Banner variant="warning" message={`${target} is not among this patient's ${selectedType} records.`} />
+      )}
+
       {!loading && records.length > 0 && (
         <>
           <p className={`caption ${styles.caption}`}>
@@ -161,7 +205,12 @@ export function RecordsPanel() {
               </thead>
               <tbody>
                 {records.map((r) => (
-                  <tr key={r.id}>
+                  <tr
+                    key={r.id}
+                    ref={r.id === target ? targetRow : undefined}
+                    className={r.id === target ? styles.cited : undefined}
+                    aria-current={r.id === target ? "true" : undefined}
+                  >
                     <td className={styles.dateCell}>{r.date || "—"}</td>
                     <td>{r.text}</td>
                     <td className={styles.idCell}>{r.id}</td>
@@ -174,7 +223,7 @@ export function RecordsPanel() {
             <button
               className={`button secondary ${styles.more}`}
               onClick={handleLoadMore}
-              disabled={loadingMore}
+              disabled={loadingMore || searching}
             >
               {loadingMore ? "Loading..." : "More"}
             </button>
@@ -183,4 +232,17 @@ export function RecordsPanel() {
       )}
     </div>
   );
+}
+
+/** Add a page to a type's records, unless it was already added (the More button and the search for a
+ * cited record can ask for the same page) */
+function appendPage(
+  prev: SessionData["loadedRecords"],
+  type: string,
+  offset: number,
+  page: RecordPage,
+): SessionData["loadedRecords"] {
+  const current = prev[type];
+  if (!current || current.nextOffset !== offset) return prev;
+  return { ...prev, [type]: { records: [...current.records, ...page.records], nextOffset: page.next_offset } };
 }

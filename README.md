@@ -175,7 +175,8 @@ IDs in `compose.yaml`, or [load all 20](#load-other-data).
   (15 to 128 characters) and logs you in as it. Save the patient ID: you need it and the password to log in again.
   The patients appear once they are loaded into HAPI; refresh the page if it shows an error.
   After login, **Chat** answers questions and **Records** lists the patient's records by type, newest first.
-  A citation in an answer, such as `[Observation/123]`, opens that record type in **Records**.
+  A citation in an answer, such as `[Observation/123]`, opens **Records** on that record: it loads more pages
+  until the record is in the list, then scrolls to it and marks it.
   Reloading the page logs you out, because the session token is kept in memory only.
   In the cloud, the chat is at https://34-8-135-31.sslip.io: see [MAP in the cloud](#map-in-the-cloud).
 * **API docs (Swagger):** http://localhost:8000/docs
