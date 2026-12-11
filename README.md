@@ -552,6 +552,7 @@ every push to `master`; the Actions tab shows each run, and each job's command i
 | Infra | The Pulumi program's tests |
 | Frontend | `tsc`, ESLint, the Vitest unit tests with coverage, the Vite build |
 | System | Starts the stack in Docker Compose with a stub language model, then runs the system tests and the Playwright tests |
+| Synthea | When `synthea/` changes: builds the generator image, generates 2 patients with the pinned settings and compares their checksums with `synthea/ci-check-manifest.json`; `profile.py` and `test_patients.py` must finish on them |
 | Docker build | The `app`, `ingestion`, `evaluation` and `frontend` images whose inputs changed |
 
 Nothing is deployed from CI, and no job calls Gemini, W&B or Google Cloud.
