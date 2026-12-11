@@ -6,20 +6,26 @@ import { ask } from "@/api/endpoints";
 import { apiErrorMessage } from "@/api/client";
 import { Banner } from "@/components/Banner";
 import { Spinner } from "@/components/Spinner";
+import { recordLink } from "@/features/records/recordLink";
 import type { ChatMessage } from "@/api/endpoints";
 import styles from "./ChatPanel.module.css";
 
+// One citation, such as Observation/123; a bracket may hold several, separated by commas or semicolons
+const CITATION = String.raw`[A-Za-z]+\/[^\],;\s]+`;
+const CITATION_GROUP = new RegExp(String.raw`\[(${CITATION}(?:\s*[,;]\s*${CITATION})*)\]`, "g");
+
 /**
- * Convert inline citations like [Observation/123] into Markdown links
- * pointing to /app/records?type=Observation.
+ * Convert inline citations like [Observation/123] into Markdown links to that record in the Records
+ * tab; [Observation/1, Observation/2] becomes two links.
  *
  * The link target is intercepted by the custom <a> renderer below.
  */
 function linkCitations(text: string): string {
-  return text.replace(
-    /\[(\w+)\/([^\]]+)\]/g,
-    (_match, resourceType: string, id: string) =>
-      `[${resourceType}/${id}](/app/records?type=${encodeURIComponent(resourceType)})`
+  return text.replace(CITATION_GROUP, (_match, group: string) =>
+    group
+      .split(/\s*[,;]\s*/)
+      .map((id) => `[${id}](${recordLink(id)})`)
+      .join(", "),
   );
 }
 
@@ -65,7 +71,7 @@ function TypedMarkdown({
   content: string;
   animate: boolean;
   onProgress: () => void;
-  onCitationClick: (resourceType: string) => void;
+  onCitationClick: (href: string) => void;
 }) {
   const shown = useTypedLength(content, animate, onProgress);
   return <CitationMarkdown content={content.slice(0, shown)} onCitationClick={onCitationClick} />;
@@ -119,9 +125,7 @@ export function ChatPanel() {
     }
   };
 
-  const handleCitationClick = (resourceType: string) => {
-    navigate(`/app/records?type=${encodeURIComponent(resourceType)}`);
-  };
+  const handleCitationClick = (href: string) => navigate(href);
 
   return (
     <div className={styles.panel}>
@@ -180,14 +184,14 @@ export function ChatPanel() {
 
 /**
  * Renders content as Markdown, converting [Resource/id] patterns into
- * clickable links that navigate to the Records tab.
+ * clickable links that open that record in the Records tab.
  */
 function CitationMarkdown({
   content,
   onCitationClick,
 }: {
   content: string;
-  onCitationClick: (resourceType: string) => void;
+  onCitationClick: (href: string) => void;
 }) {
   const processed = useMemo(() => linkCitations(content), [content]);
 
@@ -196,16 +200,15 @@ function CitationMarkdown({
       components={{
         a: ({ href, children }) => {
           if (!href) return <span>{children}</span>;
-          // Intercept /app/records?type=... links
-          const match = href.match(/^\/app\/records\?type=(\w+)$/);
-          if (match) {
+          // Intercept citation links (/app/records?type=...&record=...)
+          if (href.startsWith("/app/records?")) {
             return (
               <a
                 href={href}
                 className={styles.citation}
                 onClick={(e) => {
                   e.preventDefault();
-                  onCitationClick(match[1]!);
+                  onCitationClick(href);
                 }}
               >
                 {children}

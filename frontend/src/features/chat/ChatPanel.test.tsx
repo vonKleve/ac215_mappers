@@ -91,14 +91,33 @@ describe("ChatPanel", () => {
     ]);
   });
 
-  it("turns a citation into a link that opens Records for that type", async () => {
+  it("turns a citation into a link that opens that record in Records", async () => {
     const user = renderChat([
       { role: "user", content: "Any labs?" },
       { role: "assistant", content: "Yes, see [Observation/123]." },
     ]);
 
     await user.click(screen.getByRole("link", { name: "Observation/123" }));
-    expect(screen.getByText("Records at /app/records?type=Observation")).toBeInTheDocument();
+    expect(
+      screen.getByText("Records at /app/records?type=Observation&record=Observation%2F123"),
+    ).toBeInTheDocument();
+  });
+
+  it("makes one link per record when a bracket cites several", async () => {
+    const user = renderChat([
+      { role: "assistant", content: "LDL fell [Observation/a-1, Observation/b-2; Condition/c-3]." },
+    ]);
+
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual([
+      "Observation/a-1", "Observation/b-2", "Condition/c-3",
+    ]);
+    await user.click(screen.getByRole("link", { name: "Condition/c-3" }));
+    expect(screen.getByText("Records at /app/records?type=Condition&record=Condition%2Fc-3")).toBeInTheDocument();
+  });
+
+  it("leaves brackets that are not citations as text", () => {
+    renderChat([{ role: "assistant", content: "Normal range [3.5 to 5.0] and [see notes]." }]);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 });
 

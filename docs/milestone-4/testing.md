@@ -37,7 +37,7 @@ Some of what each level checks:
 - **Integration:** every route's contract (`test_api_contract.py`), login and sign-up, the records and the search always belong to the session's patient (a body naming a patient is refused), another patient's upload can't be deleted, the daily question limit, error classes and trace IDs, and that no log line or span holds the question, a record, the answer or the patient ID.
 - **Frontend unit:** login and sign-up validation, the error, empty and loading states of the chat, a citation becoming a link to Records, the typed-out answer, the admin's patient picker, and the API client's error messages and session expiry.
 - **System:** a patient's FHIR upload reaches HAPI and the index, and sign-up creates a patient in a real HAPI.
-- **End-to-end:** sign up and log out; a wrong password shows an error; a patient's records are listed, a question gets a cited answer, and the citation opens that record type.
+- **End-to-end:** sign up and log out; a wrong password shows an error; a patient's records are listed, a question gets a cited answer, and the citation opens and marks that record.
 
 ## The stub language model
 

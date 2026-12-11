@@ -32,7 +32,7 @@ test("a wrong password shows an error and stays on the login", async ({ page, re
 });
 
 // One login for the chat and the Records tab: nginx allows a few logins per minute per IP
-test("records are listed, and a question gets a cited answer whose citation opens that record type", async ({ page, request }) => {
+test("records are listed, and a question gets a cited answer whose citation opens that record", async ({ page, request }) => {
   const { id, password } = await patientWithRecords(request);
   await logIn(page, id, password);
   await expect(page).toHaveURL(/\/app\/chat$/);
@@ -55,7 +55,9 @@ test("records are listed, and a question gets a cited answer whose citation open
   const [type] = cited.split("/");
 
   await citation.click();
-  await expect(page).toHaveURL(new RegExp(`/app/records\\?type=${type}$`));
+  await expect(page).toHaveURL(new RegExp(`/app/records\\?type=${type}&record=${encodeURIComponent(cited)}$`));
   await expect(page.getByLabel("Record type")).toHaveValue(type!);
-  await expect(page.getByRole("cell", { name: cited, exact: true })).toBeVisible();
+  // The cited record is marked and scrolled into view
+  const citedRow = page.locator("tr[aria-current=true]");
+  await expect(citedRow.getByRole("cell", { name: cited, exact: true })).toBeVisible();
 });
