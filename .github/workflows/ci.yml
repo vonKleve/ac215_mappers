@@ -44,6 +44,7 @@ jobs:
       infra: ${{ steps.decide.outputs.infra }}
       system: ${{ steps.decide.outputs.system }}
       synthea: ${{ steps.decide.outputs.synthea }}
+      dvc: ${{ steps.decide.outputs.dvc }}
       images: ${{ steps.decide.outputs.images }}   # JSON list of the images to build, e.g. ["app","ingestion"]
     steps:
       # On master, paths-filter compares with the commit before the push, which it may fetch, so
@@ -108,6 +109,11 @@ jobs:
             synthea:   # the data generator's image and scripts
               - 'synthea/**'
               - '.dockerignore'   # the generator image's build context
+            dvc:   # data versioning: the pointers, DVC's config and its image
+              - '**/*.dvc'
+              - '.dvc/**'
+              - '.dvcignore'
+              - 'data-versioning/**'
             image-backend:   # app and ingestion: both targets copy the whole of backend/src
               - *python-deps
               - 'backend/Dockerfile'
@@ -132,6 +138,7 @@ jobs:
           INFRA: ${{ steps.parts.outputs.infra }}
           SYSTEM: ${{ steps.parts.outputs.system }}
           SYNTHEA: ${{ steps.parts.outputs.synthea }}
+          DVC: ${{ steps.parts.outputs.dvc }}
           IMAGE_BACKEND: ${{ steps.parts.outputs.image-backend }}
           IMAGE_EVALUATION: ${{ steps.parts.outputs.image-evaluation }}
           IMAGE_FRONTEND: ${{ steps.parts.outputs.image-frontend }}
@@ -140,10 +147,10 @@ jobs:
         run: |
           bool() { [ "$1" = true ] && echo true || echo false; }
           if [ "$EVENT" = workflow_dispatch ] || { [ "$CODE" = true ] && [ "$ALL" = true ]; }; then
-            LINT=true BACKEND=true EVALUATION=true FRONTEND=true INFRA=true SYSTEM=true SYNTHEA=true
+            LINT=true BACKEND=true EVALUATION=true FRONTEND=true INFRA=true SYSTEM=true SYNTHEA=true DVC=true
             IMAGE_BACKEND=true IMAGE_EVALUATION=true IMAGE_FRONTEND=true
           elif [ "$CODE" != true ]; then
-            LINT=false BACKEND=false EVALUATION=false FRONTEND=false INFRA=false SYSTEM=false SYNTHEA=false
+            LINT=false BACKEND=false EVALUATION=false FRONTEND=false INFRA=false SYSTEM=false SYNTHEA=false DVC=false
             IMAGE_BACKEND=false IMAGE_EVALUATION=false IMAGE_FRONTEND=false
           fi
           images=()
@@ -159,6 +166,7 @@ jobs:
             echo "infra=$(bool "$INFRA")"
             echo "system=$(bool "$SYSTEM")"
             echo "synthea=$(bool "$SYNTHEA")"
+            echo "dvc=$(bool "$DVC")"
             echo "images=$IMAGES"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -467,3 +475,46 @@ jobs:
         run: |
           python3 synthea/profile.py data/raw/synthea-ci-check
           python3 synthea/test_patients.py data/raw/synthea-ci-check
+
+  dvc:
+    # Data versioning: the image builds with the pinned DVC, the committed .dvc/config pushes to the
+    # team's bucket, and every committed pointer's data is in that bucket
+    # (data-versioning/check_pointers.py), which catches a pointer committed without `dvc push`.
+    # The bucket check signs in to Google Cloud read-only; until the two repository variables below
+    # exist, it is skipped with a notice and only the config is checked
+    name: DVC (image, remote, data in the bucket)
+    needs: changes
+    if: needs.changes.outputs.dvc == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write   # the run's GitHub token, which Workload Identity Federation trades for Google's
+    env:
+      BUCKET_SIGN_IN: ${{ vars.GCP_CI_WORKLOAD_IDENTITY_PROVIDER != '' && vars.GCP_DVC_READER_SERVICE_ACCOUNT != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the DVC image
+        run: docker build -t map-dvc data-versioning
+      - name: The image has the pinned DVC
+        run: |
+          version=$(docker run --rm map-dvc dvc --version)
+          echo "DVC $version"
+          [ "$version" = 3.67.1 ]
+      - name: Sign in to Google Cloud, read-only
+        if: env.BUCKET_SIGN_IN == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_CI_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DVC_READER_SERVICE_ACCOUNT }}
+      - name: The committed remote is the team's bucket, and every pointer's data is in it
+        run: |
+          if [ "$BUCKET_SIGN_IN" = true ]; then
+            docker run --rm -v "$PWD:/app" -v "$GOOGLE_APPLICATION_CREDENTIALS:/secrets/gcp.json:ro" \
+              -e GOOGLE_APPLICATION_CREDENTIALS=/secrets/gcp.json map-dvc python data-versioning/check_pointers.py
+          else
+            echo "::notice::Bucket check skipped: the repository variables GCP_CI_WORKLOAD_IDENTITY_PROVIDER and GCP_DVC_READER_SERVICE_ACCOUNT don't exist yet"
+            docker run --rm -v "$PWD:/app" map-dvc python data-versioning/check_pointers.py --no-bucket
+          fi
