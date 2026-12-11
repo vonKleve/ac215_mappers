@@ -97,8 +97,10 @@ list in `github_deploy.py`: a new kind of resource needs a new role there, in a 
 
 ### Set up once
 
-With this program on master, an Owner of `ac215-map` who is also an admin of the repository runs,
-from a clean checkout of master:
+With this program on master, an Owner of `ac215-map` runs `pulumi up` from a clean checkout of
+master, and the repository's owner sets the two variables. In a repository owned by a personal
+account, such as this one, only the owner can set Actions variables; collaborators can't, even with
+write access.
 
 ```bash
 cd infra
@@ -107,8 +109,14 @@ gh variable set GCP_WORKLOAD_IDENTITY_PROVIDER --body "$(pulumi stack output git
 gh variable set GCP_DEPLOY_SERVICE_ACCOUNT --body "$(pulumi stack output deploy_service_account)"
 ```
 
+If `gh` answers `HTTP 404: Not Found`, it is signed in to an account that can't see the repository.
+Then add the two variables in the web UI instead: Settings, Secrets and variables, Actions,
+Variables, New repository variable, with the values of the two outputs.
+
 Until both variables exist, CD skips every run. Then "Run workflow" on the CD workflow's page deploys
-master once, as a test. The first CD run can rebuild images that a laptop built, for example when a
+master once, as a test. If a laptop has already deployed master's commit, that run only signs in, reads
+the state and stops with "already deployed"; the next merge that changes code is the first full
+deploy. The first CD run can rebuild images that a laptop built, for example when a
 Windows checkout has other line endings, and so roll out new pods.
 
 ### Roll back by hand
