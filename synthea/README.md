@@ -108,14 +108,23 @@ the time on any laptop.
 Jona Spinka (Large) is left out: her record alone is 7,075 chunks, 47% of all 20 patients'.
 The raw data is unchanged: the generator still writes all 20, so `dataset_v3` in DVC stays exact.
 
+## Reproducibility check (CI)
+
+CI's `Synthea` job runs when `synthea/` changes. It builds the generator image, generates 2 patients with
+the pinned settings (dataset `synthea-ci-check`) and compares the files with
+[`ci-check-manifest.json`](ci-check-manifest.json). Any drift fails the job: a new Synthea or Java
+version, or a changed setting. The 2 patients (Antonia Garibay, Corie Greenholt) are byte-identical to
+the same patients in `synthea-boston-v2` (`dataset_v3`). After an intended change, regenerate the
+manifest with `docker compose run --rm -T synthea-generator --dataset synthea-ci-check --population 2 --seed 42`,
+copy `data/raw/synthea-ci-check/manifest.json` over it, then delete `data/raw/synthea-ci-check`.
+
 ## Known quirks
 
 - **Implausible values.** Synthea makes some mistakes. We keep them as test cases for flagging
   implausible data.
 - **Patient IDs.** Synthea derives IDs from the seed, so any other dataset made with seed 42 shares
-  patient IDs with this one (all 20 are in `v1`). The search index keys chunks by ID alone, so
-  loading `v1` and `v2` into the same database moves those 20 patients' chunks to whichever was
-  loaded last. Load one of them per database until the key becomes `(dataset, id)`.
+  patient IDs with this one (all 20 are in `v1`). The search index keeps each dataset's chunks
+  apart (keyed by dataset and ID), so `v1` and `v2` can share a database.
 - **History length.** Synthea keeps about the last 10 years of each record (its default).
 - **Clean data.** No typos or missing values, and clinical notes are short and templated.
 

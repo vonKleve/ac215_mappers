@@ -43,6 +43,7 @@ jobs:
       frontend: ${{ steps.decide.outputs.frontend }}
       infra: ${{ steps.decide.outputs.infra }}
       system: ${{ steps.decide.outputs.system }}
+      synthea: ${{ steps.decide.outputs.synthea }}
       images: ${{ steps.decide.outputs.images }}   # JSON list of the images to build, e.g. ["app","ingestion"]
     steps:
       # On master, paths-filter compares with the commit before the push, which it may fetch, so
@@ -104,6 +105,9 @@ jobs:
               - 'compose.ci.yaml'
               - 'scripts/**'   # Postgres's init scripts, mounted by compose.yaml
               - 'e2e/**'
+            synthea:   # the data generator's image and scripts
+              - 'synthea/**'
+              - '.dockerignore'   # the generator image's build context
             image-backend:   # app and ingestion: both targets copy the whole of backend/src
               - *python-deps
               - 'backend/Dockerfile'
@@ -127,6 +131,7 @@ jobs:
           FRONTEND: ${{ steps.parts.outputs.frontend }}
           INFRA: ${{ steps.parts.outputs.infra }}
           SYSTEM: ${{ steps.parts.outputs.system }}
+          SYNTHEA: ${{ steps.parts.outputs.synthea }}
           IMAGE_BACKEND: ${{ steps.parts.outputs.image-backend }}
           IMAGE_EVALUATION: ${{ steps.parts.outputs.image-evaluation }}
           IMAGE_FRONTEND: ${{ steps.parts.outputs.image-frontend }}
@@ -135,10 +140,10 @@ jobs:
         run: |
           bool() { [ "$1" = true ] && echo true || echo false; }
           if [ "$EVENT" = workflow_dispatch ] || { [ "$CODE" = true ] && [ "$ALL" = true ]; }; then
-            LINT=true BACKEND=true EVALUATION=true FRONTEND=true INFRA=true SYSTEM=true
+            LINT=true BACKEND=true EVALUATION=true FRONTEND=true INFRA=true SYSTEM=true SYNTHEA=true
             IMAGE_BACKEND=true IMAGE_EVALUATION=true IMAGE_FRONTEND=true
           elif [ "$CODE" != true ]; then
-            LINT=false BACKEND=false EVALUATION=false FRONTEND=false INFRA=false SYSTEM=false
+            LINT=false BACKEND=false EVALUATION=false FRONTEND=false INFRA=false SYSTEM=false SYNTHEA=false
             IMAGE_BACKEND=false IMAGE_EVALUATION=false IMAGE_FRONTEND=false
           fi
           images=()
@@ -153,6 +158,7 @@ jobs:
             echo "frontend=$(bool "$FRONTEND")"
             echo "infra=$(bool "$INFRA")"
             echo "system=$(bool "$SYSTEM")"
+            echo "synthea=$(bool "$SYNTHEA")"
             echo "images=$IMAGES"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -434,3 +440,30 @@ jobs:
       - name: Stack logs
         if: failure()
         run: docker compose $COMPOSE_FILES logs --no-color --tail=300
+
+  synthea:
+    # The data generator: its image builds, and 2 patients made with the pinned settings (seed 42)
+    # match the committed manifest byte for byte (synthea/ci-check-manifest.json). A new Synthea or
+    # Java version or a changed setting fails it: every dataset in DVC must stay regenerable
+    # (synthea/README.md)
+    name: Synthea (reproducible patients)
+    needs: changes
+    if: needs.changes.outputs.synthea == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the generator image
+        run: docker build -f synthea/Dockerfile.generator -t map-synthea-generator .
+      - name: Generate 2 patients (generate.sh fails if one is missing)
+        # As compose.yaml's synthea-generator: the repo's data/ mounted at /app/data. generate.sh
+        # downloads the pinned Synthea jar into data/tools
+        run: docker run --rm -v "$PWD/data:/app/data" map-synthea-generator --dataset synthea-ci-check --population 2 --seed 42
+      - name: Same files as the committed manifest
+        run: diff -u synthea/ci-check-manifest.json data/raw/synthea-ci-check/manifest.json
+      - name: profile.py and test_patients.py finish on them
+        run: |
+          python3 synthea/profile.py data/raw/synthea-ci-check
+          python3 synthea/test_patients.py data/raw/synthea-ci-check
