@@ -1,5 +1,7 @@
 # CI override for the system tests (.github/workflows/ci.yml, job `system`; e2e/README.md):
 #   docker compose -f compose.yaml -f compose.ci.yaml up -d --build --wait
+#   docker compose -f compose.yaml -f compose.ci.yaml run --rm -T ingestion sh -c \
+#     'python -m cli.ingest all --fhir-dir /seed --dataset "$RAG_DATASET_ID"'
 # app answers with the deterministic stub model, so the stack needs no Gemini key and no network
 # after the images are built. The stub is for tests only: it is not the default anywhere.
 # Container names are reset so this stack can run as its own project (-p map-e2e) next to the
@@ -10,7 +12,7 @@ services:
   hapi:
     container_name: !reset null
   # Named images, so the CI job can build them with docker buildx bake (using the docker job's
-  # layer cache) and `up` then uses them without building
+  # layer cache) and `up` and `run` then use them without building
   app:
     container_name: !reset null
     image: map-ci-app
@@ -18,11 +20,22 @@ services:
       LANGUAGE_MODEL: test
       # Logged as JSON on stdout; plain `docker compose logs app` shows why a test failed
       PYTHONUNBUFFERED: "1"
-    # No host folder is written to: uploads stay inside the container. The fixture patient is
-    # mounted for the seed step (`python -m cli.ingest`, see ci.yml), which creates the vector
-    # store's tables that the record search needs; ingestion does it in a normal stack
-    volumes: !override
-      - ./e2e/fixtures/bundle.json:/seed/0f1e2d3c-0000-4000-8000-000000000001.json:ro
+    # No host folder is written to: uploads stay inside the container
+    volumes: !reset []
   frontend:
     container_name: !reset null
     image: map-ci-frontend
+  # The seed step (ci.yml) runs the ingestion image, as the cloud's ingestion job does, on the
+  # fixture patient: it loads HAPI and creates the vector store's tables that the record search
+  # needs. Started only by `run` (profile seed), after `up`. It needs no Synthea data, so it
+  # doesn't wait for synthea-generator, and it reads only the fixture, not ./data
+  ingestion:
+    container_name: !reset null
+    image: map-ci-ingestion
+    volumes: !override
+      - ./e2e/fixtures/bundle.json:/seed/0f1e2d3c-0000-4000-8000-000000000001.json:ro
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      hapi:
+        condition: service_healthy
