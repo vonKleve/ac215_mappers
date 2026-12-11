@@ -75,6 +75,8 @@ jobs:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ env.PYTHON_VERSION }}
           enable-cache: true
+          # A run that deploys nothing never runs uv, so there is no cache to save
+          ignore-nothing-to-cache: true
           cache-dependency-glob: |
             uv.lock
             infra/uv.lock
