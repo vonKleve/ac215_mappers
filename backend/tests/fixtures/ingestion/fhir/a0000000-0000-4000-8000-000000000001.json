@@ -1,0 +1,1194 @@
+{
+  "resourceType": "Bundle",
+  "type": "transaction",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000001",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "a0000000-0000-4000-8000-000000000001",
+        "identifier": [
+          {
+            "system": "https://github.com/synthetichealth/synthea",
+            "value": "a0000000-0000-4000-8000-000000000001"
+          }
+        ],
+        "name": [
+          {
+            "use": "official",
+            "family": "Delgado456",
+            "given": [
+              "Rosa123"
+            ],
+            "prefix": [
+              "Mrs."
+            ]
+          }
+        ],
+        "gender": "female",
+        "birthDate": "1961-04-12",
+        "address": [
+          {
+            "city": "Boston",
+            "state": "MA",
+            "country": "US"
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "Patient"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000002",
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "a0000000-0000-4000-8000-000000000002",
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "162673000",
+                "display": "General examination of patient (procedure)"
+              }
+            ],
+            "text": "General examination of patient (procedure)"
+          }
+        ],
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "participant": [
+          {
+            "individual": {
+              "reference": "Practitioner?identifier=http://hl7.org/fhir/sid/us-npi|9999994711",
+              "display": "Dr. Lia612 Moss823"
+            }
+          }
+        ],
+        "period": {
+          "start": "2022-03-01T09:00:00-05:00",
+          "end": "2022-03-01T09:30:00-05:00"
+        },
+        "location": [
+          {
+            "location": {
+              "reference": "Location?identifier=https://github.com/synthetichealth/synthea|c0000000-0000-4000-8000-000000000002",
+              "display": "MAP FIXTURE CLINIC"
+            }
+          }
+        ],
+        "serviceProvider": {
+          "reference": "Organization?identifier=https://github.com/synthetichealth/synthea|c0000000-0000-4000-8000-000000000001",
+          "display": "MAP FIXTURE CLINIC"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "url": "Encounter"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000020",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "a0000000-0000-4000-8000-000000000020",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c/Hemoglobin.total in Blood"
+            }
+          ],
+          "text": "Hemoglobin A1c/Hemoglobin.total in Blood"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000002"
+        },
+        "effectiveDateTime": "2022-03-01T09:10:00-05:00",
+        "issued": "2022-03-01T09:10:00.000-05:00",
+        "valueQuantity": {
+          "value": 6.1,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "url": "Observation"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000040",
+      "resource": {
+        "resourceType": "MedicationRequest",
+        "id": "a0000000-0000-4000-8000-000000000040",
+        "status": "active",
+        "intent": "order",
+        "medicationCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+              "code": "314076",
+              "display": "lisinopril 10 MG Oral Tablet"
+            }
+          ],
+          "text": "lisinopril 10 MG Oral Tablet"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000002"
+        },
+        "authoredOn": "2022-03-01T09:20:00-05:00",
+        "requester": {
+          "reference": "Practitioner?identifier=http://hl7.org/fhir/sid/us-npi|9999994711"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "59621000",
+                "display": "Essential hypertension (disorder)"
+              }
+            ],
+            "text": "Essential hypertension (disorder)"
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "MedicationRequest"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000004",
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "a0000000-0000-4000-8000-000000000004",
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "162673000",
+                "display": "General examination of patient (procedure)"
+              }
+            ],
+            "text": "General examination of patient (procedure)"
+          }
+        ],
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "participant": [
+          {
+            "individual": {
+              "reference": "Practitioner?identifier=http://hl7.org/fhir/sid/us-npi|9999994711",
+              "display": "Dr. Lia612 Moss823"
+            }
+          }
+        ],
+        "period": {
+          "start": "2023-03-02T09:00:00-05:00",
+          "end": "2023-03-02T09:30:00-05:00"
+        },
+        "location": [
+          {
+            "location": {
+              "reference": "Location?identifier=https://github.com/synthetichealth/synthea|c0000000-0000-4000-8000-000000000002",
+              "display": "MAP FIXTURE CLINIC"
+            }
+          }
+        ],
+        "serviceProvider": {
+          "reference": "Organization?identifier=https://github.com/synthetichealth/synthea|c0000000-0000-4000-8000-000000000001",
+          "display": "MAP FIXTURE CLINIC"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "url": "Encounter"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000021",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "a0000000-0000-4000-8000-000000000021",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c/Hemoglobin.total in Blood"
+            }
+          ],
+          "text": "Hemoglobin A1c/Hemoglobin.total in Blood"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000004"
+        },
+        "effectiveDateTime": "2023-03-02T09:10:00-05:00",
+        "issued": "2023-03-02T09:10:00.000-05:00",
+        "valueQuantity": {
+          "value": 6.4,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "url": "Observation"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000041",
+      "resource": {
+        "resourceType": "Immunization",
+        "id": "a0000000-0000-4000-8000-000000000041",
+        "status": "completed",
+        "vaccineCode": {
+          "coding": [
+            {
+              "system": "http://hl7.org/fhir/sid/cvx",
+              "code": "140",
+              "display": "Influenza, seasonal, injectable, preservative free"
+            }
+          ],
+          "text": "Influenza, seasonal, injectable, preservative free"
+        },
+        "patient": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000004"
+        },
+        "occurrenceDateTime": "2023-10-01T10:00:00-04:00",
+        "primarySource": true
+      },
+      "request": {
+        "method": "POST",
+        "url": "Immunization"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000003",
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "a0000000-0000-4000-8000-000000000003",
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB"
+        },
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "162673000",
+                "display": "General examination of patient (procedure)"
+              }
+            ],
+            "text": "General examination of patient (procedure)"
+          }
+        ],
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "participant": [
+          {
+            "individual": {
+              "reference": "Practitioner?identifier=http://hl7.org/fhir/sid/us-npi|9999994711",
+              "display": "Dr. Lia612 Moss823"
+            }
+          }
+        ],
+        "period": {
+          "start": "2024-03-05T09:00:00-05:00",
+          "end": "2024-03-05T09:30:00-05:00"
+        },
+        "location": [
+          {
+            "location": {
+              "reference": "Location?identifier=https://github.com/synthetichealth/synthea|c0000000-0000-4000-8000-000000000002",
+              "display": "MAP FIXTURE CLINIC"
+            }
+          }
+        ],
+        "serviceProvider": {
+          "reference": "Organization?identifier=https://github.com/synthetichealth/synthea|c0000000-0000-4000-8000-000000000001",
+          "display": "MAP FIXTURE CLINIC"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "59621000",
+                "display": "Essential hypertension (disorder)"
+              }
+            ],
+            "text": "Essential hypertension (disorder)"
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "Encounter"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000010",
+      "resource": {
+        "resourceType": "Condition",
+        "id": "a0000000-0000-4000-8000-000000000010",
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ],
+          "text": "Active"
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "59621000",
+              "display": "Essential hypertension (disorder)"
+            }
+          ],
+          "text": "Essential hypertension (disorder)"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "onsetDateTime": "2015-06-01T09:00:00-04:00",
+        "recordedDate": "2015-06-01T09:00:00-04:00"
+      },
+      "request": {
+        "method": "POST",
+        "url": "Condition"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000011",
+      "resource": {
+        "resourceType": "Condition",
+        "id": "a0000000-0000-4000-8000-000000000011",
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "resolved",
+              "display": "Resolved"
+            }
+          ],
+          "text": "Resolved"
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "195662009",
+              "display": "Acute viral pharyngitis (disorder)"
+            }
+          ],
+          "text": "Acute viral pharyngitis (disorder)"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "onsetDateTime": "2024-02-10T09:00:00-05:00",
+        "abatementDateTime": "2024-02-24T09:00:00-05:00",
+        "recordedDate": "2024-02-10T09:00:00-05:00"
+      },
+      "request": {
+        "method": "POST",
+        "url": "Condition"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000022",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "a0000000-0000-4000-8000-000000000022",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c/Hemoglobin.total in Blood"
+            }
+          ],
+          "text": "Hemoglobin A1c/Hemoglobin.total in Blood"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "effectiveDateTime": "2024-03-05T09:10:00-05:00",
+        "issued": "2024-03-05T09:10:00.000-05:00",
+        "valueQuantity": {
+          "value": 6.8,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "url": "Observation"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000023",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "a0000000-0000-4000-8000-000000000023",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "85354-9",
+              "display": "Blood pressure panel with all children optional"
+            }
+          ],
+          "text": "Blood pressure panel with all children optional"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "effectiveDateTime": "2024-03-05T09:10:00-05:00",
+        "issued": "2024-03-05T09:10:00.000-05:00",
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8480-6",
+                  "display": "Systolic Blood Pressure"
+                }
+              ],
+              "text": "Systolic Blood Pressure"
+            },
+            "valueQuantity": {
+              "value": 138,
+              "unit": "mm[Hg]",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm[Hg]"
+            }
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8462-4",
+                  "display": "Diastolic Blood Pressure"
+                }
+              ],
+              "text": "Diastolic Blood Pressure"
+            },
+            "valueQuantity": {
+              "value": 88,
+              "unit": "mm[Hg]",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm[Hg]"
+            }
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "Observation"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000024",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "a0000000-0000-4000-8000-000000000024",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "survey",
+                "display": "Survey"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "72166-2",
+              "display": "Tobacco smoking status"
+            }
+          ],
+          "text": "Tobacco smoking status"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "effectiveDateTime": "2024-03-05T09:10:00-05:00",
+        "issued": "2024-03-05T09:10:00.000-05:00",
+        "valueCodeableConcept": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "266919005",
+              "display": "Never smoked tobacco (finding)"
+            }
+          ],
+          "text": "Never smoked tobacco (finding)"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "url": "Observation"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000030",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "a0000000-0000-4000-8000-000000000030",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c/Hemoglobin.total in Blood"
+            }
+          ],
+          "text": "Hemoglobin A1c/Hemoglobin.total in Blood"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "effectiveDateTime": "2024-03-05T09:10:00-05:00",
+        "issued": "2024-03-05T09:10:00.000-05:00",
+        "result": [
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000022"
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "DiagnosticReport"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000031",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "a0000000-0000-4000-8000-000000000031",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "34117-2",
+                "display": "History and physical note"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "34117-2",
+              "display": "History and physical note"
+            }
+          ],
+          "text": "History and physical note"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "effectiveDateTime": "2024-03-05T09:00:00-05:00",
+        "issued": "2024-03-05T09:00:00.000-05:00",
+        "presentedForm": [
+          {
+            "contentType": "text/plain; charset=utf-8",
+            "data": "MjAyNC0wMy0wNQoKIyBDaGllZiBDb21wbGFpbnQKTm8gY29tcGxhaW50cy4KCiMgSGlzdG9yeSBvZiBQcmVzZW50IElsbG5lc3MKUm9zYSBpcyBhIDYyIHllYXItb2xkIG5vbi1oaXNwYW5pYyB3aGl0ZSBmZW1hbGUuIFBhdGllbnQgaGFzIGEgaGlzdG9yeSBvZiBlc3NlbnRpYWwgaHlwZXJ0ZW5zaW9uLCBkaWFnbm9zZWQgaW4gMjAxNSwgYW5kIGEgaGVtb2dsb2JpbiBBMWMgdGhhdCBoYXMgcmlzZW4gb3ZlciB0aGUgbGFzdCB0aHJlZSB5ZWFycywgZnJvbSA2LjElIGluIDIwMjIgdG8gNi44JSBhdCB0aGlzIHZpc2l0LiBTaGUgcmVwb3J0cyB3YWxraW5nIG1vc3QgZGF5cyBvZiB0aGUgd2VlayBhbmQgZm9sbG93aW5nIHRoZSBsb3ctc2FsdCBkaWV0IGRpc2N1c3NlZCBhdCBoZXIgbGFzdCB2aXNpdCwgdGhvdWdoIHNoZSBhZG1pdHMgdG8gZWF0aW5nIG91dCBtb3JlIG9mdGVuIHNpbmNlIHN0YXJ0aW5nIGEgbmV3IGpvYi4gU2hlIGRlbmllcyBjaGVzdCBwYWluLCBzaG9ydG5lc3Mgb2YgYnJlYXRoLCBoZWFkYWNoZXMsIGJsdXJyZWQgdmlzaW9uIG9yIHN3ZWxsaW5nIG9mIHRoZSBsZWdzLgoKIyBTb2NpYWwgSGlzdG9yeQpQYXRpZW50IGlzIG1hcnJpZWQuIFNoZSBoYXMgbmV2ZXIgc21va2VkIGFuZCBkcmlua3MgYWxjb2hvbCByYXJlbHkuIFBhdGllbnQgaWRlbnRpZmllcyBhcyBoZXRlcm9zZXh1YWwuIFBhdGllbnQgY29tZXMgZnJvbSBhIG1pZGRsZSBzb2Npb2Vjb25vbWljIGJhY2tncm91bmQuIFNoZSBoYXMgY29tcGxldGVkIHNvbWUgY29sbGVnZSBjb3Vyc2VzIGFuZCB3b3JrcyBmdWxsIHRpbWUgYXMgYW4gb2ZmaWNlIG1hbmFnZXIuIFBhdGllbnQgY3VycmVudGx5IGhhcyBwcml2YXRlIGluc3VyYW5jZSB0aHJvdWdoIGhlciBlbXBsb3llci4gU2hlIGxpdmVzIHdpdGggaGVyIGh1c2JhbmQgaW4gYSBzZWNvbmQtZmxvb3IgYXBhcnRtZW50IGFuZCBoYXMgbm8gZGlmZmljdWx0eSB3aXRoIHN0YWlycy4KCiMgQWxsZXJnaWVzCkFsbGVyZ3kgdG8gcGVhbnV0cywgd2l0aCBoaXZlcyBhcyB0aGUgcmVhY3Rpb24sIHJlY29yZGVkIGluIDIwMDEuIFNoZSBjYXJyaWVzIGFuIGVwaW5lcGhyaW5lIGF1dG8taW5qZWN0b3IgYW5kIGhhcyBub3QgbmVlZGVkIGl0IGluIHRoZSBwYXN0IHllYXIuCgojIE1lZGljYXRpb25zCmxpc2lub3ByaWwgMTAgbWcgb3JhbCB0YWJsZXQsIG9uZSB0YWJsZXQgZGFpbHksIHN0YXJ0ZWQgaW4gMjAyMi4gU2hlIHJlcG9ydHMgdGFraW5nIGl0IGV2ZXJ5IG1vcm5pbmcgYW5kIGhhcyBub3QgbWlzc2VkIGRvc2VzLiBObyBzaWRlIGVmZmVjdHMgc3VjaCBhcyBjb3VnaCBvciBkaXp6aW5lc3MgcmVwb3J0ZWQuCgojIEFzc2Vzc21lbnQgYW5kIFBsYW4KQmxvb2QgcHJlc3N1cmUgdG9kYXkgaXMgMTM4Lzg4IG1tW0hnXSwgYWJvdmUgZ29hbCBmb3IgYSBwYXRpZW50IHdpdGggaHlwZXJ0ZW5zaW9uLiBIZW1vZ2xvYmluIEExYyBpcyA2LjglLCB3aGljaCBpcyBpbiB0aGUgcmFuZ2UgdGhhdCBzdWdnZXN0cyBkaWFiZXRlcyB3aGVuIGNvbmZpcm1lZCBieSBhIHNlY29uZCB0ZXN0OyB0aGUgdHJlbmQgb3ZlciB0aHJlZSByZWFkaW5ncyBpcyB1cHdhcmQuIEJvZHkgd2VpZ2h0IGlzIHN0YWJsZSBjb21wYXJlZCB3aXRoIGxhc3QgeWVhci4gVGhlIGNoZXN0IHgtcmF5IHRha2VuIHRvZGF5IGZvciBhIHBlcnNpc3RlbnQgY291Z2ggc2hvd3Mgbm8gYWN1dGUgZmluZGluZ3MsIGFuZCB0aGUgY291Z2ggaXMgbW9zdCBsaWtlbHkgdGhlIHJlbWFpbmRlciBvZiBhIHZpcmFsIGluZmVjdGlvbiB0aGF0IGhhcyBzaW5jZSByZXNvbHZlZC4KCiMjIFBsYW4KQ29udGludWUgbGlzaW5vcHJpbCAxMCBtZyBkYWlseS4gUmVjaGVjayBibG9vZCBwcmVzc3VyZSBpbiBmb3VyIHdlZWtzLCB3aXRoIGhvbWUgcmVhZGluZ3MgdHdpY2UgYSBkYXkgdW50aWwgdGhlbjsgdGhlIHBhdGllbnQgd2FzIHNob3duIGhvdyB0byB1c2UgaGVyIGhvbWUgY3VmZiBhbmQgaG93IHRvIHJlY29yZCB0aGUgcmVhZGluZ3MuIFJlcGVhdCBoZW1vZ2xvYmluIEExYyBhbmQgYWRkIGEgZmFzdGluZyBnbHVjb3NlIGluIHRocmVlIG1vbnRocyB0byBjb25maXJtIG9yIHJ1bGUgb3V0IGRpYWJldGVzLiBSZWZlcnJhbCB0byBhIGRpZXRpdGlhbiBmb3IgYSBzdHJ1Y3R1cmVkIHBsYW4gdGhhdCBmaXRzIGVhdGluZyBvdXQgYXQgd29yay4gQ29udGludWUgcmVndWxhciBwaHlzaWNhbCBhY3Rpdml0eSwgYXQgbGVhc3QgMTUwIG1pbnV0ZXMgYSB3ZWVrIG9mIG1vZGVyYXRlIGV4ZXJjaXNlLgoKVGhlIHBhdGllbnQgd2FzIGdpdmVuIGFuIGluZmx1ZW56YSB2YWNjaW5lIGluIE9jdG9iZXIgYW5kIGlzIHVwIHRvIGRhdGUgd2l0aCBoZXIgaW1tdW5pemF0aW9ucy4gRGVwcmVzc2lvbiBzY3JlZW5pbmcgdG9kYXkgd2FzIG5lZ2F0aXZlLiBUaGUgY2FyZSBwbGFuIGZvciBoeXBlcnRlbnNpb24gbGlmZXN0eWxlIG1hbmFnZW1lbnQgd2FzIHJldmlld2VkIHdpdGggdGhlIHBhdGllbnQgYW5kIGhlciBxdWVzdGlvbnMgd2VyZSBhbnN3ZXJlZC4gU2hlIGFncmVlcyB3aXRoIHRoZSBwbGFuIGFuZCB3aWxsIGNhbGwgdGhlIGNsaW5pYyBpZiBoZXIgaG9tZSByZWFkaW5ncyBhcmUgYWJvdmUgMTYwLzEwMCBvciBpZiBzaGUgZGV2ZWxvcHMgY2hlc3QgcGFpbiwgYSBzZXZlcmUgaGVhZGFjaGUgb3Igd2Vha25lc3Mgb24gb25lIHNpZGUgb2YgdGhlIGJvZHkuCgpGb2xsb3ctdXAgdmlzaXQgaW4gdGhyZWUgbW9udGhzLCBvciBzb29uZXIgaWYgbmVlZGVkLiBSZXN1bHRzIG9mIHRvZGF5J3MgbGFicyB3aWxsIGJlIHNoYXJlZCB0aHJvdWdoIHRoZSBwYXRpZW50IHBvcnRhbCwgYW5kIGEgbnVyc2Ugd2lsbCBjYWxsIGlmIGFueXRoaW5nIG5lZWRzIGF0dGVudGlvbiBiZWZvcmUgdGhlIG5leHQgdmlzaXQuCg=="
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "DiagnosticReport"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000032",
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "a0000000-0000-4000-8000-000000000032",
+        "status": "superseded",
+        "type": [
+          {
+            "coding": [
+              {
+                "system": "http://loinc.org",
+                "code": "34117-2",
+                "display": "History and physical note"
+              }
+            ],
+            "text": "History and physical note"
+          }
+        ],
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "date": "2024-03-05T09:00:00.000-05:00",
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain; charset=utf-8",
+              "data": "MjAyNC0wMy0wNQoKIyBDaGllZiBDb21wbGFpbnQKTm8gY29tcGxhaW50cy4KCiMgSGlzdG9yeSBvZiBQcmVzZW50IElsbG5lc3MKUm9zYSBpcyBhIDYyIHllYXItb2xkIG5vbi1oaXNwYW5pYyB3aGl0ZSBmZW1hbGUuIFBhdGllbnQgaGFzIGEgaGlzdG9yeSBvZiBlc3NlbnRpYWwgaHlwZXJ0ZW5zaW9uLCBkaWFnbm9zZWQgaW4gMjAxNSwgYW5kIGEgaGVtb2dsb2JpbiBBMWMgdGhhdCBoYXMgcmlzZW4gb3ZlciB0aGUgbGFzdCB0aHJlZSB5ZWFycywgZnJvbSA2LjElIGluIDIwMjIgdG8gNi44JSBhdCB0aGlzIHZpc2l0LiBTaGUgcmVwb3J0cyB3YWxraW5nIG1vc3QgZGF5cyBvZiB0aGUgd2VlayBhbmQgZm9sbG93aW5nIHRoZSBsb3ctc2FsdCBkaWV0IGRpc2N1c3NlZCBhdCBoZXIgbGFzdCB2aXNpdCwgdGhvdWdoIHNoZSBhZG1pdHMgdG8gZWF0aW5nIG91dCBtb3JlIG9mdGVuIHNpbmNlIHN0YXJ0aW5nIGEgbmV3IGpvYi4gU2hlIGRlbmllcyBjaGVzdCBwYWluLCBzaG9ydG5lc3Mgb2YgYnJlYXRoLCBoZWFkYWNoZXMsIGJsdXJyZWQgdmlzaW9uIG9yIHN3ZWxsaW5nIG9mIHRoZSBsZWdzLgoKIyBTb2NpYWwgSGlzdG9yeQpQYXRpZW50IGlzIG1hcnJpZWQuIFNoZSBoYXMgbmV2ZXIgc21va2VkIGFuZCBkcmlua3MgYWxjb2hvbCByYXJlbHkuIFBhdGllbnQgaWRlbnRpZmllcyBhcyBoZXRlcm9zZXh1YWwuIFBhdGllbnQgY29tZXMgZnJvbSBhIG1pZGRsZSBzb2Npb2Vjb25vbWljIGJhY2tncm91bmQuIFNoZSBoYXMgY29tcGxldGVkIHNvbWUgY29sbGVnZSBjb3Vyc2VzIGFuZCB3b3JrcyBmdWxsIHRpbWUgYXMgYW4gb2ZmaWNlIG1hbmFnZXIuIFBhdGllbnQgY3VycmVudGx5IGhhcyBwcml2YXRlIGluc3VyYW5jZSB0aHJvdWdoIGhlciBlbXBsb3llci4gU2hlIGxpdmVzIHdpdGggaGVyIGh1c2JhbmQgaW4gYSBzZWNvbmQtZmxvb3IgYXBhcnRtZW50IGFuZCBoYXMgbm8gZGlmZmljdWx0eSB3aXRoIHN0YWlycy4KCiMgQWxsZXJnaWVzCkFsbGVyZ3kgdG8gcGVhbnV0cywgd2l0aCBoaXZlcyBhcyB0aGUgcmVhY3Rpb24sIHJlY29yZGVkIGluIDIwMDEuIFNoZSBjYXJyaWVzIGFuIGVwaW5lcGhyaW5lIGF1dG8taW5qZWN0b3IgYW5kIGhhcyBub3QgbmVlZGVkIGl0IGluIHRoZSBwYXN0IHllYXIuCgojIE1lZGljYXRpb25zCmxpc2lub3ByaWwgMTAgbWcgb3JhbCB0YWJsZXQsIG9uZSB0YWJsZXQgZGFpbHksIHN0YXJ0ZWQgaW4gMjAyMi4gU2hlIHJlcG9ydHMgdGFraW5nIGl0IGV2ZXJ5IG1vcm5pbmcgYW5kIGhhcyBub3QgbWlzc2VkIGRvc2VzLiBObyBzaWRlIGVmZmVjdHMgc3VjaCBhcyBjb3VnaCBvciBkaXp6aW5lc3MgcmVwb3J0ZWQuCgojIEFzc2Vzc21lbnQgYW5kIFBsYW4KQmxvb2QgcHJlc3N1cmUgdG9kYXkgaXMgMTM4Lzg4IG1tW0hnXSwgYWJvdmUgZ29hbCBmb3IgYSBwYXRpZW50IHdpdGggaHlwZXJ0ZW5zaW9uLiBIZW1vZ2xvYmluIEExYyBpcyA2LjglLCB3aGljaCBpcyBpbiB0aGUgcmFuZ2UgdGhhdCBzdWdnZXN0cyBkaWFiZXRlcyB3aGVuIGNvbmZpcm1lZCBieSBhIHNlY29uZCB0ZXN0OyB0aGUgdHJlbmQgb3ZlciB0aHJlZSByZWFkaW5ncyBpcyB1cHdhcmQuIEJvZHkgd2VpZ2h0IGlzIHN0YWJsZSBjb21wYXJlZCB3aXRoIGxhc3QgeWVhci4gVGhlIGNoZXN0IHgtcmF5IHRha2VuIHRvZGF5IGZvciBhIHBlcnNpc3RlbnQgY291Z2ggc2hvd3Mgbm8gYWN1dGUgZmluZGluZ3MsIGFuZCB0aGUgY291Z2ggaXMgbW9zdCBsaWtlbHkgdGhlIHJlbWFpbmRlciBvZiBhIHZpcmFsIGluZmVjdGlvbiB0aGF0IGhhcyBzaW5jZSByZXNvbHZlZC4KCiMjIFBsYW4KQ29udGludWUgbGlzaW5vcHJpbCAxMCBtZyBkYWlseS4gUmVjaGVjayBibG9vZCBwcmVzc3VyZSBpbiBmb3VyIHdlZWtzLCB3aXRoIGhvbWUgcmVhZGluZ3MgdHdpY2UgYSBkYXkgdW50aWwgdGhlbjsgdGhlIHBhdGllbnQgd2FzIHNob3duIGhvdyB0byB1c2UgaGVyIGhvbWUgY3VmZiBhbmQgaG93IHRvIHJlY29yZCB0aGUgcmVhZGluZ3MuIFJlcGVhdCBoZW1vZ2xvYmluIEExYyBhbmQgYWRkIGEgZmFzdGluZyBnbHVjb3NlIGluIHRocmVlIG1vbnRocyB0byBjb25maXJtIG9yIHJ1bGUgb3V0IGRpYWJldGVzLiBSZWZlcnJhbCB0byBhIGRpZXRpdGlhbiBmb3IgYSBzdHJ1Y3R1cmVkIHBsYW4gdGhhdCBmaXRzIGVhdGluZyBvdXQgYXQgd29yay4gQ29udGludWUgcmVndWxhciBwaHlzaWNhbCBhY3Rpdml0eSwgYXQgbGVhc3QgMTUwIG1pbnV0ZXMgYSB3ZWVrIG9mIG1vZGVyYXRlIGV4ZXJjaXNlLgoKVGhlIHBhdGllbnQgd2FzIGdpdmVuIGFuIGluZmx1ZW56YSB2YWNjaW5lIGluIE9jdG9iZXIgYW5kIGlzIHVwIHRvIGRhdGUgd2l0aCBoZXIgaW1tdW5pemF0aW9ucy4gRGVwcmVzc2lvbiBzY3JlZW5pbmcgdG9kYXkgd2FzIG5lZ2F0aXZlLiBUaGUgY2FyZSBwbGFuIGZvciBoeXBlcnRlbnNpb24gbGlmZXN0eWxlIG1hbmFnZW1lbnQgd2FzIHJldmlld2VkIHdpdGggdGhlIHBhdGllbnQgYW5kIGhlciBxdWVzdGlvbnMgd2VyZSBhbnN3ZXJlZC4gU2hlIGFncmVlcyB3aXRoIHRoZSBwbGFuIGFuZCB3aWxsIGNhbGwgdGhlIGNsaW5pYyBpZiBoZXIgaG9tZSByZWFkaW5ncyBhcmUgYWJvdmUgMTYwLzEwMCBvciBpZiBzaGUgZGV2ZWxvcHMgY2hlc3QgcGFpbiwgYSBzZXZlcmUgaGVhZGFjaGUgb3Igd2Vha25lc3Mgb24gb25lIHNpZGUgb2YgdGhlIGJvZHkuCgpGb2xsb3ctdXAgdmlzaXQgaW4gdGhyZWUgbW9udGhzLCBvciBzb29uZXIgaWYgbmVlZGVkLiBSZXN1bHRzIG9mIHRvZGF5J3MgbGFicyB3aWxsIGJlIHNoYXJlZCB0aHJvdWdoIHRoZSBwYXRpZW50IHBvcnRhbCwgYW5kIGEgbnVyc2Ugd2lsbCBjYWxsIGlmIGFueXRoaW5nIG5lZWRzIGF0dGVudGlvbiBiZWZvcmUgdGhlIG5leHQgdmlzaXQuCg=="
+            }
+          }
+        ],
+        "context": {
+          "encounter": [
+            {
+              "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+            }
+          ]
+        }
+      },
+      "request": {
+        "method": "POST",
+        "url": "DocumentReference"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000033",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "a0000000-0000-4000-8000-000000000033",
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "36643-5",
+              "display": "XR Chest 2V"
+            }
+          ],
+          "text": "XR Chest 2V"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "effectiveDateTime": "2024-03-05T10:00:00-05:00",
+        "presentedForm": [
+          {
+            "contentType": "image/png",
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABTUFQRklYVFVSRVBORw=="
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "DiagnosticReport"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000034",
+      "resource": {
+        "resourceType": "Media",
+        "id": "a0000000-0000-4000-8000-000000000034",
+        "status": "completed",
+        "modality": {
+          "coding": [
+            {
+              "system": "http://dicom.nema.org/resources/ontology/DCM",
+              "code": "DX",
+              "display": "Digital Radiography"
+            }
+          ],
+          "text": "Digital Radiography"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "createdDateTime": "2024-03-05T10:00:00-05:00",
+        "content": {
+          "contentType": "image/jpeg",
+          "data": "/9j/4AAQSkZJRgBNQVBGSVhUVVJFSlBFR//Z"
+        }
+      },
+      "request": {
+        "method": "POST",
+        "url": "Media"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000035",
+      "resource": {
+        "resourceType": "ImagingStudy",
+        "id": "a0000000-0000-4000-8000-000000000035",
+        "status": "available",
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "started": "2024-03-05T10:00:00-05:00",
+        "procedureCode": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "399208008",
+                "display": "Plain chest X-ray (procedure)"
+              }
+            ],
+            "text": "Plain chest X-ray (procedure)"
+          }
+        ],
+        "series": [
+          {
+            "uid": "1.2.840.99999999.1",
+            "modality": {
+              "system": "http://dicom.nema.org/resources/ontology/DCM",
+              "code": "DX",
+              "display": "Digital Radiography"
+            },
+            "bodySite": {
+              "system": "http://snomed.info/sct",
+              "code": "51185008",
+              "display": "Thoracic structure (body structure)"
+            }
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "ImagingStudy"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000042",
+      "resource": {
+        "resourceType": "Procedure",
+        "id": "a0000000-0000-4000-8000-000000000042",
+        "status": "completed",
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "715252007",
+              "display": "Scoring of Patient Health Questionnaire-9 (procedure)"
+            }
+          ],
+          "text": "Scoring of Patient Health Questionnaire-9 (procedure)"
+        },
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "performedPeriod": {
+          "start": "2024-03-05T09:15:00-05:00",
+          "end": "2024-03-05T09:25:00-05:00"
+        },
+        "reasonCode": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "171207006",
+                "display": "Depression screening (procedure)"
+              }
+            ],
+            "text": "Depression screening (procedure)"
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "Procedure"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000043",
+      "resource": {
+        "resourceType": "CarePlan",
+        "id": "a0000000-0000-4000-8000-000000000043",
+        "status": "active",
+        "intent": "order",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://snomed.info/sct",
+                "code": "443402002",
+                "display": "Lifestyle education regarding hypertension (procedure)"
+              }
+            ],
+            "text": "Lifestyle education regarding hypertension (procedure)"
+          }
+        ],
+        "subject": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "encounter": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+        },
+        "period": {
+          "start": "2024-03-05T09:00:00-05:00"
+        },
+        "activity": [
+          {
+            "detail": {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "386463000",
+                    "display": "Prescribed activity/exercise education (procedure)"
+                  }
+                ],
+                "text": "Prescribed activity/exercise education (procedure)"
+              },
+              "status": "in-progress"
+            }
+          },
+          {
+            "detail": {
+              "code": {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "413473000",
+                    "display": "Counseling about alcohol consumption (procedure)"
+                  }
+                ],
+                "text": "Counseling about alcohol consumption (procedure)"
+              },
+              "status": "in-progress"
+            }
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "CarePlan"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000044",
+      "resource": {
+        "resourceType": "AllergyIntolerance",
+        "id": "a0000000-0000-4000-8000-000000000044",
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical",
+              "code": "active",
+              "display": "Active"
+            }
+          ]
+        },
+        "type": "allergy",
+        "category": [
+          "food"
+        ],
+        "criticality": "high",
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "762952008",
+              "display": "Peanut (substance)"
+            }
+          ],
+          "text": "Peanut (substance)"
+        },
+        "patient": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "recordedDate": "2001-05-02T09:00:00-04:00",
+        "reaction": [
+          {
+            "manifestation": [
+              {
+                "coding": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "247472004",
+                    "display": "Wheal (finding)"
+                  }
+                ],
+                "text": "Hives"
+              }
+            ]
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "AllergyIntolerance"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000090",
+      "resource": {
+        "resourceType": "Claim",
+        "id": "a0000000-0000-4000-8000-000000000090",
+        "status": "active",
+        "use": "claim",
+        "patient": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "created": "2024-03-05T09:30:00-05:00",
+        "item": [
+          {
+            "sequence": 1,
+            "encounter": [
+              {
+                "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+              }
+            ]
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "Claim"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000091",
+      "resource": {
+        "resourceType": "ExplanationOfBenefit",
+        "id": "a0000000-0000-4000-8000-000000000091",
+        "status": "active",
+        "use": "claim",
+        "patient": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+        },
+        "claim": {
+          "reference": "urn:uuid:a0000000-0000-4000-8000-000000000090"
+        },
+        "created": "2024-03-05T09:30:00-05:00"
+      },
+      "request": {
+        "method": "POST",
+        "url": "ExplanationOfBenefit"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a0000000-0000-4000-8000-000000000092",
+      "resource": {
+        "resourceType": "Provenance",
+        "id": "a0000000-0000-4000-8000-000000000092",
+        "target": [
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000001"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000002"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000020"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000040"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000004"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000021"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000041"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000003"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000010"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000011"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000022"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000023"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000024"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000030"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000031"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000032"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000033"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000034"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000035"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000042"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000043"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000044"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000090"
+          },
+          {
+            "reference": "urn:uuid:a0000000-0000-4000-8000-000000000091"
+          }
+        ],
+        "recorded": "2024-03-05T09:30:00-05:00"
+      },
+      "request": {
+        "method": "POST",
+        "url": "Provenance"
+      }
+    }
+  ]
+}

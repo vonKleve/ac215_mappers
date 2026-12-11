@@ -1,0 +1,37 @@
+{
+  "resourceType": "Bundle",
+  "type": "batch",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:c0000000-0000-4000-8000-000000000010",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "c0000000-0000-4000-8000-000000000010",
+        "identifier": [
+          {
+            "system": "http://hl7.org/fhir/sid/us-npi",
+            "value": "9999994711"
+          }
+        ],
+        "active": true,
+        "name": [
+          {
+            "family": "Moss823",
+            "given": [
+              "Lia612"
+            ],
+            "prefix": [
+              "Dr."
+            ]
+          }
+        ],
+        "gender": "female"
+      },
+      "request": {
+        "method": "POST",
+        "url": "Practitioner",
+        "ifNoneExist": "identifier=http://hl7.org/fhir/sid/us-npi|9999994711"
+      }
+    }
+  ]
+}

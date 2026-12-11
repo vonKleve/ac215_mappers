@@ -1,0 +1,53 @@
+{
+  "resourceType": "Bundle",
+  "type": "batch",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:c0000000-0000-4000-8000-000000000001",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "c0000000-0000-4000-8000-000000000001",
+        "identifier": [
+          {
+            "system": "https://github.com/synthetichealth/synthea",
+            "value": "c0000000-0000-4000-8000-000000000001"
+          }
+        ],
+        "active": true,
+        "name": "MAP FIXTURE CLINIC",
+        "address": [
+          {
+            "city": "Boston",
+            "state": "MA",
+            "country": "US"
+          }
+        ]
+      },
+      "request": {
+        "method": "POST",
+        "url": "Organization",
+        "ifNoneExist": "identifier=https://github.com/synthetichealth/synthea|c0000000-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:c0000000-0000-4000-8000-000000000002",
+      "resource": {
+        "resourceType": "Location",
+        "id": "c0000000-0000-4000-8000-000000000002",
+        "identifier": [
+          {
+            "system": "https://github.com/synthetichealth/synthea",
+            "value": "c0000000-0000-4000-8000-000000000002"
+          }
+        ],
+        "status": "active",
+        "name": "MAP FIXTURE CLINIC"
+      },
+      "request": {
+        "method": "POST",
+        "url": "Location",
+        "ifNoneExist": "identifier=https://github.com/synthetichealth/synthea|c0000000-0000-4000-8000-000000000002"
+      }
+    }
+  ]
+}
