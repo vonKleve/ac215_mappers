@@ -71,7 +71,7 @@ def reindex_patient(patient_id: str) -> ReindexReport:
     for start in range(0, len(todo), EMBED_BATCH):
         batch = todo[start:start + EMBED_BATCH]
         store.upsert(batch, embedder.embed_documents([c.text for c in batch]))
-    store.delete_ids(removed)
+    store.delete_ids(settings.dataset_id, removed)
 
     added = sum(c.id not in stored for c in todo)
     return ReindexReport(added=added, changed=len(todo) - added, removed=len(removed),

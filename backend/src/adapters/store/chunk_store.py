@@ -1,7 +1,8 @@
 """ChunkStore backed by Postgres + pgvector (the `ehr_db` database).
 
 Tables:
-  chunks          one row per chunk, with its embedding
+  chunks          one row per chunk, with its embedding, keyed by (dataset, id): datasets that
+                  share patients (a candidate index next to the live one) keep their own rows
   chunk_datasets  one row per indexed dataset: which embedding model, how many chunks, when
 
 Search is exact (no approximate vector index): every query is limited to one
@@ -9,6 +10,7 @@ patient's rows via the patient_id index, a few thousand at most, so an exact sca
 is fast. An approximate index combined with a patient filter can silently return
 fewer than k results.
 """
+import logging
 import threading
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -17,9 +19,11 @@ import numpy as np
 import psycopg
 from pgvector.psycopg import register_vector
 
+from domains.observability import log_event
 from domains.retrieval.chunks import Chunk, RetrievedChunk
 from domains.retrieval.store.base import ChunkStore, DatasetInfo
 
+logger = logging.getLogger(__name__)
 COLUMNS = "id, patient_id, resource_type, date, text, source_ids, dataset"
 
 
@@ -73,15 +77,17 @@ class PgVectorStore(ChunkStore):
                     f"and re-index.")
             conn.execute(f"""
                 CREATE TABLE IF NOT EXISTS chunks (
-                    id            TEXT PRIMARY KEY,
+                    id            TEXT NOT NULL,
                     patient_id    TEXT NOT NULL,
                     resource_type TEXT NOT NULL,
                     date          DATE,
                     text          TEXT NOT NULL,
                     source_ids    TEXT[] NOT NULL,
                     dataset       TEXT NOT NULL,
-                    embedding     vector({dim}) NOT NULL
+                    embedding     vector({dim}) NOT NULL,
+                    CONSTRAINT chunks_pkey PRIMARY KEY (dataset, id)
                 )""")
+            self._key_chunks_by_dataset(conn)
             conn.execute("CREATE INDEX IF NOT EXISTS chunks_patient_idx ON chunks (patient_id)")
             conn.execute("CREATE INDEX IF NOT EXISTS chunks_dataset_idx ON chunks (dataset)")
             conn.execute("""
@@ -92,17 +98,34 @@ class PgVectorStore(ChunkStore):
                     indexed_at      TIMESTAMPTZ NOT NULL DEFAULT now()
                 )""")
 
+    @staticmethod
+    def _key_chunks_by_dataset(conn: psycopg.Connection) -> None:
+        """A table made before the key was (dataset, id) is keyed by id alone, so indexing a dataset
+        that shares patients with another takes over the other's rows. Switch its key, once: its
+        IDs are unique, so they stay unique within each dataset."""
+        key = [row[0] for row in conn.execute("""
+            SELECT a.attname FROM pg_index i
+            JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = ANY(i.indkey)
+            WHERE i.indrelid = 'chunks'::regclass AND i.indisprimary""")]
+        if key == ["id"]:
+            conn.execute("ALTER TABLE chunks DROP CONSTRAINT chunks_pkey, "
+                         "ADD CONSTRAINT chunks_pkey PRIMARY KEY (dataset, id)")
+            log_event(logger, logging.INFO, "chunk_key_changed", "The chunks table is now keyed by (dataset, id)")
+
     def upsert(self, chunks: Sequence[Chunk], embeddings: Sequence[np.ndarray]) -> None:
         if len(chunks) != len(embeddings):
             raise ValueError("chunks and embeddings must have the same length")
         rows = [(c.id, c.patient_id, c.resource_type, c.date, c.text, c.source_ids,
                  c.dataset, np.asarray(e, dtype=np.float32))
                 for c, e in zip(chunks, embeddings)]
+        # The conflict names the key, not its columns, so the insert also works on a table still
+        # keyed by id alone: the app writes sign-ups and uploads before the next ingestion run
+        # switches the key (_key_chunks_by_dataset)
         with self.connection() as conn, conn.cursor() as cur:
             cur.executemany(f"""
                 INSERT INTO chunks ({COLUMNS}, embedding)
                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-                ON CONFLICT (id) DO UPDATE SET
+                ON CONFLICT ON CONSTRAINT chunks_pkey DO UPDATE SET
                     patient_id = EXCLUDED.patient_id, resource_type = EXCLUDED.resource_type,
                     date = EXCLUDED.date, text = EXCLUDED.text, source_ids = EXCLUDED.source_ids,
                     dataset = EXCLUDED.dataset, embedding = EXCLUDED.embedding""", rows)
@@ -118,11 +141,13 @@ class PgVectorStore(ChunkStore):
             return {r[0]: r[1] for r in conn.execute(
                 "SELECT id, text FROM chunks WHERE patient_id = %s AND dataset = %s", (patient_id, dataset))}
 
-    def delete_ids(self, ids: Sequence[str]) -> int:
+    def delete_ids(self, dataset: str, ids: Sequence[str]) -> int:
+        """Deletes these chunks of one dataset; another dataset's chunks with the same IDs stay."""
         if not ids:
             return 0
         with self.connection(vectors=False) as conn:
-            return conn.execute("DELETE FROM chunks WHERE id = ANY(%s)", (list(ids),)).rowcount
+            return conn.execute("DELETE FROM chunks WHERE dataset = %s AND id = ANY(%s)",
+                                (dataset, list(ids))).rowcount
 
     def delete_dataset(self, dataset: str) -> int:
         with self.connection(vectors=False) as conn:

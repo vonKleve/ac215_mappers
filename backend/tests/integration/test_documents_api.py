@@ -130,10 +130,11 @@ class FakeIndex:
     def patient_chunk_texts(self, patient_id: str, dataset: str) -> dict[str, str]:
         return {c.id: c.text for c in self.chunks.values() if c.patient_id == patient_id and c.dataset == dataset}
 
-    def delete_ids(self, ids: list[str]) -> int:
-        for chunk_id in ids:
-            self.chunks.pop(chunk_id, None)
-        return len(ids)
+    def delete_ids(self, dataset: str, ids: list[str]) -> int:
+        doomed = [i for i in ids if i in self.chunks and self.chunks[i].dataset == dataset]
+        for chunk_id in doomed:
+            del self.chunks[chunk_id]
+        return len(doomed)
 
     def texts(self, patient_id: str) -> list[str]:
         return [c.text for c in self.chunks.values() if c.patient_id == patient_id]
