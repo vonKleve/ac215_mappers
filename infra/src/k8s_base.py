@@ -17,6 +17,7 @@ import pulumi_kubernetes as k8s
 
 from cloud_run import app_extra_env, env_values
 from config import project
+from datasets import live
 from gke import cluster, k8s_provider
 from secret_store import secret_values
 from service_accounts import app_sa, ingestion_sa
@@ -51,11 +52,12 @@ def get_create_workload_account(name: str, google_account: gcp.serviceaccount.Ac
 app_account = get_create_workload_account("app", app_sa)
 ingestion_account = get_create_workload_account("ingestion", ingestion_sa)
 
-# The same values as the Cloud Run app service's environment, without the secrets
+# The same values as the Cloud Run app service's environment, without the secrets, but the live
+# dataset: Cloud Run serves the candidate (datasets.py)
 app_env = k8s.core.v1.ConfigMap(
     "app-env",
     metadata={"namespace": namespace.metadata.name},
-    data=env_values("app", app_extra_env),
+    data=env_values("app", {**app_extra_env, "RAG_DATASET_ID": live.name}),
     opts=in_cluster,
 )
 

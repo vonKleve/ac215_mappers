@@ -2,7 +2,8 @@
 pipeline calls and starts. Visitors use the copies in the cluster (k8s_*.py), behind frontend.
 
 They run images from images.py with their environment from infra/env/*.yaml, read their secrets from
-Secret Manager, and reach HAPI and Cloud SQL through the subnet (Direct VPC egress).
+Secret Manager, and reach HAPI and Cloud SQL through the subnet (Direct VPC egress). Both serve and
+load the candidate dataset (datasets.py), which the pipeline scores before it goes live.
 """
 import re
 from pathlib import Path
@@ -13,6 +14,7 @@ import yaml
 
 from apis import apis
 from config import app_invokers, project, region
+from datasets import candidate
 from hapi_vm import fhir_server_url
 from images import app_image, ingestion_image
 from network import network, subnet
@@ -67,7 +69,7 @@ app_service = gcp.cloudrunv2.Service(
                 "SESSION_SECRET": session_secret.secret_id,
                 "ADMIN_PASSWORD": admin_password_secret.secret_id,
                 "DEMO_PATIENT_PASSWORD": demo_patient_password_secret.secret_id,
-            }, app_extra_env),
+            }, {**app_extra_env, "RAG_DATASET_ID": candidate.name}),   # the cluster's app serves live
             # /health answers as soon as the app runs; 12 tries, 5 s apart, cover a cold start
             "startup_probe": {
                 "http_get": {"path": "/health", "port": 8000},
@@ -93,20 +95,6 @@ gcp.cloudrunv2.ServiceIamMember(
 
 # ------- the ingestion job -------
 
-# The demo load, as the ingestion service in compose.yaml (keep the two in sync): 5 of the
-# 20 patients of synthea-boston-v2, as dataset synthea-boston-v2-demo (RAG_DATASET_ID of app)
-INGEST_ARGS = [
-    "-m", "cli.ingest", "all",
-    "--fhir-dir", "data/raw/synthea-boston-v2/fhir",
-    "--dataset", "synthea-boston-v2-demo",
-    "--patients",
-    "bff9d9d5-ee3d-d852-9c67-36d8361a4a4a",  # Rosario Ortiz: lab trends (LDL, HbA1c), hypertension
-    "ba419d35-0dfe-8af7-347c-eebf02485a56",  # Corie Greenholt: several chronic conditions
-    "aee7bbe1-0c45-c028-1e62-1f4cdb30c273",  # Antonia Garibay: a child, no cholesterol results
-    "c86c400e-ff88-a1e3-2e23-caa4d8311f47",  # Herschel Greenfelder: the thinnest record
-    "35b353dd-402b-571a-d67a-af0a104d0854",  # Karina Runolfsson: emphysema, inhalers
-]
-
 # pulumi up only defines the job; it runs when started by hand (see README.md). The bundles
 # bucket is mounted read-only at data/raw; the job writes data/processed in memory, which
 # counts against the memory limit. A failed run is rerun by hand: it skips what is done
@@ -124,7 +112,7 @@ ingestion_job = gcp.cloudrunv2.Job(
         "containers": [{
             "image": ingestion_image.ref, # by digest
             "commands": ["python"],
-            "args": INGEST_ARGS,
+            "args": candidate.ingest_args(),   # env/datasets.yaml; the demo load is also compose.yaml's
             # 4 GiB: bge-base is about twice MiniLM's size, and data/processed is in memory too
             "resources": {"limits": {"cpu": "2", "memory": "4Gi"}},
             "envs": env_vars("ingestion", {"DATABASE_URL": database_url.secret_id}),

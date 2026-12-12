@@ -157,6 +157,8 @@ activemq-data/
 env/
 venv/
 ENV/
+# ...but not infra/env/, the containers' environments, which env/ (and ENV/) above would match
+!/infra/env/
 env.bak/
 venv.bak/
 

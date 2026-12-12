@@ -40,7 +40,7 @@ def test_map_deployer_has_exactly_the_listed_roles(deploy) -> None:
                if inputs.get("member") == DEPLOYER and "project" in inputs}
     assert granted == set(sys.modules["github_deploy"].DEPLOY_ROLES)
     assert not granted & {"roles/owner", "roles/editor"}
-    assert len(granted) == 13
+    assert len(granted) == 14
 
 
 def test_map_deployer_may_use_the_state_key(deploy) -> None:
