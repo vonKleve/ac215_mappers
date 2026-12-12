@@ -127,7 +127,7 @@ ci_provider = gcp.iam.WorkloadIdentityPoolProvider(
     "github-ci-provider",
     workload_identity_pool_id=ci_pool.workload_identity_pool_id,
     workload_identity_pool_provider_id="ac215-mappers-ci",
-    display_name="ac215_mappers, ci.yml on any branch",
+    display_name="ac215_mappers, ci.yml, any ref",   # Google allows 32 characters at most
     attribute_mapping={
         "google.subject": "assertion.sub",
         "attribute.repository_id": "assertion.repository_id",

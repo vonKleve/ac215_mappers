@@ -104,3 +104,10 @@ def test_ci_tokens_may_act_only_as_the_dvc_reader_which_has_no_role_here(deploy)
     assert (binding["role"], binding["member"]) == ("roles/iam.workloadIdentityUser", CI_POOL)
     assert "map-dvc-reader" in binding["serviceAccountId"]
     assert not [name for name, inputs in resources.items() if inputs.get("member") == DVC_READER]
+
+
+# Google refuses a longer one when it creates the pool or provider, and preview doesn't check it.
+# On 12 December, a 35-character name made CD's deploys of #80 fail
+@pytest.mark.parametrize("name", ["github-pool", "github-provider", "github-ci-pool", "github-ci-provider"])
+def test_pool_and_provider_display_names_fit_googles_limit(deploy, name: str) -> None:
+    assert len(deploy()[name]["displayName"]) <= 32
