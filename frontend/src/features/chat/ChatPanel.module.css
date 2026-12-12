@@ -45,6 +45,30 @@
   margin-top: 0.5rem;
 }
 
+/* Tables (GitHub-flavoured Markdown), e.g. readings over time */
+.tableScroll {
+  overflow-x: auto;
+  margin: 0.5rem 0;
+}
+
+.tableScroll table {
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.tableScroll th,
+.tableScroll td {
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--color-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tableScroll th {
+  background: var(--color-bg);
+  font-weight: 600;
+}
+
 .citation {
   color: var(--color-primary);
   font-weight: 500;
