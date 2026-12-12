@@ -43,6 +43,13 @@
   background: rgba(0, 0, 0, 0.02);
 }
 
+/* The record a citation pointed to */
+.table tbody tr.cited,
+.table tbody tr.cited:hover {
+  background: rgba(26, 115, 232, 0.1);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
 .dateCell {
   white-space: nowrap;
   width: 1%;
