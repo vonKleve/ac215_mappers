@@ -1,0 +1,25 @@
+# Which dataset each copy of app serves, and how the ingestion job loads each one.
+#
+#   live       the cluster's app, which visitors use, and the cluster's ingestion job (k8s_*.py)
+#   candidate  the Cloud Run copy of app, which the evaluation pipeline scores, and the Cloud Run
+#              ingestion job that the pipeline runs first (cloud_run.py)
+#
+# Both indexes are in the same database, kept apart by the dataset name. To try new data: push it
+# with DVC, add it below, set `candidate` to it, and merge. CD then evaluates it on Cloud Run and,
+# when Tier 1 and Tier 2 pass, opens a pull request that sets `live` to it. Merging that pull
+# request promotes it; reverting it rolls back. When nothing is being tried, candidate = live.
+#
+# A candidate must include the evaluation sets' patients (the 5 demo patients below), or the
+# evaluation has nothing to score and fails.
+live: synthea-boston-v2-demo
+candidate: synthea-boston-v2-demo
+
+datasets:
+  synthea-boston-v2-demo:
+    folder: synthea-boston-v2          # data/raw/<folder>/fhir, in DVC and in the bundles bucket
+    patients:                          # only these; leave the list out to load the whole folder
+      - bff9d9d5-ee3d-d852-9c67-36d8361a4a4a   # Rosario Ortiz: lab trends (LDL, HbA1c), hypertension
+      - ba419d35-0dfe-8af7-347c-eebf02485a56   # Corie Greenholt: several chronic conditions
+      - aee7bbe1-0c45-c028-1e62-1f4cdb30c273   # Antonia Garibay: a child, no cholesterol results
+      - c86c400e-ff88-a1e3-2e23-caa4d8311f47   # Herschel Greenfelder: the thinnest record
+      - 35b353dd-402b-571a-d67a-af0a104d0854   # Karina Runolfsson: emphysema, inhalers

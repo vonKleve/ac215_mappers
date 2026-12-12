@@ -50,7 +50,8 @@ DEPLOY_ROLES = [
     "roles/iam.serviceAccountAdmin",           # service_accounts.py, and who may act as each account
     "roles/iam.serviceAccountUser",            # to run Cloud Run, the VM and the pods as their accounts
     "roles/resourcemanager.projectIamAdmin",   # the project-wide grants (gcp.projects.IAMMember)
-    "roles/iam.workloadIdentityPoolAdmin",     # this file's pool and provider
+    "roles/iam.workloadIdentityPoolAdmin",     # this file's pools and providers
+    "roles/aiplatform.user",                   # CD's ML flow: submits the evaluation pipeline (Vertex AI)
 ]
 
 kept = pulumi.ResourceOptions(depends_on=apis, protect=protect)

@@ -5,13 +5,15 @@ never runs on a schedule. A run starts by hand when new data arrives (Kubernetes
 
 A run does what the Cloud Run job does (cloud_run.py): the same image, command, environment and
 resources, as the Kubernetes account `ingestion`, which acts as map-ingestion (k8s_base.py). It loads
-the demo patients (INGEST_ARGS) and skips what HAPI and pgvector already hold, so a second run
-changes nothing. The evaluation pipeline still starts the Cloud Run job, not this one.
+the live dataset (env/datasets.yaml), where the Cloud Run job loads the candidate, and skips what HAPI
+and pgvector already hold, so a second run changes nothing. The evaluation pipeline starts the Cloud
+Run job, not this one.
 """
 import pulumi
 import pulumi_kubernetes as k8s
 
-from cloud_run import INGEST_ARGS, env_values
+from cloud_run import env_values
+from datasets import live
 from gke import k8s_provider
 from images import ingestion_image
 from k8s_base import app_secrets, ingestion_account, namespace
@@ -41,7 +43,7 @@ ingestion_cronjob = k8s.batch.v1.CronJob(
                         "name": "ingestion",
                         "image": ingestion_image.ref,   # by digest
                         "command": ["python"],
-                        "args": INGEST_ARGS,
+                        "args": live.ingest_args(),
                         # only DATABASE_URL from the app's Secret, not app's other secrets
                         "env": [{"name": key, "value": value} for key, value in env_values("ingestion").items()]
                                + [{"name": "DATABASE_URL", "value_from": {"secret_key_ref": {
