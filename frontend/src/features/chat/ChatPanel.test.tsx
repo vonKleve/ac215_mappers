@@ -119,6 +119,26 @@ describe("ChatPanel", () => {
     renderChat([{ role: "assistant", content: "Normal range [3.5 to 5.0] and [see notes]." }]);
     expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
+
+  it("shows a Markdown table as a table, with its citations as links", () => {
+    renderChat([{
+      role: "assistant",
+      content: [
+        "Here is your history:",
+        "",
+        "| Date | LDL |",
+        "| :--- | ---: |",
+        "| 2026-06-17 | 107.44 mg/dL [Observation/a-1] |",
+        "| 2025-06-17 | 117.48 mg/dL |",
+      ].join("\n"),
+    }]);
+
+    const table = screen.getByRole("table");
+    expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Date", "LDL"]);
+    expect(screen.getAllByRole("row")).toHaveLength(3);
+    expect(table).toContainElement(screen.getByRole("link", { name: "Observation/a-1" }));
+    expect(screen.queryByText(/\| :---/)).not.toBeInTheDocument();
+  });
 });
 
 describe("ChatPanel typed-out answers", () => {

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useNavigate } from "react-router";
 import { useSessionData } from "@/session/SessionData";
 import { ask } from "@/api/endpoints";
@@ -13,6 +14,9 @@ import styles from "./ChatPanel.module.css";
 // One citation, such as Observation/123; a bracket may hold several, separated by commas or semicolons
 const CITATION = String.raw`[A-Za-z]+\/[^\],;\s]+`;
 const CITATION_GROUP = new RegExp(String.raw`\[(${CITATION}(?:\s*[,;]\s*${CITATION})*)\]`, "g");
+
+// GitHub-flavoured Markdown: the model often answers a trend question with a table
+const REMARK_PLUGINS = [remarkGfm];
 
 /**
  * Convert inline citations like [Observation/123] into Markdown links to that record in the Records
@@ -197,7 +201,14 @@ function CitationMarkdown({
 
   return (
     <Markdown
+      remarkPlugins={REMARK_PLUGINS}
       components={{
+        // A wide table scrolls inside the bubble instead of widening it
+        table: ({ children }) => (
+          <div className={styles.tableScroll}>
+            <table>{children}</table>
+          </div>
+        ),
         a: ({ href, children }) => {
           if (!href) return <span>{children}</span>;
           // Intercept citation links (/app/records?type=...&record=...)
