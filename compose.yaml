@@ -2,7 +2,7 @@ services:
   postgres:
     image: pgvector/pgvector:pg18
     container_name: postgres-dev
-    environment: 
+    environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: mysecretpassword
@@ -102,7 +102,7 @@ services:
     environment:
       GOOGLE_APPLICATION_CREDENTIALS: /secrets/data-service-account.json
     working_dir: /app
-    
+
   ###############################################################
   # Seed data: one-off jobs, only run with `--profile seed`, e.g.
   #   docker compose --profile seed up ingestion

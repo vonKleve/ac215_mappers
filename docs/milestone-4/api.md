@@ -8,7 +8,7 @@ The app also publishes its schema at `/docs` (Swagger) and `/openapi.json`.
 ## Endpoints
 
 **On patient identification**: Client logs in with a patient ID and password (or, as the admin, the admin password), gets a session token, and sends it with every later call.
-The token, not the request, decides which patient a call is about. 
+The token, not the request, decides which patient a call is about.
 
 | Method and path | Session (admin/patient) | Body → response |
 |---|---|---|

@@ -171,4 +171,3 @@ def _reindex(patient_id: str) -> None:
         return
     log_event(logger, logging.INFO, "patient_reindexed", "patient re-indexed", added=report.added,
               changed=report.changed, removed=report.removed, unchanged=report.unchanged)
-

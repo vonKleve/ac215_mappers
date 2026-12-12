@@ -538,6 +538,21 @@ uv run ruff check . && (cd backend && uv run lint-imports)
 [docs/milestone-4/testing.md](docs/milestone-4/testing.md) describes the tools, what each kind of test
 covers, and the coverage.
 
+### Pre-commit hooks
+
+[`.pre-commit-config.yaml`](.pre-commit-config.yaml) runs fast checks on the staged files before each commit, so
+CI finds fewer problems: Ruff and the import layers (with the versions in `uv.lock`, as CI), YAML and TOML
+syntax, merge conflict markers, private keys, files over 1 MB (data goes to DVC), trailing whitespace and the
+final newline. Saved evaluation outputs, labeling sheets and test fixtures are left as they are. Set it up
+once, from the repo root:
+
+```bash
+uvx pre-commit install           # every `git commit` now runs the hooks
+uvx pre-commit run --all-files   # run them on the whole repo
+```
+
+The frontend's checks (`tsc`, ESLint) need Node, so they stay in `npm run lint` and CI.
+
 ### Continuous integration
 
 GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every pull request and on

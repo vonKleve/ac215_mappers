@@ -20,7 +20,7 @@ psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-E
 
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO hapi_svc;
     ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO hapi_svc;
-    
+
     -- Configure ehr database
     \c ehr_db;
     GRANT ALL ON SCHEMA public TO ehr_admin;
