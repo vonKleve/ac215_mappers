@@ -61,13 +61,13 @@ One row per chunk.
 
 | Column | Type | Meaning |
 |---|---|---|
-| `id` | text, primary key | What MAP cites; see [chunk IDs](#chunk-ids) |
+| `id` | text, key with `dataset` | What MAP cites; see [chunk IDs](#chunk-ids) |
 | `patient_id` | text, indexed | The patient's UUID. Every search filters on it. |
 | `resource_type` | text | FHIR type, or `ObservationSeries` for a history chunk |
 | `date` | date | When it happened; null if the record has no date |
 | `text` | text | The readable sentence: what is embedded and what the LLM reads |
 | `source_ids` | text[] | HAPI record IDs the chunk was built from (every reading's Observation ID for a history chunk) |
-| `dataset` | text | Version tag, e.g. `synthea-boston-v2` |
+| `dataset` | text, key with `id` | Version tag, e.g. `synthea-boston-v2`. Datasets that share patients keep their own rows |
 | `embedding` | vector(384) or vector(768) | `sentence-transformers/all-MiniLM-L6-v2` (384, the default) or `BAAI/bge-base-en-v1.5` (768, with `compose.bge.yaml`, in its own database `ehr_db_bge`); changing the model means re-indexing |
 
 `ehr_db.chunk_datasets` has one row per indexed dataset: `dataset`, `embedding_model`,
@@ -183,6 +183,16 @@ before the top-k, so you still get up to k results from the rows that match.
   column holds one vector size, so each model gets its own database: `ehr_db` for MiniLM,
   `ehr_db_bge` for bge-base. `index --reset` re-embeds a dataset with the same model; it can't
   change the model.
+
+## Tests
+
+- **Unit tests** (`backend/tests/unit/test_ingestion_*.py`, `test_ingest_cli.py`): the loader, chunker,
+  indexer and command line on a small Synthea-shaped folder, `backend/tests/fixtures/ingestion/fhir`
+  (2 patients and the shared bundles), with HAPI, the vector store and the embedding model faked
+  (`backend/tests/unit/ingestion_fixture.py`; the fake HAPI applies a transaction as the server does).
+- **The store's SQL** (`backend/tests/integration/test_chunk_store_postgres.py`): on a real Postgres with
+  pgvector, each test in a database of its own; set `MAP_TEST_DATABASE_URL` (CI's backend job has one).
+- **The image:** CI's System job loads the e2e fixture patient with the ingestion image itself.
 
 ## Code map
 

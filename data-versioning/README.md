@@ -72,6 +72,15 @@ git push --atomic origin <branch> dataset_vN
 Always `dvc push` before `git push`: otherwise teammates get a pointer to files the
 bucket doesn't have yet.
 
+## The CI check
+
+CI's `DVC` job runs when a pointer, `.dvc/` or `data-versioning/` changes. It checks that the image has
+DVC 3.67.1, that the committed `.dvc/config` pushes to the team's bucket (a remote of your own belongs in
+`.dvc/config.local`), and that everything each pointer names is in the bucket, reading only the folder
+listings ([`check_pointers.py`](check_pointers.py)). That catches a pointer committed without
+`dvc push`. Run the same check here:
+`docker compose run --rm -T dvc python data-versioning/check_pointers.py`.
+
 ## The demo and DVC
 
 The demo's raw data is `synthea-boston-v2` (the seed job loads 5 of its 20 patients). There are
@@ -96,6 +105,10 @@ The cloud ingestion job doesn't run DVC. It reads plain FHIR files from its own 
 cloud in two steps: `dvc pull` the folder here, then upload it to that bucket
 ([cloud runbook, step 5](../docs/runbooks/cloud.md#5-load-the-data)). The DVC bucket stays the
 source of truth; the bundles bucket holds a working copy of the folders the cloud uses.
+
+For a dataset the app should serve, CD does both steps itself: list it in
+[`infra/env/datasets.yaml`](../infra/env/datasets.yaml) as the candidate and merge
+([the ML flow](../infra/README.md#the-ml-flow)). CD reads the DVC bucket as `map-deployer`.
 
 ## How it works
 
