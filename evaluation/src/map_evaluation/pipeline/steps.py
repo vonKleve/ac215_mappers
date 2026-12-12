@@ -9,8 +9,11 @@ Tier 1's four (ingest, select, evaluate, gate), then Tier 2's three (ask, judge,
     python -m map_evaluation.pipeline.steps judge    --app-url URL --data-bucket B --answers A --judged J ...
     python -m map_evaluation.pipeline.steps tier2-gate --results J
 
-ingest writes to the live Cloud SQL and HAPI: the job only adds what is missing, and the step never
-passes overrides, so it can't add --force or --reset.
+ingest runs the Cloud Run ingestion job as Pulumi defines it, which loads the candidate dataset
+(infra/env/datasets.yaml) into the Cloud SQL and HAPI that the live app uses too, under the
+candidate's own dataset name. The job only adds what is missing, and the step never passes
+overrides, so it can't add --force or --reset. The steps that read patient files read them from the
+candidate's folder in the bundles bucket (--data-folder).
 """
 import argparse
 import hashlib
@@ -28,9 +31,18 @@ from map_evaluation.pipeline import gcp
 
 # W&B names the question artifact after the file: the cloud patients' part of tier1.v2.jsonl
 SELECTED_FILE_NAME = "tier1.v2-cloud.jsonl"
-MANIFEST = "synthea-boston-v2/manifest.json"
-# A patient's FHIR bundle in the bundles bucket (the ingestion job reads the same files)
-BUNDLE = "synthea-boston-v2/fhir/{patient_id}.json"
+# The dataset's folder in the bundles bucket, unless --data-folder names another (the stack output
+# candidate_folder, which the run request passes)
+DATA_FOLDER = "synthea-boston-v2"
+
+
+def manifest_object(folder: str) -> str:
+    return f"{folder}/manifest.json"
+
+
+def bundle_object(folder: str, patient_id: str) -> str:
+    """A patient's FHIR bundle in the bundles bucket: the file the ingestion job loaded."""
+    return f"{folder}/fhir/{patient_id}.json"
 
 
 def select_questions(lines: Iterable[str], patients: set[str]) -> list[str]:
@@ -86,7 +98,7 @@ def evaluate(args: argparse.Namespace) -> None:
     with gcp.client() as http:
         wandb_key = gcp.read_secret(http, args.project, args.wandb_secret)
         admin_password = gcp.read_secret(http, args.project, args.admin_password_secret)
-        manifest = gcp.read_object(http, args.data_bucket, MANIFEST)
+        manifest = gcp.read_object(http, args.data_bucket, manifest_object(args.data_folder))
     os.environ.update({"EVAL_ID_TOKEN": token, "MAP_ADMIN_PASSWORD": admin_password,
                        "WANDB_API_KEY": wandb_key, "WANDB_DIR": tempfile.gettempdir()})
     args.results.parent.mkdir(parents=True, exist_ok=True)
@@ -126,7 +138,7 @@ def ask(args: argparse.Namespace) -> None:
                        "MAP_PATIENT_PASSWORD": patient_password})
     args.answers.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as fhir_dir:
-        copy_bundles(args.data_bucket, patients, Path(fhir_dir))
+        copy_bundles(args.data_bucket, args.data_folder, patients, Path(fhir_dir))
         tier2.main([str(args.questions), "--base-url", args.app_url, "--split", args.split,
                     "--runs", str(args.runs), "--fhir-dir", fhir_dir, "--out", str(args.answers)])
 
@@ -148,20 +160,20 @@ def judge_answers(args: argparse.Namespace) -> None:
                        "WANDB_DIR": tempfile.gettempdir(), "GOOGLE_CLOUD_PROJECT": args.project})
     args.judged.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as fhir_dir:
-        copy_bundles(args.data_bucket, patients, Path(fhir_dir))
+        copy_bundles(args.data_bucket, args.data_folder, patients, Path(fhir_dir))
         judge.main([str(args.answers), "--questions", str(args.questions), "--base-url", args.app_url,
                     "--fhir-dir", fhir_dir, "--judge-model", args.judge_model, "--out", str(args.judged),
                     "--wandb", "--wandb-entity", args.wandb_entity, "--wandb-project", args.wandb_project,
                     "--wandb-group", "vertex-pipeline", "--name", f"tier2-{answers['config']['split']}"])
 
 
-# Copies the patients' FHIR bundles from the bucket into `folder`, as <patient ID>.json: the
-# citation check and the judge read each cited record's fields from them
-def copy_bundles(bucket: str, patients: Iterable[str], folder: Path) -> None:
+# Copies the patients' FHIR bundles from the dataset's folder in the bucket into `destination`, as
+# <patient ID>.json: the citation check and the judge read each cited record's fields from them
+def copy_bundles(bucket: str, data_folder: str, patients: Iterable[str], destination: Path) -> None:
     with gcp.client() as http:
         for patient_id in patients:
-            bundle = gcp.read_object(http, bucket, BUNDLE.format(patient_id=patient_id))
-            (folder / f"{patient_id}.json").write_bytes(bundle)
+            bundle = gcp.read_object(http, bucket, bundle_object(data_folder, patient_id))
+            (destination / f"{patient_id}.json").write_bytes(bundle)
 
 
 def gate(args: argparse.Namespace) -> None:
@@ -216,6 +228,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--project", required=True)
     p.add_argument("--app-url", required=True)
     p.add_argument("--data-bucket", required=True, help="the bundles bucket, for the manifest's SHA-256")
+    p.add_argument("--data-folder", default=DATA_FOLDER, help="the dataset's folder in the bundles bucket")
     p.add_argument("--questions", type=Path, required=True)
     p.add_argument("--source-questions", type=Path, required=True, help="the file the questions came from")
     p.add_argument("--results", type=Path, required=True)
@@ -238,6 +251,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--project", required=True, help="where the password secrets are")
     p.add_argument("--app-url", required=True)
     p.add_argument("--data-bucket", required=True, help="the bundles bucket, for the citation check")
+    p.add_argument("--data-folder", default=DATA_FOLDER, help="the dataset's folder in the bundles bucket")
     p.add_argument("--questions", type=Path, required=True, help="the Tier 2 questions (EV-1)")
     p.add_argument("--answers", type=Path, required=True, help="where the answers and their scores go")
     p.add_argument("--split", choices=["dev", "test", "all"], default="dev")
@@ -250,6 +264,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("--project", required=True, help="where Vertex AI and the secrets are")
     p.add_argument("--app-url", required=True, help="the cited chunks come from its POST /api/v1/rag/chunks")
     p.add_argument("--data-bucket", required=True, help="the bundles bucket, for the cited records' FHIR fields")
+    p.add_argument("--data-folder", default=DATA_FOLDER, help="the dataset's folder in the bundles bucket")
     p.add_argument("--questions", type=Path, required=True, help="the question file the answers came from")
     p.add_argument("--answers", type=Path, required=True, help="the ask step's answers")
     p.add_argument("--judged", type=Path, required=True, help="where the judged answers go")
