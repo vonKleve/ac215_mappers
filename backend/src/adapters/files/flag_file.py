@@ -15,8 +15,8 @@ class FlagFile(Protocol):
 
 class GcsFlagFile:
     def __init__(self, uri: str) -> None:
-        self._bucket, _, self._name = uri.removeprefix("gs://").partition("/")
-        self._blob = None
+        self._bucket_name, _, self._name = uri.removeprefix("gs://").partition("/")
+        self._bucket = None
 
     def read_text(self) -> str | None:
         from google.api_core.exceptions import NotFound
@@ -24,11 +24,15 @@ class GcsFlagFile:
 
         # The client is made on the first read, not in __init__, so a failure to make it (e.g. no
         # credentials) is an unreadable file, handled by the reader, not an error on every request
-        if self._blob is None:
-            self._blob = storage.Client().bucket(self._bucket).blob(self._name)
+        if self._bucket is None:
+            self._bucket = storage.Client().bucket(self._bucket_name)
+        # A new Blob on every read: a download stores the object's generation on the Blob, and the
+        # next download from that Blob asks for that generation. The config bucket keeps old
+        # versions, so a reused Blob would serve the first version it read until the app restarts.
+        blob = self._bucket.blob(self._name)
         # retry=None: the default retry can hold a request for up to 120 s during a GCS outage
         try:
-            return self._blob.download_as_text(timeout=READ_TIMEOUT_S, retry=None)
+            return blob.download_as_text(timeout=READ_TIMEOUT_S, retry=None)
         except NotFound:
             return None
 
