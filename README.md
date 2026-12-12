@@ -376,7 +376,7 @@ Which data each container uses:
 |---|---|
 | `synthea-generator` | Writes `data/raw/synthea-boston-v2`, byte-identical to the copy in `dataset_v3` |
 | `ingestion` | Reads `data/raw/synthea-boston-v2` and loads 5 patients as `synthea-boston-v2-demo` |
-| `app` | Serves `synthea-boston-v2-demo` (`RAG_DATASET_ID` in `backend/.env.local-docker`, and in `infra/env/app.yaml` for the cloud) |
+| `app` | Serves `synthea-boston-v2-demo` (`RAG_DATASET_ID` in `backend/.env.local-docker`; in the cloud, [`infra/env/datasets.yaml`](infra/env/datasets.yaml)) |
 | `dvc` | Pushes and pulls `data/raw` |
 
 You do not need DVC to run the demo: the seed job generates the same files.
@@ -476,9 +476,8 @@ docker compose up -d app
 * Get `synthea-boston-v1` and Coherent with DVC (below). The seed job only generates `synthea-boston-v2`.
 * A load can be stopped and run again: it skips what is already loaded.
 * After changing the chunker, re-embed a dataset with `--reset`. Another embedding model needs its own database ([Search index tables](#search-index-tables)).
-* The search index keys chunks by FHIR ID alone, so datasets that share patients take those
-  patients from each other (`synthea-boston-v1` and `-v2` share seed 42; the 1k set shares its
-  patients with its mini set). Load one at a time.
+* Datasets that share patients (`synthea-boston-v1` and `-v2` share seed 42; the 1k set shares its
+  patients with its mini set) keep their own chunks: the search index keys chunks by dataset and FHIR ID.
 * The MS3 evaluation data, `synthea-boston-1k` and its 50-patient mini set:
   [Getting the data](evaluation/datasets/synth/REFERENCE.md#getting-the-data).
 
@@ -553,9 +552,12 @@ every push to `master`; the Actions tab shows each run, and each job's command i
 | Infra | The Pulumi program's tests |
 | Frontend | `tsc`, ESLint, the Vitest unit tests with coverage, the Vite build |
 | System | Starts the stack in Docker Compose with a stub language model, then runs the system tests and the Playwright tests |
+| Synthea | When `synthea/` changes: builds the generator image, generates 2 patients with the pinned settings and compares their checksums with `synthea/ci-check-manifest.json`; `profile.py` and `test_patients.py` must finish on them |
+| DVC | When a pointer, `.dvc/` or `data-versioning/` changes: the DVC image builds with DVC 3.67.1, `.dvc/config` pushes to the team's bucket, and every pointer's data is in the bucket (`data-versioning/check_pointers.py`; the bucket part runs once CI's read-only sign-in is set up) |
 | Docker build | The `app`, `ingestion`, `evaluation` and `frontend` images whose inputs changed |
 
-Nothing is deployed from CI, and no job calls Gemini, W&B or Google Cloud.
+Nothing is deployed from CI, and no job calls Gemini or W&B. Only the DVC job reaches Google Cloud, to
+read the DVC bucket, through a sign-in that can do nothing else ([infra/README.md](infra/README.md#read-only-sign-in-for-cis-dvc-check)).
 
 ### Continuous deployment
 
@@ -566,6 +568,14 @@ through `kubectl port-forward` and through the public URL, and rolls back to the
 before if the deploy or the check fails. A change to Markdown or `docs/` only deploys nothing, and a
 paused stack stays paused. [infra/README.md](infra/README.md#continuous-deployment) has the steps,
 the one-time setup and how to roll back by hand.
+
+**New data (the ML flow).** [`infra/env/datasets.yaml`](infra/env/datasets.yaml) says which dataset
+each copy of `app` serves: the cluster's, which visitors use, the `live` one; the Cloud Run copy the
+`candidate`. A data pull request pushes the data with DVC, lists it there and sets `candidate`. After
+the merge deploys, CD copies the candidate from DVC into the bundles bucket, runs the evaluation
+pipeline on the Cloud Run copy (it loads the candidate, then Tier 1 and Tier 2, each with its gate),
+and, when both pass, opens a pull request that sets `live` to it. Merging that pull request promotes
+it; reverting it rolls back. [infra/README.md](infra/README.md#the-ml-flow) has the details.
 
 ---
 

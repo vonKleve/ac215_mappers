@@ -24,9 +24,6 @@ COMPUTED = {
                                       "masterAuth": {"clusterCaCertificate": "Y2EtY2VydA=="}},
     # the address of a reserved IP, which k8s_ingress.py writes into the frontend's hostname
     "gcp:compute/globalAddress:GlobalAddress": {"address": "203.0.113.20"},
-    # the pool's full name, which github_deploy.py writes into who may act as map-deployer
-    "gcp:iam/workloadIdentityPool:WorkloadIdentityPool": {
-        "name": "projects/123/locations/global/workloadIdentityPools/github"},
 }
 
 
@@ -56,6 +53,10 @@ class RecordingMocks(pulumi.runtime.Mocks):
         if args.typ.startswith("kubernetes:") and "name" not in args.inputs.get("metadata", {}):
             # Pulumi names it as it creates it: the resource name and a random suffix
             computed = {"metadata": args.inputs.get("metadata", {}) | {"name": f"{args.name}-1a2b3c4d"}}
+        if args.typ == "gcp:iam/workloadIdentityPool:WorkloadIdentityPool":
+            # the pool's full name, which github_deploy.py writes into who may act as each account
+            computed = {"name": "projects/123/locations/global/workloadIdentityPools/"
+                                + args.inputs["workloadIdentityPoolId"]}
         if args.typ == "gcp:serviceaccount/account:Account":
             email = f"{args.name}@test-project.iam.gserviceaccount.com"
             computed = {"email": email, "member": f"serviceAccount:{email}",

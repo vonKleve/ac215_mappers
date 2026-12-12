@@ -2,6 +2,7 @@
 service on Cloud Run. One module per part, each creating its resources when imported:
 
     config.py            the stack's settings (Pulumi.dev.yaml)
+    datasets.py          which dataset each copy of app serves: live in the cluster, candidate on Cloud Run
     apis.py              the Google APIs to enable
     network.py           the VPC, its subnet, the peering for Cloud SQL, the firewall
     database.py          Cloud SQL, its databases and users
@@ -24,7 +25,8 @@ import pulumi
 from cloud_run import app_service, feature_flags, ingestion_job
 from config import paused, project, region
 from database import database
-from github_deploy import deploy_account, github_provider
+from datasets import candidate, live
+from github_deploy import ci_provider, deploy_account, dvc_reader, github_provider
 from gke import cluster, frontend_ip
 from hapi_vm import fhir_server_url
 from images import app_image, evaluation_image, frontend_image, git_commit, ingestion_image
@@ -73,3 +75,12 @@ pulumi.export("ingestion_image", ingestion_image.ref)
 pulumi.export("frontend_image", frontend_image.ref)
 pulumi.export("github_workload_identity_provider", github_provider.name)
 pulumi.export("deploy_service_account", deploy_account.email)
+# ci.yml's read-only sign-in, for its DVC check: the repository variables GCP_CI_WORKLOAD_IDENTITY_PROVIDER
+# and GCP_DVC_READER_SERVICE_ACCOUNT (infra/README.md)
+pulumi.export("ci_workload_identity_provider", ci_provider.name)
+pulumi.export("dvc_reader_service_account", dvc_reader.email)
+# The datasets (env/datasets.yaml): CD's ML flow evaluates the candidate when it isn't live, and the
+# pipeline reads the candidate's patient files from its folder in the bundles bucket
+pulumi.export("live_dataset", live.name)
+pulumi.export("candidate_dataset", candidate.name)
+pulumi.export("candidate_folder", candidate.folder)

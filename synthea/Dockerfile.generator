@@ -1,4 +1,8 @@
-FROM eclipse-temurin:17-jdk-jammy
+# Pinned by digest, not only by tag: the tag moves with every Java update, and a new Java could
+# change Synthea's output. CI's Synthea job checks the output against synthea/ci-check-manifest.json;
+# to update Java, change the digest and regenerate that manifest (synthea/README.md).
+# This digest: Temurin 17.0.21.1_2 on Ubuntu 22.04, published 2026-11-30 (all platforms)
+FROM eclipse-temurin:17-jdk-jammy@sha256:8fa8154a51eb54bcc7d2579576ed1003beeb81e1efd6b9b2e2bee92d3e42ece3
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash \

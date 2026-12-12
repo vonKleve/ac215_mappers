@@ -4,7 +4,8 @@
 # every value is quoted.
 EMBEDDING_MODEL: "BAAI/bge-base-en-v1.5"  # won Tier 1 and Tier 2; its index is ehr_db_bge
 MODEL_CACHE_DIR: "/models"                # where backend/Dockerfile puts the model
-RAG_DATASET_ID: "synthea-boston-v2-demo"  # the dataset the ingestion job writes
+# RAG_DATASET_ID is set by Pulumi from env/datasets.yaml: the live dataset in the cluster, the
+# candidate on Cloud Run
 RAG_INDEX_VERSION: "unrecorded"
 RAG_EMBEDDING_REVISION: "unrecorded"
 RAG_EMBEDDING_DIMENSION: "768"

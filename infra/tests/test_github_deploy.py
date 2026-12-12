@@ -40,7 +40,7 @@ def test_map_deployer_has_exactly_the_listed_roles(deploy) -> None:
                if inputs.get("member") == DEPLOYER and "project" in inputs}
     assert granted == set(sys.modules["github_deploy"].DEPLOY_ROLES)
     assert not granted & {"roles/owner", "roles/editor"}
-    assert len(granted) == 13
+    assert len(granted) == 14
 
 
 def test_map_deployer_may_use_the_state_key(deploy) -> None:
@@ -73,3 +73,34 @@ def test_the_commit_is_the_one_cd_names(deploy, monkeypatch) -> None:
     assert images.git_commit() == "abc1234"
     monkeypatch.delenv("MAP_GIT_COMMIT")
     assert images.git_commit() != "abc1234"   # without it, git's own answer
+
+
+CI_POOL = ("principalSet://iam.googleapis.com/projects/123/locations/global/"
+           "workloadIdentityPools/github-ci/attribute.repository_id/1378504992")
+DVC_READER = "serviceAccount:map-dvc-reader@test-project.iam.gserviceaccount.com"
+
+
+def test_ci_yml_gets_its_read_only_token_from_a_pool_of_its_own(deploy) -> None:
+    # map-deployer admits every token of the pool `github` that names this repository, so a
+    # provider there for ci.yml would let any pull request deploy
+    resources = deploy()
+
+    assert resources["github-ci-pool"]["workloadIdentityPoolId"] == "github-ci"
+    assert resources["github-pool"]["workloadIdentityPoolId"] == "github"
+    provider = resources["github-ci-provider"]
+    assert provider["workloadIdentityPoolId"] == "github-ci"
+    condition = provider["attributeCondition"]
+    assert "assertion.repository_id == '1378504992'" in condition
+    assert "assertion.workflow_ref.startsWith('vonKleve/ac215_mappers/.github/workflows/ci.yml@')" in condition
+    assert condition.count("&&") == 1   # both must hold
+
+
+def test_ci_tokens_may_act_only_as_the_dvc_reader_which_has_no_role_here(deploy) -> None:
+    resources = deploy()
+
+    from_ci = [name for name, inputs in resources.items() if "github-ci" in str(inputs.get("member", ""))]
+    assert from_ci == ["github-ci-acts-as-dvc-reader"]
+    binding = resources["github-ci-acts-as-dvc-reader"]
+    assert (binding["role"], binding["member"]) == ("roles/iam.workloadIdentityUser", CI_POOL)
+    assert "map-dvc-reader" in binding["serviceAccountId"]
+    assert not [name for name, inputs in resources.items() if inputs.get("member") == DVC_READER]

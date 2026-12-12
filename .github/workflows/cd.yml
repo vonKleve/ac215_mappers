@@ -14,6 +14,9 @@
 #   pods serving until the new ones pass their readiness probe, so a pod that never starts is
 #   replaced by the rollback, not left half rolled out.
 # - Each image that passed the check gets the commit as a tag, next to :latest.
+# - ML flow (job ml-flow): when the deployed candidate dataset isn't the live one
+#   (infra/env/datasets.yaml), evaluate it on the Cloud Run app and, if Tier 1 and Tier 2 pass, open
+#   a pull request that makes it live. Merging that pull request promotes it.
 #
 # Off until the repository variables GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_DEPLOY_SERVICE_ACCOUNT
 # exist (infra/README.md has the one-time setup).
@@ -64,6 +67,13 @@ jobs:
     env:
       # The commit CI tested; a manual run deploys master's tip
       SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    # For the ML flow: what the stack now serves, and the commit that ran before
+    outputs:
+      live: ${{ steps.stack.outputs.live }}
+      candidate: ${{ steps.stack.outputs.candidate }}
+      candidate_folder: ${{ steps.stack.outputs.candidate_folder }}
+      data_bucket: ${{ steps.stack.outputs.data_bucket }}
+      previous: ${{ steps.decide.outputs.previous }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -156,6 +166,10 @@ jobs:
             echo "cluster=$(pulumi stack output gke_cluster)"
             echo "namespace=$(pulumi stack output k8s_namespace)"
             echo "frontend_url=$(pulumi stack output frontend_url)"
+            echo "live=$(pulumi stack output live_dataset)"
+            echo "candidate=$(pulumi stack output candidate_dataset)"
+            echo "candidate_folder=$(pulumi stack output candidate_folder)"
+            echo "data_bucket=$(pulumi stack output data_bundles_bucket)"
           } | tee -a "$GITHUB_OUTPUT"
           # The two login passwords, from Secret Manager; masked in the log
           admin=$(gcloud secrets versions access latest --secret=admin-password --project "$project")
@@ -253,4 +267,128 @@ jobs:
             echo "### CD of \`${SHA:0:7}\`"
             echo "- Deploy: $DEPLOY; paused: $PAUSED"
             echo "- Job: $CHECK${URL:+; site: $URL}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ml-flow:
+    # New data (infra/env/datasets.yaml): a data pull request pushes the data with DVC, lists the
+    # dataset and sets `candidate`. After the deploy above, which pointed the Cloud Run app and job at
+    # it, this job copies the candidate's folder from DVC into the bundles bucket and runs the
+    # evaluation pipeline (evaluation/src/map_evaluation/pipeline): it loads the candidate with the
+    # Cloud Run job, then scores the Cloud Run app with Tier 1 and Tier 2, each with its gate. If the
+    # run succeeds, both gates passed, and the job opens a pull request that sets `live` to the
+    # candidate. Merging it is the promotion: CD then moves the cluster's app to it. Reverting it
+    # rolls back. The live app is never touched before that merge.
+    #
+    # Runs only after a deploy that passed its check, while candidate isn't live, and when the deploy
+    # changed the datasets file or a data pointer (so a code change doesn't re-evaluate a pending
+    # candidate). Needs, once: "Allow GitHub Actions to create and approve pull requests" in the
+    # repository's Settings > Actions > General
+    name: ML flow (evaluate the candidate dataset, open its promotion)
+    needs: deploy
+    if: needs.deploy.outputs.candidate != '' && needs.deploy.outputs.candidate != needs.deploy.outputs.live
+    runs-on: ubuntu-latest
+    # Loading a dataset can take most of the ingestion job's hour, then Tier 1 and Tier 2 run
+    timeout-minutes: 120
+    permissions:
+      contents: write        # pushes the promotion branch
+      pull-requests: write   # opens its pull request
+      id-token: write        # the run's GitHub token, which Workload Identity Federation trades for Google's
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      LIVE: ${{ needs.deploy.outputs.live }}
+      CANDIDATE: ${{ needs.deploy.outputs.candidate }}
+      FOLDER: ${{ needs.deploy.outputs.candidate_folder }}
+      BUCKET: ${{ needs.deploy.outputs.data_bucket }}
+      PREVIOUS: ${{ needs.deploy.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0   # what the deploy changed since the previous one
+          persist-credentials: false
+
+      - name: Decide whether to evaluate
+        id: decide
+        run: |
+          set -euo pipefail
+          if [ -n "$PREVIOUS" ] && [ -z "$(git diff --name-only "$PREVIOUS" "$SHA" -- infra/env/datasets.yaml 'data/*.dvc')" ]; then
+            echo "::notice::$CANDIDATE is still the candidate, but neither its data nor the datasets file changed since $PREVIOUS: not evaluated again"
+            echo "evaluate=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "evaluate=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: astral-sh/setup-uv@v7
+        if: steps.decide.outputs.evaluate == 'true'
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install Pulumi
+        if: steps.decide.outputs.evaluate == 'true'
+        uses: pulumi/actions@v7
+      - name: Sign in to Google Cloud as map-deployer
+        if: steps.decide.outputs.evaluate == 'true'
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - name: Install gcloud
+        if: steps.decide.outputs.evaluate == 'true'
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Copy the candidate's folder from DVC into the bundles bucket
+        # DVC's bucket is in another project; map-deployer may read it (infra/README.md). Only this
+        # folder is pulled. The pipeline's ingest step loads it from the bundles bucket
+        if: steps.decide.outputs.evaluate == 'true'
+        run: |
+          set -euo pipefail
+          uv tool run --python 3.12 --from "dvc[gs]==3.67.1" dvc pull "data/raw/$FOLDER"   # the DVC image's Python and DVC
+          gcloud storage rsync --recursive "data/raw/$FOLDER" "gs://$BUCKET/$FOLDER"
+
+      - name: Evaluate the candidate on the Cloud Run app (Tier 1 and Tier 2, both gated)
+        # Exits 1 unless the run succeeds, which it does only when both gates pass
+        if: steps.decide.outputs.evaluate == 'true'
+        working-directory: infra
+        run: |
+          set -euo pipefail
+          pulumi stack select "$STACK"
+          pulumi stack output --json \
+            | uv run --locked --project ../evaluation python -m map_evaluation.pipeline submit --stack-outputs - --wait \
+            | tee "$RUNNER_TEMP/pipeline.log"
+
+      - name: Open the pull request that promotes it
+        if: steps.decide.outputs.evaluate == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="ml-flow/promote-$CANDIDATE"
+          if git ls-remote --exit-code --heads "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "$branch" > /dev/null; then
+            echo "::notice::$branch exists already: its pull request is waiting for review"
+            exit 0
+          fi
+          run_url=$(grep -o 'https://console.cloud.google.com/vertex-ai/[^ ]*' "$RUNNER_TEMP/pipeline.log" | head -1)
+          git switch -c "$branch"
+          sed -i "s/^live: .*/live: $CANDIDATE/" infra/env/datasets.yaml
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -am "Promote dataset $CANDIDATE: it passed Tier 1 and Tier 2"
+          git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "$branch"
+          gh pr create --base master --head "$branch" --title "Promote dataset $CANDIDATE" --body "$(cat <<BODY
+          The candidate dataset \`$CANDIDATE\` passed Tier 1 and Tier 2 on the Cloud Run app ([the pipeline run]($run_url)).
+          Merging this sets \`live: $CANDIDATE\` in \`infra/env/datasets.yaml\` (was \`$LIVE\`); CD then moves the cluster's app to it.
+          Reverting the merge rolls back. Opened by the ML flow in cd.yml for commit $SHA.
+          BODY
+          )"
+
+      - name: Summary
+        if: always() && steps.decide.outputs.evaluate == 'true'
+        env:
+          JOB: ${{ job.status }}
+        run: |
+          {
+            echo "### ML flow: candidate \`$CANDIDATE\` (live: \`$LIVE\`)"
+            echo "- Result: $JOB"
+            grep -o 'https://console.cloud.google.com/vertex-ai/[^ ]*' "$RUNNER_TEMP/pipeline.log" 2>/dev/null | head -1 | sed 's/^/- Pipeline run: /' || true
           } >> "$GITHUB_STEP_SUMMARY"

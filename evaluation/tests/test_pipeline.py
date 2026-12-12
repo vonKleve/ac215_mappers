@@ -144,20 +144,96 @@ def test_the_image_is_named_by_digest_alone() -> None:
     assert pipeline.by_digest("localhost:5000/evaluation@sha256:abc") == "localhost:5000/evaluation@sha256:abc"
 
 
-def test_the_run_request_comes_from_the_stack_outputs() -> None:
-    outputs = {"project": "p", "region": "us-east1", "app_url": "https://app", "evaluation_image": "img@sha256:1",
-               "pipeline_service_account": "map-pipeline@p.iam.gserviceaccount.com", "pipeline_bucket": "p-pipe",
-               "data_bundles_bucket": "p-data", "ingestion_job": "ingestion"}
-    args = argparse.Namespace(k=8, split="dev", threshold=0.7, wandb_entity="team", wandb_project="map-eval",
-                              tier2_runs=1)
+STACK_OUTPUTS = {"project": "p", "region": "us-east1", "app_url": "https://app", "evaluation_image": "img@sha256:1",
+                 "pipeline_service_account": "map-pipeline@p.iam.gserviceaccount.com", "pipeline_bucket": "p-pipe",
+                 "data_bundles_bucket": "p-data", "ingestion_job": "ingestion",
+                 # what the live app serves: the cluster's public URL, and its dataset
+                 "frontend_url": "https://map.example", "live_dataset": "synthea-boston-v2-demo",
+                 "candidate_dataset": "synthea-boston-v3", "candidate_folder": "synthea-boston-v3"}
+SUBMIT_ARGS = {"k": 8, "split": "dev", "threshold": 0.7, "wandb_entity": "team", "wandb_project": "map-eval",
+               "tier2_runs": 1}
 
-    request = pipeline.job_request(outputs, args, "map-eval-tier1-1")
+
+def test_the_run_request_comes_from_the_stack_outputs() -> None:
+    request = pipeline.job_request(STACK_OUTPUTS, argparse.Namespace(**SUBMIT_ARGS), "map-eval-tier1-1")
 
     assert request["serviceAccount"] == "map-pipeline@p.iam.gserviceaccount.com"
     assert request["runtimeConfig"]["gcsOutputDirectory"] == "gs://p-pipe/pipeline-root"
     assert request["runtimeConfig"]["parameterValues"]["threshold"] == 0.7
-    assert request["runtimeConfig"]["parameterValues"]["app_url"] == "https://app"
     assert request["runtimeConfig"]["parameterValues"]["tier2_runs"] == 1
+
+
+def test_the_run_scores_the_candidate_on_the_cloud_run_app_never_the_live_one() -> None:
+    # Cloud Run serves the candidate (infra/env/datasets.yaml); the cluster behind frontend_url serves
+    # visitors the live dataset, and the run must not touch it
+    values = pipeline.job_request(STACK_OUTPUTS, argparse.Namespace(**SUBMIT_ARGS), "run")["runtimeConfig"]["parameterValues"]
+
+    assert values["app_url"] == "https://app"
+    assert "https://map.example" not in json.dumps(values)
+    # the ingest step runs the Cloud Run job, which Pulumi defines to load the candidate
+    assert values["ingestion_job"] == "ingestion"
+    # patient files come from the candidate's folder
+    assert values["data_folder"] == "synthea-boston-v3"
+
+
+def test_a_stack_from_before_the_datasets_file_reads_the_demos_folder() -> None:
+    outputs = {key: value for key, value in STACK_OUTPUTS.items() if "dataset" not in key and "folder" not in key}
+
+    values = pipeline.job_request(outputs, argparse.Namespace(**SUBMIT_ARGS), "run")["runtimeConfig"]["parameterValues"]
+
+    assert values["data_folder"] == "synthea-boston-v2"
+
+
+def test_every_step_that_reads_patient_files_gets_the_data_folder() -> None:
+    spec = pipeline.compile_spec("registry/evaluation@sha256:abc")
+
+    assert spec["root"]["inputDefinitions"]["parameters"]["data_folder"]["defaultValue"] == "synthea-boston-v2"
+    tasks = spec["root"]["dag"]["tasks"]
+    for task in ("evaluate-search", "ask-questions", "judge-answers"):
+        assert tasks[task]["inputs"]["parameters"]["data_folder"] == {"componentInputParameter": "data_folder"}, task
+
+
+class FakeVertex:
+    """Vertex AI Pipelines: accepts the run, then reports `states` one poll at a time."""
+
+    def __init__(self, *states: str) -> None:
+        self.states = list(states)
+        self.started: list[dict] = []
+
+    def post(self, url: str, params: dict, json: dict) -> httpx.Response:
+        self.started.append(json)
+        return httpx.Response(200, json={"name": "projects/p/locations/us-east1/pipelineJobs/run"},
+                              request=httpx.Request("POST", url))
+
+    def get(self, url: str) -> httpx.Response:
+        return httpx.Response(200, json={"state": self.states.pop(0)}, request=httpx.Request("GET", url))
+
+
+def submit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, vertex: FakeVertex) -> None:
+    outputs = tmp_path / "outputs.json"
+    outputs.write_text(json.dumps(STACK_OUTPUTS))
+    monkeypatch.setattr(pipeline.gcp, "client", lambda: contextlib.nullcontext(vertex))
+    monkeypatch.setattr(pipeline.time, "sleep", lambda seconds: None)
+    pipeline.submit(argparse.Namespace(stack_outputs=outputs, wait=True, **SUBMIT_ARGS))
+
+
+def test_submit_waits_and_succeeds_only_when_the_run_succeeds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # CD's ML flow opens the promotion pull request only when this exits 0
+    vertex = FakeVertex("PIPELINE_STATE_RUNNING", "PIPELINE_STATE_SUCCEEDED")
+
+    submit(tmp_path, monkeypatch, vertex)
+
+    assert vertex.states == []
+    assert vertex.started[0]["runtimeConfig"]["parameterValues"]["data_folder"] == "synthea-boston-v3"
+
+
+@pytest.mark.parametrize("end", ["PIPELINE_STATE_FAILED", "PIPELINE_STATE_CANCELLED"])
+def test_submit_fails_when_a_gate_fails_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str) -> None:
+    # A gate that fails (Tier 1 or Tier 2) fails its step, so the run ends FAILED and nothing is promoted
+    with pytest.raises(SystemExit) as stopped:
+        submit(tmp_path, monkeypatch, FakeVertex("PIPELINE_STATE_RUNNING", end))
+
+    assert stopped.value.code == 1
 
 
 # The ask step with Google Cloud and the Tier 2 runner faked: app serves `served` (to the admin
@@ -212,6 +288,18 @@ def test_ask_copies_the_patients_bundles_and_runs_tier2_against_app(tmp_path: Pa
     assert argv[argv.index("--split") + 1] == "dev"
     assert argv[argv.index("--runs") + 1] == "1"
     assert (tmp_path / "out").is_dir()
+
+
+def test_ask_and_judge_read_patient_files_from_the_datasets_folder(tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_ask(monkeypatch, served={SERVED})
+    read = []
+    monkeypatch.setattr(gcp, "read_object", lambda http, bucket, name: read.append(name) or b"{}")
+
+    steps.main(ask_args(tmp_path) + ["--data-folder", "synthea-boston-v3"])
+    steps.copy_bundles("p-data", steps.DATA_FOLDER, [SERVED], tmp_path)   # the judge's, with the default
+
+    assert read == [f"synthea-boston-v3/fhir/{SERVED}.json", f"synthea-boston-v2/fhir/{SERVED}.json"]
 
 
 def test_ask_stops_when_app_does_not_serve_a_patient(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
