@@ -172,6 +172,33 @@ def test_the_gcs_reader_gives_up_fast_and_does_not_retry(monkeypatch: pytest.Mon
     assert blob.kwargs == {"timeout": 2, "retry": None}
 
 
+def test_the_gcs_reader_sees_a_new_version_of_the_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Like google-cloud-storage: a download stores the object's generation on the Blob, and a
+    # later download from that Blob asks for that generation, which a versioned bucket still has
+    versions = ['{"signup": false}']
+
+    class VersionedBlob:
+        def __init__(self) -> None:
+            self.generation: int | None = None
+
+        def download_as_text(self, **kwargs: object) -> str:
+            if self.generation is None:
+                self.generation = len(versions) - 1
+            return versions[self.generation]
+
+    class Bucket:
+        def blob(self, name: str) -> VersionedBlob:
+            return VersionedBlob()
+
+    monkeypatch.setattr("google.cloud.storage.Client",
+                        lambda: types.SimpleNamespace(bucket=lambda name: Bucket()))
+    file = GcsFlagFile("gs://app-config/flags.json")
+
+    assert file.read_text() == '{"signup": false}'
+    versions.append('{"signup": true}')   # an operator uploads a new version
+    assert file.read_text() == '{"signup": true}'
+
+
 def test_a_missing_gcs_object_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
     from google.api_core.exceptions import NotFound
 
