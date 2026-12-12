@@ -66,7 +66,7 @@ pulumi up
 
 ## 5. Load the data
 
-Upload the bundles, then run the `ingestion` job. It loads 5 demo patients into HAPI and the record index in Cloud SQL, as dataset `synthea-boston-v2-demo`. A failed run can be started again: it skips what is already loaded.
+Upload the bundles, then run the `ingestion` job. It loads 5 demo patients into HAPI and the record index in Cloud SQL, as dataset `synthea-boston-v2-demo`: the candidate in `infra/env/datasets.yaml` (the cluster's CronJob below loads the live one; both are this dataset unless new data is being tried). A failed run can be started again: it skips what is already loaded.
 
 ```bash
 gcloud storage rsync -r ../data/raw/synthea-boston-v2 \
