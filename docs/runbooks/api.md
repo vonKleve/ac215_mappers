@@ -61,4 +61,3 @@ curl -s "${AUTH[@]}" -H "X-MAP-Session: $ADMIN" -H 'Content-Type: application/js
 curl -s -w '\n' "${AUTH[@]}" -H 'Content-Type: application/json' \
   -d '{"role": "patient", "patient_id": "no-such-patient", "password": "wrong"}' "$API/api/v1/auth/login"
 ```
-

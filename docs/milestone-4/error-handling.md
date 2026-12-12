@@ -80,4 +80,3 @@ Example of the error body and what the frontend shows:
 ```
 
 > The assistant is busy right now. Try again in a minute. (trace ID 4bf92f3577b34da6a3ce929d0e0e4736)
-

@@ -3,7 +3,7 @@
 Medical Assistant Project (MAP) deployment to the cloud.
 
 
-MAP deploys to Google Cloud Platform (GCP) using `pulumi`. 
+MAP deploys to Google Cloud Platform (GCP) using `pulumi`.
 The following components are deployed:
 
 | Component | Cloud | Description |

@@ -21,4 +21,3 @@ def retrieve_patient_records(query: str, patient_id: str,
     request = RetrievalRequest(prompt=query, patient_id=patient_id, top_k=top_k)
 
     return wiring.build_rag_engine(settings).retrieve(request)
-

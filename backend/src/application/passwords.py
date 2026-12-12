@@ -65,4 +65,3 @@ def set_patient_password(patient_id: str, password: str) -> None:
         wiring.api_passwords_store().add(patient_id, hash_password(password))
     except psycopg.Error as error:
         raise database_error(error) from error
-

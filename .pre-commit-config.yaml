@@ -1,0 +1,40 @@
+# Pre-commit hooks: fast checks that run on the staged files before each commit, so the slower CI
+# (.github/workflows/ci.yml) finds fewer problems. Set up once, from the repo root:
+#
+#   uvx pre-commit install          # then every `git commit` runs the hooks
+#   uvx pre-commit run --all-files  # run them on the whole repo
+#
+# Ruff and import-linter run through `uv run`, so they use the versions in uv.lock, the same as CI.
+# The frontend's checks (typecheck, ESLint) stay in CI and in `npm run lint`: they need Node.
+
+# Saved outputs and fixtures are kept byte for byte: the hooks never rewrite them
+exclude: ^(evaluation/results/|evaluation/labels/|e2e/fixtures/|docs/evidence/)
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict      # leftover <<<<<<< markers
+      - id: check-yaml                # compose files, workflows, Pulumi and env files
+        args: [--allow-multiple-documents, --unsafe]   # --unsafe: syntax only, so Compose's !reset tag passes
+      - id: check-toml
+      - id: check-added-large-files   # data belongs in DVC, not git
+        args: [--maxkb=1000]
+      - id: detect-private-key        # secrets stay in secrets/ and Secret Manager
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (CI's lint)
+        entry: uv run ruff check --force-exclude
+        language: system
+        types_or: [python, pyi]
+      - id: import-linter
+        name: import-linter (backend's layers)
+        entry: bash -c 'cd backend && uv run lint-imports'
+        language: system
+        files: ^backend/src/
+        pass_filenames: false
