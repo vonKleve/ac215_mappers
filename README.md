@@ -8,6 +8,68 @@ All patients come from [Synthea](https://synthea.mitre.org/), so no real people 
 
 ---
 
+## Milestone 5 at a glance
+
+**Try it:** https://34-8-135-31.sslip.io ([QR code](docs/images/qr-code.png)) ·
+**Blog post:** [MAP: Medical Assistant Project](https://harvard-iacs.github.io/AC215-Projects/projects/ac215-fall-2026/map-medical-assistant/) ·
+**Video:** [youtu.be/HemstlAAqts](https://youtu.be/HemstlAAqts)
+
+In Milestone 5 we moved the served app from Cloud Run to Kubernetes on GKE Autopilot, and made both
+new code and new data reach production the same way: a pull request, CI checks, an automatic deployment,
+a check against the live site, and a rollback or a gate when something fails. Each row links its evidence:
+
+| Deliverable | Where |
+|---|---|
+| Kubernetes: `app` and `frontend` run as Deployments on GKE Autopilot in `ac215-map`, `us-east1`, with a HorizontalPodAutoscaler on `app` (1 to 4 pods at 60% CPU), an Ingress behind a Google load balancer with a fixed IP and certificate, and `ingestion` as a CronJob. All of it is in the Pulumi program, next to the rest of the cloud | [MAP in the cloud](#map-in-the-cloud), [`infra/src/gke.py`](infra/src/gke.py), [`k8s_app.py`](infra/src/k8s_app.py), [`k8s_frontend.py`](infra/src/k8s_frontend.py), [`k8s_ingress.py`](infra/src/k8s_ingress.py), [`k8s_ingestion.py`](infra/src/k8s_ingestion.py), [#71](https://github.com/vonKleve/ac215_mappers/pull/71) |
+| Scaling: `frontend` scaled by hand from 2 to 4 pods and back to 2 with `kubectl scale`; `app` scales itself with its autoscaler. The commands and their output | [Scaling](docs/milestone-5/scaling.md) |
+| Continuous deployment: after CI passes on `master`, GitHub Actions runs `pulumi up`, then runs the read-only HTTP suite against the live site, and redeploys the last good commit if it fails. It signs in with Workload Identity Federation, so no key is stored in GitHub. On 2026-12-12 it caught a failing deployment and rolled it back | [`.github/workflows/cd.yml`](.github/workflows/cd.yml), [Continuous deployment](#continuous-deployment), [#72](https://github.com/vonKleve/ac215_mappers/pull/72), [#73](https://github.com/vonKleve/ac215_mappers/pull/73), [#88](https://github.com/vonKleve/ac215_mappers/pull/88) |
+| ML workflow for data: a data pull request names a candidate dataset; after the merge, CD loads it next to the live one, scores it on the Cloud Run copy of `app`, and opens a pull request that promotes it only when every gate passes (thresholds below). A person approves the promotion by merging | [The data path](docs/milestone-5/data-path.md), [#82](https://github.com/vonKleve/ac215_mappers/pull/82), [#83](https://github.com/vonKleve/ac215_mappers/pull/83) |
+| Continuous integration: each part (backend, evaluation, frontend, ingestion, infra) runs only when its files change; CI also runs the ingestion image itself, checks that Synthea still generates byte-identical patients, and checks DVC's remote and pointers. Pre-commit hooks run the same linters locally | [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [#69](https://github.com/vonKleve/ac215_mappers/pull/69), [#75](https://github.com/vonKleve/ac215_mappers/pull/75), [#78](https://github.com/vonKleve/ac215_mappers/pull/78), [#79](https://github.com/vonKleve/ac215_mappers/pull/79), [#87](https://github.com/vonKleve/ac215_mappers/pull/87) |
+| Tests: an HTTP API suite of 18 tests calls every route of a running stack (login, permissions, one patient's records only, citations that resolve, sign-up and uploads); its 14 read-only tests also run against production after each deployment. Backend line coverage is 90% in CI (gate: 70%); what is left untested is listed below | [#70](https://github.com/vonKleve/ac215_mappers/pull/70), [#74](https://github.com/vonKleve/ac215_mappers/pull/74), [testing.md](docs/milestone-4/testing.md) |
+| The app: a citation in the chat opens its record in Records and highlights it; tables in answers render as tables; feature flags (such as sign-up) change within 30 seconds without a redeploy | [#77](https://github.com/vonKleve/ac215_mappers/pull/77), [#89](https://github.com/vonKleve/ac215_mappers/pull/89), [#86](https://github.com/vonKleve/ac215_mappers/pull/86), [feature flags](docs/runbooks/feature-flags.md) |
+| Cost control: setting `paused` stops the HAPI VM and Cloud SQL, scales `app` and `frontend` to 0 pods and removes the load balancer; resuming brings back the same address | [Cloud runbook, pause and resume](docs/runbooks/cloud.md#pause-and-resume), [cleanup](docs/runbooks/cloud-cleanup.md) |
+
+### ML workflow: metrics and thresholds
+
+A candidate dataset is promoted only when the evaluation pipeline passes every gate. The pipeline
+asks the questions against the Cloud Run copy of `app`, never the live site.
+
+| Step | Metric | Passes at | Why this bar |
+|---|---|---|---|
+| Record search (Tier 1) | Recall@8 on the dev questions: the share of gold records among the first 8 search results | ≥ 0.70 | The first cloud run scored 0.751; 0.901 on 2026-12-03 |
+| Answers (Tier 2) | Citation validity: the share of cited IDs that are real records of that patient | ≥ 0.95 | A margin under the dev score, 0.986 |
+| Answers (Tier 2) | Groundedness, judged by Gemini: claims supported by the cited records | ≥ 0.90 | A margin under the dev score, 0.955 |
+| Answers (Tier 2) | Behavior: says "not in your record" when it isn't, and sends advice questions to the care team | ≥ 0.80 | Dev score 1.0; held at 0.8 while one known miss is fixed (see [Known issues](#known-issues-and-limitations)), then back to 0.9 |
+
+A metric that wasn't measured also fails the gate. Fact accuracy and gold recall are logged to W&B but
+don't gate. Settings and defaults: [evaluation-pipeline.md](docs/milestone-4/evaluation-pipeline.md#tier-2-steps).
+
+### What is not tested
+
+Backend line coverage in CI is 90% (3,016 statements, 307 missed, run of 2026-12-12); the frontend's
+is 80% of statements. The modules under 80%:
+
+| Module | Coverage | Why |
+|---|---|---|
+| `cli/coherent_download.py` | 0% | A one-off script that downloaded an external dataset; not part of the app |
+| `adapters/store/passwords_store.py` | 37% | Its SQL runs against the real Postgres in the System job and the HTTP suite, which don't count toward coverage |
+| `adapters/store/uploads_store.py` | 45% | The same: exercised by the HTTP suite's sign-up and upload tests |
+| `adapters/embeddings/fastembed_embedder.py`, `query_embedder.py` | 65%, 66% | Unit tests use a fake embedder; the real model download and load paths run only in the System job |
+| `adapters/store/chunk_store.py` | 71% | Six tests run its SQL on a real Postgres; the rest runs in the System job |
+| `adapters/files/upload_files.py` | 74% | The Cloud Storage branch is mocked; the local-folder branch is tested |
+| `application/wiring.py` | 77% | Builds the real adapters from settings; each adapter is tested on its own |
+
+### Milestone 5 documents
+
+[`docs/milestone-5/`](docs/milestone-5/) holds what is new in Milestone 5:
+
+| Document | What it covers |
+|---|---|
+| [data-path.md](docs/milestone-5/data-path.md) | From new data to a promoted index: the ML workflow, the chunk key, and the data checks in CI |
+| [scaling.md](docs/milestone-5/scaling.md) | Scaling `frontend` by hand on GKE, with the commands and their output |
+
+---
+
 ## Milestone 4 at a glance
 
 In Milestone 4 we replaced the Streamlit chat with a React frontend, added login with passwords and
@@ -27,7 +89,7 @@ real frontend in a browser. Each row links its evidence:
 | Test documentation: the tools, what each kind of test covers, how to run them locally | [testing.md](docs/milestone-4/testing.md), [Run the tests](#run-the-tests) |
 | Answer quality in the cloud: Tier 2 joins the Vertex AI evaluation pipeline next to Tier 1. It asks the deployed `app` the EV-1 questions as each patient, judges the answers with Gemini on Vertex AI, logs the run to W&B, and fails when citation validity, groundedness or behavior is under its bar. The first run, on 2026-12-03 UTC, passed both tiers: Recall@8 0.901; citation validity 0.962, groundedness 0.901, behavior 1.0 | [Evaluation pipeline](docs/milestone-4/evaluation-pipeline.md), [Run the evaluation pipeline](docs/runbooks/cloud.md#run-the-evaluation-pipeline); W&B: [scores](docs/milestone-4/images/wandb-tier2-pipeline-summary.png), [the run on Vertex AI](docs/milestone-4/images/wandb-tier2-pipeline-overview.png), [config](docs/milestone-4/images/wandb-tier2-pipeline-config.png) |
 | A new agent tool, chosen by evaluation: `find_condition_measurements` gives the tests usually used to track a condition the question names ("How is my diabetes doing?"), with the patient's readings. We also built a MedlinePlus tool for general explanations, and compared MAP with both tools off and on in a 24-question mini run of eval set v2 (147 questions in DVC, `dataset_v8`): on condition questions the answers stated more of the key facts (0.61 to 0.89) and their record claims were better supported (0.75 to 0.98); input tokens per answer halved. MedlinePlus sourced the general explanations (claims backed by a cited page: 0 to 0.83) but those answers left out the patient's own facts (explanation questions correct: 0.58 to 0.25), so it stays on its branch until that is fixed | [Eval set v2 and the mini run](https://github.com/vonKleve/ac215_mappers/blob/eval/eval2/evaluation/eval2/README.md), [chart](docs/milestone-4/images/eval2-mini-results.png); W&B: [the runs](docs/milestone-4/images/wandb-eval2-runs.png), [tools on: config and scores](docs/milestone-4/images/wandb-eval2-config.png), [baseline: config](docs/milestone-4/images/wandb-eval2-config-baseline.png) |
-| Also new since Milestone 3: passwords, feature flags, and the frontend deployed to Cloud Run in front of the private API | [Cloud infrastructure, milestone 4](docs/milestone-4/cloud-infrastructure.md), [feature flags](docs/runbooks/feature-flags.md) |
+| Also new since Milestone 3: passwords, feature flags, and the frontend deployed to Cloud Run in front of the private API (both moved to GKE in Milestone 5) | [Cloud infrastructure, milestone 4](docs/milestone-4/cloud-infrastructure.md), [feature flags](docs/runbooks/feature-flags.md) |
 
 ---
 
@@ -402,7 +464,7 @@ Each teammate has their own key for the same service account.
 
 The other settings are in `backend/.env.local-docker`.
 None of them has a default in the code, so the app and the ingestion job stop at start-up and name any variable that is missing.
-Two of them are secrets: `SESSION_SECRET` signs session tokens, and `ADMIN_PASSWORD` and `DEMO_PATIENT_PASSWORD` are the login passwords (see [Limits](#limits)). The values in that file are for local use only.
+Two of them are secrets: `SESSION_SECRET` signs session tokens, and `ADMIN_PASSWORD` and `DEMO_PATIENT_PASSWORD` are the login passwords (see [Known issues and limitations](#known-issues-and-limitations)). The values in that file are for local use only.
 
 In the cloud, Pulumi generates the secrets `database-url`, `session-secret` and `hapi-db-password`
 and stores them in Secret Manager, with the W&B key `wandb-api-key` for the evaluation pipeline. The secrets
@@ -414,20 +476,36 @@ The other cloud settings are in `infra/env/app.yaml` and `infra/env/ingestion.ya
 
 ---
 
-## Limits
+## Known issues and limitations
 
-* The search uses text only. It does not read images (DICOM) or genomic data.
-* The search answer copies sentences from the evidence. It is not a diagnosis or treatment advice.
-* Every login needs a password. The admin has one password (`ADMIN_PASSWORD`) and can open any
-  patient. A patient created by sign-up has its own, stored as an Argon2id hash. Every other patient, such as the
-  Synthea patients, shares `DEMO_PATIENT_PASSWORD`, so anyone who knows it can open all of them. That is acceptable
-  only because every record is synthetic. There is no lockout or rate limit on failed logins, and no password reset.
-  In the cloud, only callers with `roles/run.invoker` (or project Owners) reach `app`.
-* A session can't be ended early. Logging out forgets the token in the browser,
-  but the token stays valid until it expires, 8 hours after login.
-* Two datasets with the same FHIR IDs overwrite each other in `chunks`.
-* Answers that list a whole record, such as all active conditions or medicines, often stop short: about
-  a third are incomplete, even with 20 search results ([Tier 2 test results](docs/milestone-4/evaluation-tier2-test.md)).
+* **Synthetic data only, not a medical device.** Every patient comes from Synthea. MAP explains what is
+  in the record; it does not diagnose or give treatment advice, and it is not HIPAA compliant.
+* **Uploads are not identity-checked.** An upload can only change the signed-in patient's own record:
+  a file that names another patient is refused, and every resource gets a new ID. But MAP doesn't check
+  that the file really is that person's. A real deployment would pull records from the hospital with
+  SMART on FHIR instead.
+* **Lists stop short.** Answers that list a whole record, such as all active conditions or medicines,
+  are incomplete about a third of the time, even with 20 search results
+  ([Tier 2 test results](docs/milestone-4/evaluation-tier2-test.md)).
+* **Past medicines from notes.** With 20 search results, MAP can report a medicine mentioned in an old
+  clinical note as current (`antonia-meds`). This is why the behavior gate is 0.8 rather than 0.9.
+* **The ML workflow's first cloud run is blocked by billing.** Since early December, Vertex AI refuses
+  most of the pipeline's Gemini calls with "Access requires an eligible paid billing account", which
+  fails the answer gates, so no candidate dataset can be promoted until the billing account is upgraded.
+  The workflow is built and tested ([the data path](docs/milestone-5/data-path.md)).
+* **One cloud environment.** The Cloud Run copy of `app` serves as staging for the ML workflow; there
+  is no separate staging cluster.
+* **The cluster always costs something.** Unlike Cloud Run, it keeps at least one pod of each service,
+  so we added the `paused` setting. The address is an `sslip.io` name for the load balancer's IP, not
+  a domain of our own.
+* **Text only.** The search does not read images (DICOM) or genomic data.
+* **Logins.** The admin has one password and can open any patient. A patient created by sign-up has
+  its own password, stored as an Argon2id hash. Every other patient, such as the Synthea patients,
+  shares `DEMO_PATIENT_PASSWORD`, which is acceptable only because every record is synthetic. There is
+  no lockout or rate limit on failed logins and no password reset. Logging out forgets the token in the
+  browser, but the token stays valid until it expires, 8 hours after login.
+* **The MedlinePlus tool is not merged.** It sourced general explanations well but left out the
+  patient's own facts, so it stays on its branch.
 
 ---
 
