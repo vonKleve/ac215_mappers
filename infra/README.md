@@ -68,6 +68,12 @@ The [cloud runbook](../docs/runbooks/cloud.md) has the steps, for the team's sta
 
 ## Continuous deployment
 
+**Paused since 19 December 2026.** The team's stack is torn down
+([cloud-cleanup.md](../docs/runbooks/cloud-cleanup.md#3-tear-down), level 3), so `cd.yml` no longer
+runs after CI: only "Run workflow" starts it. To turn CD back on, redeploy the stack
+([cloud runbook](../docs/runbooks/cloud.md), steps 3 to 5), then put back the `workflow_run` trigger
+at the top of `cd.yml`.
+
 [`.github/workflows/cd.yml`](../.github/workflows/cd.yml) deploys master. After CI passes on a push
 to master, it runs `pulumi up` on `dev` as `map-deployer`, checks the deployed app, and rolls back
 when the deploy or the check fails. The Actions tab shows each run; "Run workflow" on master deploys
