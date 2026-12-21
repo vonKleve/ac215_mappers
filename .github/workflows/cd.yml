@@ -20,13 +20,17 @@
 #
 # Off until the repository variables GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_DEPLOY_SERVICE_ACCOUNT
 # exist (infra/README.md has the one-time setup).
+#
+# Paused since 19 December 2026: the team's stack is torn down (docs/runbooks/cloud-cleanup.md,
+# level 3), so a run after CI would only fail. To turn CD back on, redeploy the stack
+# (docs/runbooks/cloud.md, steps 3 to 5), then put back the workflow_run trigger below.
 name: CD
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [master]
+  # workflow_run:
+  #   workflows: [CI]
+  #   types: [completed]
+  #   branches: [master]
   workflow_dispatch:   # "Run workflow" on master deploys master's tip, after the same checks
 
 # One deploy at a time. A newer one waits for the running one rather than stopping it mid-update
